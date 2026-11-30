@@ -117,12 +117,12 @@ export function mountMascot(container, opts = {}) {
 
   // Walk to horizontal offset x (px, relative to container left). Resolves when arrived.
   // { into: true } shows the back pose (walking away into the scene) instead of three-quarter.
-  function walkTo(target, { into = false } = {}) {
+  function walkTo(target, { into = false, maxDuration = Infinity } = {}) {
     const dist = Math.abs(target - x);
     if (!dist) return Promise.resolve();
     if (walkDone) walkDone(); // supersede previous walk
     setFacing(target > x ? 1 : -1);
-    const dur = Math.max(0.2, dist / speed);
+    const dur = Math.min(maxDuration, Math.max(0.2, dist / speed));
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     root.classList.add('is-walking');
     setPose(into ? 'back' : 'three-quarter');

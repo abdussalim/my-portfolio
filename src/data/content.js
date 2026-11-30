@@ -1,23 +1,5 @@
 export const CONTACT_EMAIL = 'abdussalimsan@gmail.com';
 
-export const STATION_TARGETS = {
-  rack: {
-    filter: 'all',
-    cardId: 'work-edunusa',
-  },
-  desk: {
-    filter: 'all',
-    cardId: 'work-istana-block',
-  },
-  iot: {
-    filter: 'origins',
-    cardId: 'work-bahinak',
-  },
-  topo: {
-    filter: 'all',
-    cardId: 'work-asapify',
-  },
-};
 
 export const ORIGINS_PROJECTS = [
   {
@@ -94,29 +76,17 @@ export const translations = {
     'hero.metric2Label': 'CI/CD template commits',
     'hero.metric3Label': 'education apps in production',
 
-    'rig.kicker': 'INTERACTIVE RIG',
-    'rig.hint': 'Drag to orbit · Click any station to jump to work',
+    'rig.kicker': 'Project map · 9 builds',
+    'rig.coords': 'WEBGL · 9 PLOTS',
+    'rig.hint': 'Drag to orbit · Tap a building to open it',
+    'rig.canvasLabel': 'Interactive 3D map of 9 projects on a low-poly contour island. Use the project buttons below the map to open each one.',
+    'rig.chips': 'Projects on the map',
+    'rig.open': 'Open case study',
     'rig.modeDay': 'Daylight',
     'rig.modeOps': 'Ops Night',
     'rig.reset': 'Reset',
     'rig.load3d': 'Load 3D view',
-    'rig.lampTip': 'Desk Lamp: Click to toggle Daylight / Ops Night',
-
-    'rig.station.rack.name': '4U Server Rack',
-    'rig.station.rack.meta': 'SRE · Proxmox · K8s · EDUNUSA & SobatPart',
-    'rig.station.rack.cta': 'Jump to EDUNUSA',
-
-    'rig.station.desk.name': 'Dev Workstation',
-    'rig.station.desk.meta': 'Fullstack · Istana Block · MGMP · Zaina Shop',
-    'rig.station.desk.cta': 'Jump to Istana Block',
-
-    'rig.station.iot.name': 'IoT Prototyping Bench',
-    'rig.station.iot.meta': 'Hardware · Sensors & ESP8266 · Origins',
-    'rig.station.iot.cta': 'Open IoT Origins',
-
-    'rig.station.topo.name': 'River Contour Tile',
-    'rig.station.topo.meta': 'Satellite & Mapping · ASAPify & Heliyon',
-    'rig.station.topo.cta': 'Jump to ASAPify',
+    'rig.fallback': '3D is unavailable in this browser. Use the pins or the project buttons to open each build.',
 
     'works.kicker': 'Selected works',
     'works.title': '9 shipped systems, case studies, and IoT origins.',
@@ -232,29 +202,17 @@ export const translations = {
     'hero.metric2Label': 'commit template CI/CD',
     'hero.metric3Label': 'aplikasi pendidikan produksi',
 
-    'rig.kicker': 'DIORAMA INTERAKTIF',
-    'rig.hint': 'Geser untuk putar · Klik objek untuk lompat ke karya',
+    'rig.kicker': 'Peta project · 9 karya',
+    'rig.coords': 'WEBGL · 9 PLOT',
+    'rig.hint': 'Geser untuk memutar · Ketuk bangunan untuk membuka',
+    'rig.canvasLabel': 'Peta 3D interaktif 9 project di pulau kontur low-poly. Gunakan tombol project di bawah peta untuk membuka masing-masing.',
+    'rig.chips': 'Project di peta',
+    'rig.open': 'Buka studi kasus',
     'rig.modeDay': 'Siang',
     'rig.modeOps': 'Mode Ops',
     'rig.reset': 'Reset',
     'rig.load3d': 'Muat tampilan 3D',
-    'rig.lampTip': 'Lampu Meja: Klik untuk ubah pencahayaan Siang / Ops',
-
-    'rig.station.rack.name': 'Server Rack 4U',
-    'rig.station.rack.meta': 'SRE · Proxmox · K8s · EDUNUSA & SobatPart',
-    'rig.station.rack.cta': 'Buka EDUNUSA',
-
-    'rig.station.desk.name': 'Workstation Dev',
-    'rig.station.desk.meta': 'Fullstack · Istana Block · MGMP · Toko Zaina',
-    'rig.station.desk.cta': 'Buka Istana Block',
-
-    'rig.station.iot.name': 'Meja Prototipe IoT',
-    'rig.station.iot.meta': 'Hardware · Sensor & ESP8266 · Origins',
-    'rig.station.iot.cta': 'Buka Arsip IoT',
-
-    'rig.station.topo.name': 'Tile Kontur Sungai',
-    'rig.station.topo.meta': 'Satelit & Pemetaan · ASAPify & Heliyon',
-    'rig.station.topo.cta': 'Buka ASAPify',
+    'rig.fallback': '3D tidak tersedia di browser ini. Gunakan pin atau tombol project untuk membuka tiap karya.',
 
     'works.kicker': 'Karya pilihan',
     'works.title': '9 sistem, studi kasus, dan arsip hardware IoT.',

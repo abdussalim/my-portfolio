@@ -18,7 +18,8 @@
   <meta name="twitter:description" content="Reliability engineering & fullstack systems built for production.">
   <meta name="twitter:image" content="https://www.abdussalim.my.id/img/portraits/sarimu-1-og.jpg">
 
-  <link rel="preload" as="image" type="image/avif" fetchpriority="high" imagesrcset="/img/rig/rig-poster-640.avif 640w, /img/rig/rig-poster-960.avif 960w, /img/rig/rig-poster-1280.avif 1280w" imagesizes="(max-width: 1024px) calc(100vw - 2rem), 640px">
+  <link rel="preload" as="image" type="image/avif" fetchpriority="high" media="(min-width: 721px)" imagesrcset="/img/city/city-poster-640.avif 640w, /img/city/city-poster-960.avif 960w, /img/city/city-poster-1280.avif 1280w" imagesizes="(max-width: 1024px) calc(100vw - 2rem), 640px">
+  <link rel="preload" as="image" type="image/avif" fetchpriority="high" media="(max-width: 720px)" imagesrcset="/img/city/city-poster-m-480.avif 480w, /img/city/city-poster-m-720.avif 720w, /img/city/city-poster-m-960.avif 960w" imagesizes="calc(100vw - 1.5rem)">
   <link rel="icon" href="/mascot/favicon-32.png" type="image/png" sizes="32x32">
   <link rel="apple-touch-icon" href="/mascot/apple-touch-icon-180.png">
 </head>
@@ -91,8 +92,8 @@
         <div class="rig-shell" id="rig-shell" data-mood="day">
           <div class="rig-topbar">
             <div class="rig-title-group">
-              <span class="rig-kicker" data-i18n="rig.kicker">INTERACTIVE RIG</span>
-              <span class="rig-coords">THREE.JS · 4 STATIONS</span>
+              <span class="rig-kicker" data-i18n="rig.kicker">Project map · 9 builds</span>
+              <span class="rig-coords" data-i18n="rig.coords">WEBGL · 9 PLOTS</span>
             </div>
 
             <div class="rig-controls">
@@ -105,11 +106,13 @@
           </div>
 
           <div class="rig-viewport" id="rig-viewport">
-            <div class="rig-canvas-host" id="rig-canvas-host" role="img" aria-label="Interactive 3D isometric workbench with server rack, dual-monitor dev desk, IoT prototyping board, and river contour map tile">
+            <div class="rig-canvas-host" id="rig-canvas-host" role="img" data-i18n-aria="rig.canvasLabel" aria-label="Interactive 3D map of 9 projects on a low-poly contour island. Use the project buttons below the map to open each one.">
               <picture class="rig-poster" id="rig-poster">
-                <source type="image/avif" srcset="/img/rig/rig-poster-640.avif 640w, /img/rig/rig-poster-960.avif 960w, /img/rig/rig-poster-1280.avif 1280w" sizes="(max-width: 1024px) calc(100vw - 2rem), 640px">
-                <source type="image/webp" srcset="/img/rig/rig-poster-640.webp 640w, /img/rig/rig-poster-960.webp 960w, /img/rig/rig-poster-1280.webp 1280w" sizes="(max-width: 1024px) calc(100vw - 2rem), 640px">
-                <img src="/img/rig/rig-poster-960.webp" width="1280" height="896" alt="" fetchpriority="high" decoding="async">
+                <source type="image/avif" media="(max-width: 720px)" srcset="/img/city/city-poster-m-480.avif 480w, /img/city/city-poster-m-720.avif 720w, /img/city/city-poster-m-960.avif 960w" sizes="calc(100vw - 1.5rem)">
+                <source type="image/webp" media="(max-width: 720px)" srcset="/img/city/city-poster-m-480.webp 480w, /img/city/city-poster-m-720.webp 720w, /img/city/city-poster-m-960.webp 960w" sizes="calc(100vw - 1.5rem)">
+                <source type="image/avif" srcset="/img/city/city-poster-640.avif 640w, /img/city/city-poster-960.avif 960w, /img/city/city-poster-1280.avif 1280w" sizes="(max-width: 1024px) calc(100vw - 2rem), 640px">
+                <source type="image/webp" srcset="/img/city/city-poster-640.webp 640w, /img/city/city-poster-960.webp 960w, /img/city/city-poster-1280.webp 1280w" sizes="(max-width: 1024px) calc(100vw - 2rem), 640px">
+                <img src="/img/city/city-poster-960.webp" width="1280" height="896" alt="" fetchpriority="high" decoding="async">
               </picture>
             </div>
 
@@ -123,30 +126,23 @@
             <button class="btn btn-secondary rig-load3d" type="button" id="rig-load3d" data-i18n="rig.load3d" hidden>Load 3D view</button>
 
             <div class="rig-fallback" id="rig-fallback" hidden>
-              <p>WebGL is disabled in this browser. Use the station buttons below to inspect works.</p>
+              <p data-i18n="rig.fallback">3D is unavailable in this browser. Use the pins or the project buttons to open each build.</p>
             </div>
           </div>
 
           <div class="rig-footer">
-            <div class="station-bar" role="group" aria-label="3D workbench stations">
-              <button class="station-pill" type="button" data-station="rack">
-                <span class="station-led station-led-emerald" aria-hidden="true"></span>
-                <span data-i18n="rig.station.rack.name">4U Server Rack</span>
-              </button>
-              <button class="station-pill" type="button" data-station="desk">
-                <span class="station-led station-led-cobalt" aria-hidden="true"></span>
-                <span data-i18n="rig.station.desk.name">Dev Workstation</span>
-              </button>
-              <button class="station-pill" type="button" data-station="iot">
-                <span class="station-led station-led-amber" aria-hidden="true"></span>
-                <span data-i18n="rig.station.iot.name">IoT Prototyping Bench</span>
-              </button>
-              <button class="station-pill" type="button" data-station="topo">
-                <span class="station-led station-led-slate" aria-hidden="true"></span>
-                <span data-i18n="rig.station.topo.name">River Contour Tile</span>
-              </button>
+            <div class="city-chips" role="group" data-i18n-aria="rig.chips" aria-label="Projects on the map">
+              <button class="city-chip" type="button" data-project="edunusa"><span class="station-led station-led-emerald" aria-hidden="true"></span><span>EDUNUSA</span></button>
+              <button class="city-chip" type="button" data-project="sobatpart"><span class="station-led station-led-emerald" aria-hidden="true"></span><span>SobatPart</span></button>
+              <button class="city-chip" type="button" data-project="istana-block"><span class="station-led station-led-emerald" aria-hidden="true"></span><span>Istana Block</span></button>
+              <button class="city-chip" type="button" data-project="asapify"><span class="station-led station-led-slate" aria-hidden="true"></span><span>ASAPify</span></button>
+              <button class="city-chip" type="button" data-project="mgmp"><span class="station-led station-led-emerald" aria-hidden="true"></span><span>MGMP</span></button>
+              <button class="city-chip" type="button" data-project="zaina-shop"><span class="station-led station-led-emerald" aria-hidden="true"></span><span>Zaina Shop</span></button>
+              <button class="city-chip" type="button" data-project="dkn"><span class="station-led station-led-amber" aria-hidden="true"></span><span>DKN</span></button>
+              <button class="city-chip" type="button" data-project="instrumeta"><span class="station-led station-led-cobalt" aria-hidden="true"></span><span>Instrumeta</span></button>
+              <button class="city-chip" type="button" data-project="heliyon-research"><span class="station-led station-led-cobalt" aria-hidden="true"></span><span>Heliyon</span></button>
             </div>
-            <p class="rig-hint" data-i18n="rig.hint">Drag to orbit · Click any station to jump to work</p>
+            <p class="rig-hint" data-i18n="rig.hint">Drag to orbit · Tap a building to open it</p>
           </div>
         </div>
       </div>
