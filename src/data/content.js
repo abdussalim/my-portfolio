@@ -2,26 +2,79 @@ export const CONTACT_EMAIL = 'abdussalimsan@gmail.com';
 
 export const STATION_TARGETS = {
   rack: {
-    section: '#works',
-    tab: 'production',
+    filter: 'all',
     cardId: 'work-edunusa',
   },
   desk: {
-    section: '#works',
-    tab: 'production',
-    cardId: 'work-instrumeta',
+    filter: 'all',
+    cardId: 'work-istana-block',
   },
   iot: {
-    section: '#works',
-    tab: 'origins',
+    filter: 'origins',
     cardId: 'work-bahinak',
   },
   topo: {
-    section: '#works',
-    tab: 'production',
-    cardId: 'work-heliyon',
+    filter: 'all',
+    cardId: 'work-asapify',
   },
 };
+
+export const ORIGINS_PROJECTS = [
+  {
+    id: 'bahinak',
+    code: 'ORIGIN · 01',
+    name: 'Bahinak Project',
+    image: '/img/projects/bahinak-instagram.png',
+    mediaClass: 'work-media-poster media-bg-bahinak',
+    url: 'https://www.instagram.com/p/B3psNzPhYep/?img_index=2',
+    tags: ['Sensors', 'IoT', 'Web Dashboard'],
+    kicker: { en: 'IoT Air Quality System', id: 'Sistem Kualitas Udara IoT' },
+    desc: {
+      en: 'Hardware air-quality sensor array wired to a real-time web monitoring dashboard built during university.',
+      id: 'Rangkaian sensor kualitas udara terhubung ke dashboard pemantauan web real-time yang dibuat saat kuliah.',
+    },
+    alt: {
+      en: 'Bahinak Project air quality IoT poster',
+      id: 'Poster sistem kualitas udara IoT Bahinak Project',
+    },
+  },
+  {
+    id: 'motobike',
+    code: 'ORIGIN · 02',
+    name: "Google's Motobike",
+    image: '/img/projects/motorcycle-assistant.jpeg',
+    mediaClass: 'work-media-contain media-bg-white',
+    url: 'https://drive.google.com/file/d/1ZbSLP3XSisBeTnsXE7NtFlgtudwacsfF/view',
+    tags: ['ESP8266', 'Relay', 'Adafruit IO'],
+    kicker: { en: 'Voice-Controlled Relay', id: 'Kontrol Relay Berbasis Suara' },
+    desc: {
+      en: 'Motorcycle ignition triggered via Google Assistant using NodeMCU ESP8266, dual relay module, IFTTT, and Adafruit IO.',
+      id: 'Menyalakan sepeda motor melalui Google Assistant menggunakan NodeMCU ESP8266, modul relay, IFTTT, dan Adafruit IO.',
+    },
+    alt: {
+      en: 'Voice controlled motorcycle NodeMCU relay architecture diagram',
+      id: 'Skema kontrol motor via suara dengan NodeMCU dan relay',
+    },
+  },
+  {
+    id: 'qr',
+    code: 'ORIGIN · 03',
+    name: 'QR Code Goods Scanner',
+    image: '/img/projects/3.jpg',
+    mediaClass: 'work-media-cover',
+    url: '',
+    tags: ['QR Scanner', 'Prototype'],
+    kicker: { en: 'Campus Utility Prototype', id: 'Prototipe Utilitas Kampus' },
+    desc: {
+      en: 'Lightweight QR code scanner for instant goods inspection and price lookup.',
+      id: 'Pemindai kode QR ringan untuk cek detail dan harga barang secara cepat.',
+    },
+    alt: {
+      en: 'QR Code Goods Scanner prototype',
+      id: 'Prototipe QR Code Goods Scanner',
+    },
+  },
+];
 
 export const translations = {
   en: {
@@ -33,12 +86,12 @@ export const translations = {
     'hero.badge': 'SRE at PT Instrumeta · AWS Certified',
     'hero.title': 'Reliability engineering & fullstack systems built for production.',
     'hero.lead':
-      'I build web applications and keep CI/CD, Proxmox infrastructure, and real-world systems running cleanly — grounded in physics, IoT, and digital mapping.',
+      'I build web applications and keep CI/CD, Proxmox & Kubernetes infrastructure, and real-world systems running cleanly — grounded in physics, IoT, and digital mapping.',
     'hero.ctaWorks': 'Inspect works',
     'hero.ctaContact': 'Contact me',
-    'hero.metric1Label': 'CI/CD pipelines shipped',
-    'hero.metric2Label': 'daily active users',
-    'hero.metric3Label': 'institutions running',
+    'hero.metric1Label': 'systems & case studies',
+    'hero.metric2Label': 'CI/CD template commits',
+    'hero.metric3Label': 'daily active users',
 
     'rig.kicker': 'INTERACTIVE RIG',
     'rig.hint': 'Drag to orbit · Click any station to jump to work',
@@ -48,54 +101,66 @@ export const translations = {
     'rig.lampTip': 'Desk Lamp — Click to toggle Daylight / Ops Night',
 
     'rig.station.rack.name': '4U Server Rack',
-    'rig.station.rack.meta': 'SRE · 20+ CI/CD Pipelines · EDUNUSA',
+    'rig.station.rack.meta': 'SRE · Proxmox · K8s · EDUNUSA & SobatPart',
     'rig.station.rack.cta': 'Jump to EDUNUSA',
 
     'rig.station.desk.name': 'Dev Workstation',
-    'rig.station.desk.meta': 'Fullstack · React / Next / Go · Instrumeta',
-    'rig.station.desk.cta': 'Jump to Instrumeta',
+    'rig.station.desk.meta': 'Fullstack · Istana Block · MGMP · Zaina Shop',
+    'rig.station.desk.cta': 'Jump to Istana Block',
 
     'rig.station.iot.name': 'IoT Prototyping Bench',
     'rig.station.iot.meta': 'Hardware · Sensors & ESP8266 · Origins',
     'rig.station.iot.cta': 'Open IoT Origins',
 
     'rig.station.topo.name': 'River Contour Tile',
-    'rig.station.topo.meta': 'Physics & Mapping · Heliyon Elsevier',
-    'rig.station.topo.cta': 'Jump to Research',
+    'rig.station.topo.meta': 'Satellite & Mapping · ASAPify & Heliyon',
+    'rig.station.topo.cta': 'Jump to ASAPify',
 
     'works.kicker': 'Selected works',
-    'works.title': 'Production systems, research, and hardware roots.',
-    'works.tabProduction': 'Production & Research',
-    'works.tabOrigins': 'Origins · IoT Hardware',
-    'works.openLive': 'Open live site',
-    'works.openPaper': 'Read Elsevier paper',
+    'works.title': '9 shipped systems, case studies, and IoT origins.',
+    'works.filterAll': 'All Works',
+    'works.filterProduct': 'Product',
+    'works.filterClient': 'Client & Personal',
+    'works.filterResearch': 'Research & Comp',
+    'works.filterOrigins': 'Origins · IoT',
+    'works.openLive': 'Visit site',
+    'works.caseStudy': 'Case study',
+    'works.overview': 'Details',
     'works.openDemo': 'Open demo',
     'works.archived': 'Archived prototype',
 
-    'works.edunusa.role': 'SRE & Fullstack Operations',
-    'works.edunusa.desc':
-      'Multi-institution school platform running daily attendance, online exams, academic reports, and admissions for 10+ schools and 5,000+ daily users.',
-    'works.edunusa.impact': '7 education apps · 5,000+ daily users · 10+ institutions',
+    'status.live': 'Live',
+    'status.development': 'In dev',
+    'status.frozen': 'Frozen',
+    'status.internal': 'Internal',
 
-    'works.instrumeta.role': 'Web Platform & Infrastructure',
-    'works.instrumeta.desc':
-      'Digital flagship for an IoT and robotics engineering company — co-built the web presence and maintain its underlying production uptime.',
+    'category.product': 'Product',
+    'category.client': 'Client',
+    'category.competition': 'Competition',
+    'category.personal': 'Personal',
+    'category.research': 'Research',
 
-    'works.heliyon.role': 'Co-Author · Applied Physics',
-    'works.heliyon.desc':
-      'Peer-reviewed open-access study analyzing magnetic susceptibility and heavy metal distribution across river sediments in South Kalimantan.',
+    'area.infra': 'Infrastructure',
+    'area.cicd': 'CI/CD',
+    'area.backend': 'Backend',
+    'area.frontend': 'Frontend',
+    'area.security': 'Security',
+    'area.data': 'Data',
 
-    'works.bahinak.kicker': 'IoT Air Quality System',
-    'works.bahinak.desc':
-      'Hardware air-quality sensor array wired to a real-time web monitoring dashboard built during university.',
-
-    'works.motobike.kicker': 'Voice-Controlled Relay',
-    'works.motobike.desc':
-      'Motorcycle ignition triggered via Google Assistant using NodeMCU ESP8266, dual relay module, IFTTT, and Adafruit IO.',
-
-    'works.qr.kicker': 'Campus Utility Prototype',
-    'works.qr.desc':
-      'Lightweight QR code scanner for instant goods inspection and price lookup.',
+    'modal.role': 'Role',
+    'modal.period': 'Period',
+    'modal.team': 'Team & ownership',
+    'modal.challenge': 'The challenge',
+    'modal.outcome': 'Outcome',
+    'modal.whatIBuilt': 'Engineering breakdown',
+    'modal.architecture': 'System architecture',
+    'modal.evidence': 'Screenshots & video walkthrough',
+    'modal.stack': 'Tech stack',
+    'modal.links': 'Public links',
+    'modal.zoomHint': 'Click image to enlarge',
+    'modal.prev': 'Previous',
+    'modal.next': 'Next',
+    'modal.close': 'Close',
 
     'exp.kicker': 'Experience & stack',
     'exp.title': 'Track record across government, EdTech, and field mapping.',
@@ -104,7 +169,7 @@ export const translations = {
     'exp.role1.title': 'Site Reliability Engineer',
     'exp.role1.org': 'PT Instrumeta Teknologi Nusantara',
     'exp.role1.desc':
-      'Operate and secure 7 production education applications, shipping 20+ automated CI/CD pipelines across Proxmox, Docker, Kubernetes, Traefik, and Vault.',
+      'Operate and secure 7 production education applications, shipping reusable CI/CD pipelines across Proxmox, Docker, Kubernetes, Traefik, Kong, and Vault.',
 
     'exp.role2.date': 'Feb 2023 — Feb 2026',
     'exp.role2.title': 'Frontend Web Developer',
@@ -126,7 +191,7 @@ export const translations = {
     'contact.kicker': 'Direct contact',
     'contact.title': 'Hiring for SRE / Fullstack or shipping a system?',
     'contact.lead':
-      'Reach out directly by email or leave a brief message. I respond promptly to engineering roles and technical collaborations.',
+      'Reach out directly by email or leave a brief message. Every project and metric on this portfolio is something I can walk you through.',
     'contact.copyEmail': 'Copy email',
     'contact.copied': 'Email copied',
     'contact.location': 'Indonesia · Remote-ready',
@@ -155,12 +220,12 @@ export const translations = {
     'hero.badge': 'SRE di PT Instrumeta · Tersertifikasi AWS',
     'hero.title': 'Reliability engineering & sistem fullstack siap produksi.',
     'hero.lead':
-      'Membangun aplikasi web sekaligus menjaga CI/CD, infrastruktur Proxmox, dan sistem produksi tetap stabil — berakar dari fisika, IoT, dan pemetaan digital.',
+      'Membangun aplikasi web sekaligus menjaga CI/CD, infrastruktur Proxmox & Kubernetes, dan sistem produksi tetap stabil — berakar dari fisika, IoT, dan pemetaan digital.',
     'hero.ctaWorks': 'Lihat karya',
     'hero.ctaContact': 'Hubungi saya',
-    'hero.metric1Label': 'pipeline CI/CD dirilis',
-    'hero.metric2Label': 'pengguna aktif harian',
-    'hero.metric3Label': 'institusi berjalan stabil',
+    'hero.metric1Label': 'sistem & studi kasus',
+    'hero.metric2Label': 'commit template CI/CD',
+    'hero.metric3Label': 'pengguna aktif harian',
 
     'rig.kicker': 'DIORAMA INTERAKTIF',
     'rig.hint': 'Geser untuk putar · Klik objek untuk lompat ke karya',
@@ -170,54 +235,66 @@ export const translations = {
     'rig.lampTip': 'Lampu Meja — Klik untuk ubah pencahayaan Siang / Ops',
 
     'rig.station.rack.name': 'Server Rack 4U',
-    'rig.station.rack.meta': 'SRE · 20+ Pipeline CI/CD · EDUNUSA',
+    'rig.station.rack.meta': 'SRE · Proxmox · K8s · EDUNUSA & SobatPart',
     'rig.station.rack.cta': 'Buka EDUNUSA',
 
     'rig.station.desk.name': 'Workstation Dev',
-    'rig.station.desk.meta': 'Fullstack · React / Next / Go · Instrumeta',
-    'rig.station.desk.cta': 'Buka Instrumeta',
+    'rig.station.desk.meta': 'Fullstack · Istana Block · MGMP · Toko Zaina',
+    'rig.station.desk.cta': 'Buka Istana Block',
 
     'rig.station.iot.name': 'Meja Prototipe IoT',
     'rig.station.iot.meta': 'Hardware · Sensor & ESP8266 · Origins',
     'rig.station.iot.cta': 'Buka Arsip IoT',
 
     'rig.station.topo.name': 'Tile Kontur Sungai',
-    'rig.station.topo.meta': 'Fisika & Pemetaan · Heliyon Elsevier',
-    'rig.station.topo.cta': 'Buka Riset',
+    'rig.station.topo.meta': 'Satelit & Pemetaan · ASAPify & Heliyon',
+    'rig.station.topo.cta': 'Buka ASAPify',
 
     'works.kicker': 'Karya pilihan',
-    'works.title': 'Sistem produksi, riset terpublikasi, dan akar hardware.',
-    'works.tabProduction': 'Produksi & Riset',
-    'works.tabOrigins': 'Origins · Hardware IoT',
-    'works.openLive': 'Buka situs',
-    'works.openPaper': 'Baca jurnal Elsevier',
+    'works.title': '9 sistem, studi kasus, dan arsip hardware IoT.',
+    'works.filterAll': 'Semua Karya',
+    'works.filterProduct': 'Produk',
+    'works.filterClient': 'Klien & Pribadi',
+    'works.filterResearch': 'Riset & Lomba',
+    'works.filterOrigins': 'Origins · IoT',
+    'works.openLive': 'Kunjungi situs',
+    'works.caseStudy': 'Studi kasus',
+    'works.overview': 'Detail',
     'works.openDemo': 'Lihat demo',
     'works.archived': 'Arsip prototipe',
 
-    'works.edunusa.role': 'SRE & Operasi Fullstack',
-    'works.edunusa.desc':
-      'Platform pendidikan multi-institusi untuk presensi, ujian online, rapor, dan PPDB yang digunakan 10+ sekolah dengan 5.000+ pengguna harian.',
-    'works.edunusa.impact': '7 aplikasi edukasi · 5.000+ pengguna/hari · 10+ institusi',
+    'status.live': 'Aktif',
+    'status.development': 'Pengembangan',
+    'status.frozen': 'Dibekukan',
+    'status.internal': 'Internal',
 
-    'works.instrumeta.role': 'Platform Web & Infrastruktur',
-    'works.instrumeta.desc':
-      'Situs utama perusahaan teknologi IoT dan robotika — ikut membangun antarmuka web dan menjaga keandalan sistem produksinya.',
+    'category.product': 'Produk',
+    'category.client': 'Klien',
+    'category.competition': 'Kompetisi',
+    'category.personal': 'Pribadi',
+    'category.research': 'Riset',
 
-    'works.heliyon.role': 'Co-Author · Fisika Terapan',
-    'works.heliyon.desc':
-      'Publikasi peer-reviewed open-access mengenai suseptibilitas magnetik dan kandungan logam berat pada sedimen sungai di Kalimantan Selatan.',
+    'area.infra': 'Infrastruktur',
+    'area.cicd': 'CI/CD',
+    'area.backend': 'Backend',
+    'area.frontend': 'Frontend',
+    'area.security': 'Keamanan',
+    'area.data': 'Data',
 
-    'works.bahinak.kicker': 'Sistem Kualitas Udara IoT',
-    'works.bahinak.desc':
-      'Rangkaian sensor kualitas udara terhubung ke dashboard pemantauan web real-time yang dibuat saat kuliah.',
-
-    'works.motobike.kicker': 'Kontrol Relay Berbasis Suara',
-    'works.motobike.desc':
-      'Menyalakan sepeda motor melalui Google Assistant menggunakan NodeMCU ESP8266, modul relay, IFTTT, dan Adafruit IO.',
-
-    'works.qr.kicker': 'Prototipe Utilitas Kampus',
-    'works.qr.desc':
-      'Pemindai kode QR ringan untuk cek detail dan harga barang secara cepat.',
+    'modal.role': 'Peran',
+    'modal.period': 'Periode',
+    'modal.team': 'Tim & kontribusi',
+    'modal.challenge': 'Masalahnya',
+    'modal.outcome': 'Hasil',
+    'modal.whatIBuilt': 'Rincian engineering',
+    'modal.architecture': 'Arsitektur sistem',
+    'modal.evidence': 'Bukti layar & demo video',
+    'modal.stack': 'Teknologi',
+    'modal.links': 'Tautan publik',
+    'modal.zoomHint': 'Klik gambar untuk perbesar',
+    'modal.prev': 'Sebelumnya',
+    'modal.next': 'Berikutnya',
+    'modal.close': 'Tutup',
 
     'exp.kicker': 'Pengalaman & stack',
     'exp.title': 'Rekam jejak di pemerintahan, EdTech, dan survei lapangan.',
@@ -226,7 +303,7 @@ export const translations = {
     'exp.role1.title': 'Site Reliability Engineer',
     'exp.role1.org': 'PT Instrumeta Teknologi Nusantara',
     'exp.role1.desc':
-      'Menjaga keandalan dan keamanan 7 aplikasi pendidikan produksi dengan 20+ pipeline CI/CD otomatis di atas Proxmox, Docker, Kubernetes, Traefik, dan Vault.',
+      'Menjaga keandalan dan keamanan 7 aplikasi pendidikan produksi dengan template CI/CD reusable di atas Proxmox, Docker, Kubernetes, Traefik, Kong, dan Vault.',
 
     'exp.role2.date': 'Feb 2023 — Feb 2026',
     'exp.role2.title': 'Frontend Web Developer',
@@ -248,7 +325,7 @@ export const translations = {
     'contact.kicker': 'Kontak langsung',
     'contact.title': 'Sedang mencari SRE / Fullstack atau butuh bangun sistem?',
     'contact.lead':
-      'Kirim email langsung atau tinggalkan pesan singkat. Terbuka untuk peran engineering dan kolaborasi teknis.',
+      'Kirim email langsung atau tinggalkan pesan singkat. Setiap proyek dan angka di portofolio ini siap saya jelaskan detail teknisnya.',
     'contact.copyEmail': 'Salin email',
     'contact.copied': 'Email tersalin',
     'contact.location': 'Indonesia · Siap Remote',
