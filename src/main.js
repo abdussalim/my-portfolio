@@ -52,6 +52,11 @@ function applyLanguage(lang) {
     if (val) el.textContent = val;
   });
 
+  document.querySelectorAll('[data-i18n-aria]').forEach((el) => {
+    const val = t(el.dataset.i18nAria);
+    if (val) el.setAttribute('aria-label', val);
+  });
+
   document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
     const val = t(el.dataset.i18nPlaceholder);
     if (val) el.setAttribute('placeholder', val);
@@ -83,6 +88,11 @@ function switchWorkTab(tabName) {
 function jumpToStationWork(stationId) {
   const target = STATION_TARGETS[stationId];
   if (!target) return;
+
+  if (target.href) {
+    window.location.href = target.href;
+    return;
+  }
 
   switchWorkTab(target.tab);
 

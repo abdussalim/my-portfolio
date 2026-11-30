@@ -667,6 +667,28 @@ textarea {
   gap: 1.4rem;
 }
 
+.works-grid-3up {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.work-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 1rem;
+}
+
+.work-link-secondary {
+  color: var(--ink-secondary);
+  font-weight: 600;
+}
+
+.works-more {
+  display: flex;
+  justify-content: center;
+  margin: 1.6rem 0 0;
+}
+
 .origins-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -778,6 +800,8 @@ textarea {
 }
 
 .work-year {
+  flex-shrink: 0;
+  white-space: nowrap;
   font-family: var(--font-mono);
   font-size: 0.7rem;
   font-weight: 600;
@@ -1240,8 +1264,13 @@ textarea {
     aspect-ratio: 16 / 10;
   }
 
-  .origins-grid {
+  .origins-grid,
+  .works-grid-3up {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .works-grid-3up .work-card:last-child {
+    grid-column: 1 / -1;
   }
 
   .exp-grid,
@@ -1303,6 +1332,7 @@ textarea {
   }
 
   .works-grid,
+  .works-grid-3up,
   .origins-grid,
   .form-row {
     grid-template-columns: 1fr;

@@ -4,9 +4,12 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "predev": "node scripts/gen-work-pages.mjs",
     "dev": "vite",
+    "prebuild": "node scripts/gen-work-pages.mjs",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "check:assets": "node scripts/check-blocklist.mjs"
   },
   "dependencies": {
     "three": "^0.174.0"
