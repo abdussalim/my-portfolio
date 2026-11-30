@@ -3,7 +3,7 @@ import type { Project } from "../projects";
 export const edunusa: Project = {
   slug: "edunusa",
   name: "EDUNUSA",
-  url: "https://edunusa.co.id",
+  url: "https://sso.edunusa.co.id",
   year: "2025",
   image: {
     src: "/work/edunusa/landing-desktop-hero.webp",
@@ -59,10 +59,10 @@ export const edunusa: Project = {
     id: "Repo-repo-nya berbagi satu set template pipeline, dan modul perpustakaan sudah diarahkan ke backend gabungan lewat Kong. Absen wajah masih pilot di balik feature flag."
   },
   schemaType: "SoftwareApplication",
-  status: "development",
+  status: "live",
   statusNote: {
-    en: "The landing page is live. Newer pieces, like the merged backend and face attendance, are pilots.",
-    id: "Landing page sudah live. Bagian yang lebih baru, seperti backend gabungan dan absen wajah, masih pilot."
+    en: "The platform is live at the SSO portal. Newer pieces, like the merged backend and face attendance, are still pilots.",
+    id: "Platform sudah live di portal SSO. Bagian yang lebih baru, seperti backend gabungan dan absen wajah, masih pilot."
   },
   category: "product",
   period: {

@@ -3,6 +3,7 @@ import type { Project } from "../projects";
 export const mgmp: Project = {
   slug: "mgmp",
   name: "MGMP PAI Kapuas",
+  url: "https://app.mgmppai-kapuas.my.id",
   year: "2026",
   image: {
     src: "/work/mgmp/desktop-dashboard.webp",
@@ -54,14 +55,14 @@ export const mgmp: Project = {
     id: []
   },
   outcome: {
-    en: "One monorepo that ships as two containers through reusable pipelines, with a PWA whose shell opens offline. It is a development build and has no usage numbers yet.",
-    id: "Satu monorepo yang dirilis sebagai dua container lewat pipeline reusable, dengan PWA yang shell-nya terbuka saat offline. Ini build pengembangan dan belum punya angka pemakaian."
+    en: "One monorepo that ships as two containers through reusable pipelines, with a PWA whose shell opens offline. It has no usage numbers to report yet.",
+    id: "Satu monorepo yang dirilis sebagai dua container lewat pipeline reusable, dengan PWA yang shell-nya terbuka saat offline. Belum ada angka pemakaian yang bisa dilaporkan."
   },
   schemaType: "SoftwareApplication",
-  status: "development",
+  status: "live",
   statusNote: {
-    en: "In development. No public address yet.",
-    id: "Tahap pengembangan. Belum ada alamat publik."
+    en: "Live and used by the forum's teachers.",
+    id: "Live dan dipakai para guru anggota forum."
   },
   category: "client",
   period: {

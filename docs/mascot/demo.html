@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mascot demo (owner review)</title>
+<link rel="stylesheet" href="../../src/mascot/mascot.css">
+<style>
+  :root { --accent-cobalt:#1d4ed8; --bg-elevated:#fff; --ink-primary:#111827; --radius-md:10px;
+          --font-body:system-ui,sans-serif; --font-mono:ui-monospace,monospace; }
+  body { margin:0; font-family:var(--font-body); color:#111827; background:#fff; }
+  h1 { font-size:1rem; font-family:var(--font-mono); padding:16px 24px; margin:0; }
+  .row { display:grid; grid-template-columns:1fr 1fr; }
+  .panel { padding:24px; }
+  .light { background:#ECEFF2; color:#111827; }
+  .dark { background:#131922; color:#ECEFF2; --bg-elevated:#1f2937; --ink-primary:#ECEFF2; }
+  .poses { display:flex; gap:40px; padding-top:48px; align-items:flex-end; margin-top:12px; }
+  .poses figure { margin:0; text-align:center; font:0.75rem var(--font-mono); }
+  .poses .mascot { width:120px; margin:0 auto; }
+  .poses .mascot__walker { left:50%; margin-left:-37px; }
+  .stage { position:relative; height:300px; margin:12px 0 0 110px; border-bottom:2px solid currentColor; }
+  .stage .mascot { position:absolute; inset:auto 0 0 0; }
+  h2 { font:600 0.8rem var(--font-mono); margin:0; text-transform:uppercase; }
+  button { font:inherit; margin-right:8px; }
+</style>
+</head>
+<body>
+<h1>Mascot component demo</h1>
+<div class="row">
+  <section class="panel light"><h2>Light: 3 poses</h2><div class="poses" id="poses-light"></div></section>
+  <section class="panel dark"><h2>Dark: 3 poses</h2><div class="poses" id="poses-dark"></div></section>
+</div>
+<section class="panel light">
+  <h2>Walk across the page</h2>
+  <button id="go">Walk right</button><button id="back">Walk left</button><button id="into">Walk into scene</button>
+  <div class="stage" id="stage"></div>
+</section>
+<script type="module">
+import { mountMascot } from '../../src/mascot/mascot.js';
+const BASE = '../../public/mascot/';
+for (const theme of ['light', 'dark']) {
+  const host = document.getElementById('poses-' + theme);
+  const poses = ['front', 'three-quarter', 'back'];
+  for (const p of poses) {
+    const fig = document.createElement('figure');
+    const box = document.createElement('div');
+    fig.append(box, p);
+    host.append(fig);
+    mountMascot(box, { base: BASE, pose: p, size: 'md', greeting: p === 'front' ? 'Halo, saya Salim!' : undefined });
+  }
+}
+const stage = document.getElementById('stage');
+const m = mountMascot(stage, { base: BASE, size: 'md', greeting: 'Hi, welcome to my portfolio.' });
+window.mascot = m;
+const w = () => stage.clientWidth - 120;
+document.getElementById('go').onclick = () => m.walkTo(w());
+document.getElementById('back').onclick = () => m.walkTo(0);
+document.getElementById('into').onclick = () => m.walkTo(w() / 2, { into: true });
+</script>
+</body>
+</html>

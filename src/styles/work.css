@@ -630,3 +630,11 @@
     padding: 0.6rem;
   }
 }
+
+/* Skip layout and paint for case-study sections and cards until they near the viewport. */
+.cs-section,
+.cs-next,
+.wk-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 600px;
+}

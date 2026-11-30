@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="description" content="Abdus Salim | Site Reliability Engineer & Fullstack Developer. EDUNUSA, SobatPart, Istana Block, ASAPify, MGMP, Zaina Shop, CI/CD, Kubernetes, Proxmox.">
   <meta name="theme-color" content="#ECEFF2">
   <title>Abdus Salim | SRE &amp; Fullstack Engineer</title>
@@ -12,16 +12,15 @@
   <meta property="og:url" content="https://www.abdussalim.my.id/">
   <meta property="og:title" content="Abdus Salim | SRE &amp; Fullstack Engineer">
   <meta property="og:description" content="Reliability engineering & fullstack systems built for production: EDUNUSA, SobatPart, Istana Block, ASAPify, MGMP, Zaina Shop.">
-  <meta property="og:image" content="https://www.abdussalim.my.id/img/portraits/sarimu-1-hero.png">
+  <meta property="og:image" content="https://www.abdussalim.my.id/img/portraits/sarimu-1-og.jpg">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Abdus Salim | SRE &amp; Fullstack Engineer">
   <meta name="twitter:description" content="Reliability engineering & fullstack systems built for production.">
-  <meta name="twitter:image" content="https://www.abdussalim.my.id/img/portraits/sarimu-1-hero.png">
+  <meta name="twitter:image" content="https://www.abdussalim.my.id/img/portraits/sarimu-1-og.jpg">
 
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="icon" href="/img/favicon.png" type="image/png">
+  <link rel="preload" as="image" type="image/avif" fetchpriority="high" imagesrcset="/img/rig/rig-poster-640.avif 640w, /img/rig/rig-poster-960.avif 960w, /img/rig/rig-poster-1280.avif 1280w" imagesizes="(max-width: 1024px) calc(100vw - 2rem), 640px">
+  <link rel="icon" href="/mascot/favicon-32.png" type="image/png" sizes="32x32">
+  <link rel="apple-touch-icon" href="/mascot/apple-touch-icon-180.png">
 </head>
 <body>
   <header class="site-header" id="site-header">
@@ -106,13 +105,22 @@
           </div>
 
           <div class="rig-viewport" id="rig-viewport">
-            <div class="rig-canvas-host" id="rig-canvas-host" role="img" aria-label="Interactive 3D isometric workbench with server rack, dual-monitor dev desk, IoT prototyping board, and river contour map tile"></div>
+            <div class="rig-canvas-host" id="rig-canvas-host" role="img" aria-label="Interactive 3D isometric workbench with server rack, dual-monitor dev desk, IoT prototyping board, and river contour map tile">
+              <picture class="rig-poster" id="rig-poster">
+                <source type="image/avif" srcset="/img/rig/rig-poster-640.avif 640w, /img/rig/rig-poster-960.avif 960w, /img/rig/rig-poster-1280.avif 1280w" sizes="(max-width: 1024px) calc(100vw - 2rem), 640px">
+                <source type="image/webp" srcset="/img/rig/rig-poster-640.webp 640w, /img/rig/rig-poster-960.webp 960w, /img/rig/rig-poster-1280.webp 1280w" sizes="(max-width: 1024px) calc(100vw - 2rem), 640px">
+                <img src="/img/rig/rig-poster-960.webp" width="1280" height="896" alt="" fetchpriority="high" decoding="async">
+              </picture>
+            </div>
 
+            <div class="hero-mascot" id="hero-mascot"></div>
             <div class="rig-tooltip" id="rig-tooltip" hidden>
               <strong id="rig-tooltip-title"></strong>
               <span id="rig-tooltip-meta"></span>
               <em id="rig-tooltip-cta"></em>
             </div>
+
+            <button class="btn btn-secondary rig-load3d" type="button" id="rig-load3d" data-i18n="rig.load3d" hidden>Load 3D view</button>
 
             <div class="rig-fallback" id="rig-fallback" hidden>
               <p>WebGL is disabled in this browser. Use the station buttons below to inspect works.</p>
@@ -294,7 +302,11 @@
       <div class="shell contact-card">
         <div class="contact-info">
           <div class="contact-profile">
-            <img class="contact-avatar" src="/img/portraits/sarimu-1-hero.png" alt="Portrait of Abdus Salim" decoding="async">
+            <picture>
+              <source type="image/avif" srcset="/img/portraits/sarimu-1-hero-380.avif 380w, /img/portraits/sarimu-1-hero-760.avif 760w" sizes="56px">
+              <source type="image/webp" srcset="/img/portraits/sarimu-1-hero-380.webp 380w, /img/portraits/sarimu-1-hero-760.webp 760w" sizes="56px">
+              <img class="contact-avatar" src="/img/portraits/sarimu-1-hero-380.webp" width="380" height="507" alt="Portrait of Abdus Salim" loading="lazy" decoding="async">
+            </picture>
             <div>
               <p class="contact-name">Abdus Salim</p>
               <p class="contact-loc" data-i18n="contact.location">Indonesia · Remote-ready</p>

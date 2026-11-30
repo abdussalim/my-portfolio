@@ -26,6 +26,8 @@ export type Project = {
   url?: string;
   year: string;
   image: { src: string; width: number; height: number; alt: Localized<string> };
+  /** JPG for og:image and twitter:image (some crawlers reject webp). Defaults to /og/<slug>.jpg. */
+  ogImage?: string;
   tags: Localized<string[]>;
   summary: Localized<string>;
   role: Localized<string>;

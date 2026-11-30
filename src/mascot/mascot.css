@@ -1,0 +1,87 @@
+/* Mascot sprite. Uses site tokens with fallbacks. */
+.mascot {
+  --mascot-h: 240px;
+  position: relative;
+  display: block;
+  width: 100%;
+  height: var(--mascot-h);
+  pointer-events: none;
+}
+.mascot__walker {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  transform: translateX(0);
+  transition-property: transform;
+  transition-timing-function: linear;
+  will-change: transform;
+}
+.mascot__flip { transform-origin: 50% 100%; }
+.mascot__bob { transform-origin: 50% 100%; }
+.mascot__breath {
+  transform-origin: 50% 100%;
+  animation: mascot-breathe 4.2s ease-in-out infinite;
+}
+.mascot__img {
+  display: block;
+  height: var(--mascot-h);
+  width: auto;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.mascot.is-walking .mascot__breath { animation: none; }
+.mascot.is-walking .mascot__bob {
+  animation: mascot-step var(--mascot-step, 0.4s) ease-in-out infinite;
+}
+
+@keyframes mascot-breathe {
+  0%, 100% { transform: scaleY(1) translateY(0); }
+  50% { transform: scaleY(1.008) translateY(-1px); }
+}
+@keyframes mascot-step {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  25% { transform: translateY(-3.5%) rotate(0.8deg); }
+  75% { transform: translateY(-3.5%) rotate(-0.8deg); }
+  50% { transform: translateY(0) rotate(0deg); }
+}
+
+.mascot__bubble {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--mascot-h) + 10px);
+  transform: translateX(-50%);
+  max-width: 220px;
+  width: max-content;
+  padding: 8px 12px;
+  font: 500 0.8125rem/1.35 var(--font-body, system-ui, sans-serif);
+  color: var(--ink-primary, #111827);
+  background: var(--bg-elevated, #fff);
+  border: 1px solid var(--accent-cobalt, #1d4ed8);
+  border-radius: var(--radius-md, 10px);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.12);
+  animation: mascot-pop 0.25s ease-out;
+}
+.mascot__bubble[hidden] { display: none; }
+.mascot__bubble::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  width: 10px;
+  height: 10px;
+  background: inherit;
+  border-right: 1px solid var(--accent-cobalt, #1d4ed8);
+  border-bottom: 1px solid var(--accent-cobalt, #1d4ed8);
+  transform: translateX(-50%) rotate(45deg);
+}
+@keyframes mascot-pop {
+  from { opacity: 0; transform: translateX(-50%) translateY(4px) scale(0.96); }
+  to { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mascot__breath,
+  .mascot.is-walking .mascot__bob,
+  .mascot__bubble { animation: none !important; }
+  .mascot__walker { transition-duration: 0s !important; }
+}
