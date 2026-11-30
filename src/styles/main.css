@@ -1941,3 +1941,8 @@ body.modal-open {
     animation-duration: 0.01ms !important;
   }
 }
+
+.works-all {
+  margin-top: 2rem;
+  text-align: center;
+}

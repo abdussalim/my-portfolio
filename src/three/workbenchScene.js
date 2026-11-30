@@ -29,7 +29,7 @@ function createTerminalScreenTexture() {
     '  [ok] vault secrets synced',
     '  [ok] healthcheck 200 OK (18ms)',
     '  [ok] 7/7 apps steady · 5000+ users',
-    '$ ci/cd pipelines: 20+ green',
+    '$ ci/cd templates: 133/152 commits',
   ];
 
   const draw = (time) => {
@@ -48,7 +48,7 @@ function createTerminalScreenTexture() {
 
     ctx.fillStyle = '#94A3B8';
     ctx.font = '600 13px monospace';
-    ctx.fillText('sre-ops@instrumeta — prod', 82, 21);
+    ctx.fillText('sre-ops@instrumeta | prod', 82, 21);
 
     // Log lines
     ctx.font = '500 15px monospace';
@@ -109,7 +109,7 @@ function createTelemetryScreenTexture() {
 
     ctx.fillStyle = '#94A3B8';
     ctx.font = '500 12px monospace';
-    ctx.fillText('UPTIME · 10+ SCHOOLS', 18, 86);
+    ctx.fillText('UPTIME · 7 EDU APPS', 18, 86);
 
     // Subtle grid
     ctx.strokeStyle = '#1E293B';

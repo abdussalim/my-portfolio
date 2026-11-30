@@ -86,19 +86,19 @@ export const translations = {
     'hero.badge': 'SRE at PT Instrumeta · AWS Certified',
     'hero.title': 'Reliability engineering & fullstack systems built for production.',
     'hero.lead':
-      'I build web applications and keep CI/CD, Proxmox & Kubernetes infrastructure, and real-world systems running cleanly — grounded in physics, IoT, and digital mapping.',
+      'I build web applications and keep CI/CD, Proxmox & Kubernetes infrastructure, and real-world systems running cleanly, grounded in physics, IoT, and digital mapping.',
     'hero.ctaWorks': 'Inspect works',
     'hero.ctaContact': 'Contact me',
     'hero.metric1Label': 'systems & case studies',
     'hero.metric2Label': 'CI/CD template commits',
-    'hero.metric3Label': 'daily active users',
+    'hero.metric3Label': 'education apps in production',
 
     'rig.kicker': 'INTERACTIVE RIG',
     'rig.hint': 'Drag to orbit · Click any station to jump to work',
     'rig.modeDay': 'Daylight',
     'rig.modeOps': 'Ops Night',
     'rig.reset': 'Reset',
-    'rig.lampTip': 'Desk Lamp — Click to toggle Daylight / Ops Night',
+    'rig.lampTip': 'Desk Lamp: Click to toggle Daylight / Ops Night',
 
     'rig.station.rack.name': '4U Server Rack',
     'rig.station.rack.meta': 'SRE · Proxmox · K8s · EDUNUSA & SobatPart',
@@ -161,23 +161,25 @@ export const translations = {
     'modal.prev': 'Previous',
     'modal.next': 'Next',
     'modal.close': 'Close',
+    'modal.openPage': 'Open full page',
+    'works.seeAll': 'See all work',
 
     'exp.kicker': 'Experience & stack',
     'exp.title': 'Track record across government, EdTech, and field mapping.',
 
-    'exp.role1.date': 'May 2025 — Present',
+    'exp.role1.date': 'May 2025 to Present',
     'exp.role1.title': 'Site Reliability Engineer',
     'exp.role1.org': 'PT Instrumeta Teknologi Nusantara',
     'exp.role1.desc':
       'Operate and secure 7 production education applications, shipping reusable CI/CD pipelines across Proxmox, Docker, Kubernetes, Traefik, Kong, and Vault.',
 
-    'exp.role2.date': 'Feb 2023 — Feb 2026',
+    'exp.role2.date': 'Feb 2023 to Feb 2026',
     'exp.role2.title': 'Frontend Web Developer',
     'exp.role2.org': 'Kementerian Keuangan RI · via NashTa Group',
     'exp.role2.desc':
       'Engineered and maintained React interfaces powering daily operational workflows for Indonesia’s Ministry of Finance.',
 
-    'exp.role3.date': 'Jan 2021 — Sep 2021',
+    'exp.role3.date': 'Jan 2021 to Sep 2021',
     'exp.role3.title': 'Surveying Technician',
     'exp.role3.org': 'Dinas Pertanian Kabupaten Kapuas',
     'exp.role3.desc':
@@ -220,19 +222,19 @@ export const translations = {
     'hero.badge': 'SRE di PT Instrumeta · Tersertifikasi AWS',
     'hero.title': 'Reliability engineering & sistem fullstack siap produksi.',
     'hero.lead':
-      'Membangun aplikasi web sekaligus menjaga CI/CD, infrastruktur Proxmox & Kubernetes, dan sistem produksi tetap stabil — berakar dari fisika, IoT, dan pemetaan digital.',
+      'Membangun aplikasi web sekaligus menjaga CI/CD, infrastruktur Proxmox & Kubernetes, dan sistem produksi tetap stabil, berakar dari fisika, IoT, dan pemetaan digital.',
     'hero.ctaWorks': 'Lihat karya',
     'hero.ctaContact': 'Hubungi saya',
     'hero.metric1Label': 'sistem & studi kasus',
     'hero.metric2Label': 'commit template CI/CD',
-    'hero.metric3Label': 'pengguna aktif harian',
+    'hero.metric3Label': 'aplikasi pendidikan produksi',
 
     'rig.kicker': 'DIORAMA INTERAKTIF',
     'rig.hint': 'Geser untuk putar · Klik objek untuk lompat ke karya',
     'rig.modeDay': 'Siang',
     'rig.modeOps': 'Mode Ops',
     'rig.reset': 'Reset',
-    'rig.lampTip': 'Lampu Meja — Klik untuk ubah pencahayaan Siang / Ops',
+    'rig.lampTip': 'Lampu Meja: Klik untuk ubah pencahayaan Siang / Ops',
 
     'rig.station.rack.name': 'Server Rack 4U',
     'rig.station.rack.meta': 'SRE · Proxmox · K8s · EDUNUSA & SobatPart',
@@ -295,23 +297,25 @@ export const translations = {
     'modal.prev': 'Sebelumnya',
     'modal.next': 'Berikutnya',
     'modal.close': 'Tutup',
+    'modal.openPage': 'Buka halaman lengkap',
+    'works.seeAll': 'Lihat semua karya',
 
     'exp.kicker': 'Pengalaman & stack',
     'exp.title': 'Rekam jejak di pemerintahan, EdTech, dan survei lapangan.',
 
-    'exp.role1.date': 'Mei 2025 — Sekarang',
+    'exp.role1.date': 'Mei 2025 sampai Sekarang',
     'exp.role1.title': 'Site Reliability Engineer',
     'exp.role1.org': 'PT Instrumeta Teknologi Nusantara',
     'exp.role1.desc':
       'Menjaga keandalan dan keamanan 7 aplikasi pendidikan produksi dengan template CI/CD reusable di atas Proxmox, Docker, Kubernetes, Traefik, Kong, dan Vault.',
 
-    'exp.role2.date': 'Feb 2023 — Feb 2026',
+    'exp.role2.date': 'Feb 2023 to Feb 2026',
     'exp.role2.title': 'Frontend Web Developer',
     'exp.role2.org': 'Kementerian Keuangan RI · via NashTa Group',
     'exp.role2.desc':
       'Membangun dan memelihara antarmuka React untuk mendukung alur kerja operasional harian di lingkungan Kementerian Keuangan.',
 
-    'exp.role3.date': 'Jan 2021 — Sep 2021',
+    'exp.role3.date': 'Jan 2021 to Sep 2021',
     'exp.role3.title': 'Surveying Technician',
     'exp.role3.org': 'Dinas Pertanian Kabupaten Kapuas',
     'exp.role3.desc':
