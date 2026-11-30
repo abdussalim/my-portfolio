@@ -312,6 +312,12 @@ function renderCaseStudyModal(slug) {
       </dl>
 
       ${
+        project.caseStudy !== false
+          ? `<div class="case-link-bar"><a class="btn btn-primary case-page-link" href="/work/${escapeHtml(project.slug)}/">${escapeHtml(t('modal.openPage'))} <span aria-hidden="true">→</span></a></div>`
+          : ''
+      }
+
+      ${
         publicLinks.length
           ? `<div class="case-link-bar">${publicLinks
               .map(
