@@ -136,7 +136,7 @@ function createTelemetryScreenTexture() {
     ctx.stroke();
 
     // Node blocks
-    const labels = ['VPS-01', 'VPS-02', 'DB-PG', 'VAULT'];
+    const labels = ['PVE-01', 'K8S-01', 'DB-PG', 'VAULT'];
     labels.forEach((lbl, i) => {
       const col = i % 2;
       const row = Math.floor(i / 2);

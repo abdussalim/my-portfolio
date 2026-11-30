@@ -33,7 +33,7 @@ export const translations = {
     'hero.badge': 'SRE at PT Instrumeta · AWS Certified',
     'hero.title': 'Reliability engineering & fullstack systems built for production.',
     'hero.lead':
-      'I build web applications and keep CI/CD, Linux infrastructure, and real-world systems running cleanly — grounded in physics, IoT, and digital mapping.',
+      'I build web applications and keep CI/CD, Proxmox infrastructure, and real-world systems running cleanly — grounded in physics, IoT, and digital mapping.',
     'hero.ctaWorks': 'Inspect works',
     'hero.ctaContact': 'Contact me',
     'hero.metric1Label': 'CI/CD pipelines shipped',
@@ -104,7 +104,7 @@ export const translations = {
     'exp.role1.title': 'Site Reliability Engineer',
     'exp.role1.org': 'PT Instrumeta Teknologi Nusantara',
     'exp.role1.desc':
-      'Operate and secure 7 production education applications, shipping 20+ automated CI/CD pipelines across Linux VPS, Docker, Traefik, and Vault.',
+      'Operate and secure 7 production education applications, shipping 20+ automated CI/CD pipelines across Proxmox, Docker, Kubernetes, Traefik, and Vault.',
 
     'exp.role2.date': 'Feb 2023 — Feb 2026',
     'exp.role2.title': 'Frontend Web Developer',
@@ -155,7 +155,7 @@ export const translations = {
     'hero.badge': 'SRE di PT Instrumeta · Tersertifikasi AWS',
     'hero.title': 'Reliability engineering & sistem fullstack siap produksi.',
     'hero.lead':
-      'Membangun aplikasi web sekaligus menjaga CI/CD, infrastruktur Linux, dan sistem produksi tetap stabil — berakar dari fisika, IoT, dan pemetaan digital.',
+      'Membangun aplikasi web sekaligus menjaga CI/CD, infrastruktur Proxmox, dan sistem produksi tetap stabil — berakar dari fisika, IoT, dan pemetaan digital.',
     'hero.ctaWorks': 'Lihat karya',
     'hero.ctaContact': 'Hubungi saya',
     'hero.metric1Label': 'pipeline CI/CD dirilis',
@@ -226,7 +226,7 @@ export const translations = {
     'exp.role1.title': 'Site Reliability Engineer',
     'exp.role1.org': 'PT Instrumeta Teknologi Nusantara',
     'exp.role1.desc':
-      'Menjaga keandalan dan keamanan 7 aplikasi pendidikan produksi dengan 20+ pipeline CI/CD otomatis di atas Linux VPS, Docker, Traefik, dan Vault.',
+      'Menjaga keandalan dan keamanan 7 aplikasi pendidikan produksi dengan 20+ pipeline CI/CD otomatis di atas Proxmox, Docker, Kubernetes, Traefik, dan Vault.',
 
     'exp.role2.date': 'Feb 2023 — Feb 2026',
     'exp.role2.title': 'Frontend Web Developer',
