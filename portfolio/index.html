@@ -3,128 +3,113 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Origins — early IoT experiments by Abdus Salim.">
-  <meta name="theme-color" content="#f5f5f7">
-  <title>Origins — Abdus Salim</title>
+  <meta name="description" content="Origins — early IoT and hardware experiments by Abdus Salim.">
+  <meta name="theme-color" content="#ECEFF2">
+  <title>Origins · Hardware Archive — Abdus Salim</title>
 
   <link rel="canonical" href="https://www.abdussalim.my.id/portfolio/">
-  <meta property="og:type" content="website">
-  <meta property="og:url" content="https://www.abdussalim.my.id/portfolio/">
-  <meta property="og:title" content="Origins — Abdus Salim">
-  <meta property="og:description" content="Three early experiments that started everything.">
-
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="icon" href="../img/favicon.png" type="image/png">
-  <link rel="stylesheet" href="../style.css">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="icon" href="/img/favicon.png" type="image/png">
 </head>
-<body class="portfolio-page">
-  <main class="portfolio-shell">
-    <nav class="portfolio-nav" aria-label="Origins page navigation">
-      <a href="../">Abdus Salim</a>
-      <div class="portfolio-nav-actions">
-        <span data-portfolio-i18n="nav.label">Origins</span>
-        <button class="lang-toggle" type="button" data-portfolio-lang-toggle aria-label="Ganti ke Bahasa Indonesia">ID</button>
+<body>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-name">Abdus Salim</span>
+        <span class="brand-role" data-origin-i18n="nav.label">Origins Archive</span>
+      </a>
+      <div class="header-controls">
+        <a class="nav-item" href="/#works" data-origin-i18n="nav.back">← Back to Portfolio</a>
+        <button class="lang-btn" type="button" data-origin-lang aria-label="Ganti ke Bahasa Indonesia">ID</button>
       </div>
-    </nav>
+    </div>
+  </header>
 
-    <section class="portfolio-hero" aria-labelledby="portfolio-title">
-      <p class="section-kicker" data-portfolio-i18n="hero.kicker">Origins</p>
-      <h1 id="portfolio-title" data-portfolio-i18n="hero.title">Three early experiments that started everything.</h1>
-      <p data-portfolio-i18n="hero.text">Hardware-first prototypes from my student days — where the curiosity came from.</p>
-    </section>
+  <main class="band">
+    <div class="shell">
+      <div class="section-head">
+        <p class="eyebrow" data-origin-i18n="hero.kicker">Origins · Hardware Roots</p>
+        <h1 class="section-heading" data-origin-i18n="hero.title">Early IoT prototypes that started the engineering track.</h1>
+      </div>
 
-    <section class="portfolio-links" aria-label="Early experiments">
-      <a class="portfolio-link-card" href="https://www.instagram.com/p/B3psNzPhYep/?img_index=2" target="_blank" rel="noopener">
-        <figure class="portfolio-thumb">
-          <img src="../img/projects/bahinak-instagram.png" alt="Bahinak air quality monitoring prototype" loading="eager" decoding="async">
-        </figure>
-        <span data-portfolio-i18n="cards.bahinak.kicker">IoT prototype</span>
-        <strong>Bahinak Project</strong>
-        <p data-portfolio-i18n="cards.bahinak.text">Air quality checks from your own gadget — sensors and a tiny dashboard.</p>
-        <em>instagram.com</em>
-      </a>
+      <div class="origins-grid">
+        <article class="work-card">
+          <a class="work-media work-media-poster media-bg-bahinak" href="https://www.instagram.com/p/B3psNzPhYep/?img_index=2" target="_blank" rel="noopener noreferrer">
+            <img src="/img/projects/bahinak-instagram.png" alt="Bahinak Project air quality IoT poster" loading="eager" decoding="async">
+          </a>
+          <div class="work-body">
+            <div class="work-meta-row">
+              <span class="work-role" data-origin-i18n="bahinak.kicker">IoT Air Quality System</span>
+              <span class="work-year">ORIGIN · 01</span>
+            </div>
+            <h2 class="work-title">Bahinak Project</h2>
+            <p class="work-desc" data-origin-i18n="bahinak.desc">Hardware air-quality sensor array wired to a real-time web monitoring dashboard built during university.</p>
+            <div class="work-foot">
+              <ul class="tag-list">
+                <li>Sensors</li>
+                <li>IoT</li>
+                <li>Dashboard</li>
+              </ul>
+              <a class="work-link" href="https://www.instagram.com/p/B3psNzPhYep/?img_index=2" target="_blank" rel="noopener noreferrer">
+                <span data-origin-i18n="openDemo">Open demo</span>
+                <span aria-hidden="true">↗</span>
+              </a>
+            </div>
+          </div>
+        </article>
 
-      <a class="portfolio-link-card" href="https://drive.google.com/file/d/1ZbSLP3XSisBeTnsXE7NtFlgtudwacsfF/view" target="_blank" rel="noopener">
-        <figure class="portfolio-thumb">
-          <img src="../img/projects/motorcycle-assistant.jpeg" alt="Voice activated motorcycle prototype" loading="lazy" decoding="async">
-        </figure>
-        <span data-portfolio-i18n="cards.motobike.kicker">Voice prototype</span>
-        <strong>Google's Motobike</strong>
-        <p data-portfolio-i18n="cards.motobike.text">A motorcycle that starts by voice — demo recorded on Drive.</p>
-        <em>drive.google.com</em>
-      </a>
+        <article class="work-card">
+          <a class="work-media work-media-contain media-bg-white" href="https://drive.google.com/file/d/1ZbSLP3XSisBeTnsXE7NtFlgtudwacsfF/view" target="_blank" rel="noopener noreferrer">
+            <img src="/img/projects/motorcycle-assistant.jpeg" alt="Voice controlled motorcycle NodeMCU relay architecture" loading="lazy" decoding="async">
+          </a>
+          <div class="work-body">
+            <div class="work-meta-row">
+              <span class="work-role" data-origin-i18n="motobike.kicker">Voice-Controlled Relay</span>
+              <span class="work-year">ORIGIN · 02</span>
+            </div>
+            <h2 class="work-title">Google's Motobike</h2>
+            <p class="work-desc" data-origin-i18n="motobike.desc">Motorcycle ignition triggered via Google Assistant using NodeMCU ESP8266, dual relay module, IFTTT, and Adafruit IO.</p>
+            <div class="work-foot">
+              <ul class="tag-list">
+                <li>ESP8266</li>
+                <li>Relay</li>
+                <li>Adafruit IO</li>
+              </ul>
+              <a class="work-link" href="https://drive.google.com/file/d/1ZbSLP3XSisBeTnsXE7NtFlgtudwacsfF/view" target="_blank" rel="noopener noreferrer">
+                <span data-origin-i18n="openDemo">Open demo</span>
+                <span aria-hidden="true">↗</span>
+              </a>
+            </div>
+          </div>
+        </article>
 
-      <article class="portfolio-link-card is-archive">
-        <figure class="portfolio-thumb">
-          <img src="../img/projects/3.jpg" alt="QR code goods scanner prototype" loading="lazy" decoding="async">
-        </figure>
-        <span data-portfolio-i18n="cards.qr.kicker">Campus project</span>
-        <strong>QR Code Goods Scanner</strong>
-        <p data-portfolio-i18n="cards.qr.text">QR scans for goods details and prices. Archived, fondly.</p>
-        <em data-portfolio-i18n="cards.qr.domain">archived</em>
-      </article>
-    </section>
-
-    <div class="portfolio-back-row">
-      <a class="portfolio-back-link" href="../#projects" data-portfolio-i18n="nav.backWorks">Go to my recent works</a>
+        <article class="work-card work-card-archive">
+          <div class="work-media work-media-cover">
+            <img src="/img/projects/3.jpg" alt="QR Code Goods Scanner prototype" loading="lazy" decoding="async">
+          </div>
+          <div class="work-body">
+            <div class="work-meta-row">
+              <span class="work-role" data-origin-i18n="qr.kicker">Campus Utility Prototype</span>
+              <span class="work-year">ORIGIN · 03</span>
+            </div>
+            <h2 class="work-title">QR Code Goods Scanner</h2>
+            <p class="work-desc" data-origin-i18n="qr.desc">Lightweight QR code scanner for instant goods inspection and price lookup.</p>
+            <div class="work-foot">
+              <ul class="tag-list">
+                <li>QR Scanner</li>
+                <li>Prototype</li>
+              </ul>
+              <span class="work-archived" data-origin-i18n="archived">Archived prototype</span>
+            </div>
+          </div>
+        </article>
+      </div>
     </div>
   </main>
-  <script>
-    const portfolioTranslations = {
-      en: {
-        'nav.label': 'Origins',
-        'nav.backWorks': 'Go to my recent works',
-        'hero.kicker': 'Origins',
-        'hero.title': 'Three early experiments that started everything.',
-        'hero.text': 'Hardware-first prototypes from my student days — where the curiosity came from.',
-        'cards.bahinak.kicker': 'IoT prototype',
-        'cards.bahinak.text': 'Air quality checks from your own gadget — sensors and a tiny dashboard.',
-        'cards.motobike.kicker': 'Voice prototype',
-        'cards.motobike.text': 'A motorcycle that starts by voice — demo recorded on Drive.',
-        'cards.qr.kicker': 'Campus project',
-        'cards.qr.text': 'QR scans for goods details and prices. Archived, fondly.',
-        'cards.qr.domain': 'archived'
-      },
-      id: {
-        'nav.label': 'Asal mula',
-        'nav.backWorks': 'Lihat karya terbaru saya',
-        'hero.kicker': 'Asal mula',
-        'hero.title': 'Tiga eksperimen awal yang memulai semuanya.',
-        'hero.text': 'Prototype hardware dari masa kuliah — dari sinilah rasa penasarannya tumbuh.',
-        'cards.bahinak.kicker': 'Prototype IoT',
-        'cards.bahinak.text': 'Cek kualitas udara dari gadget sendiri — sensor dan dashboard kecil.',
-        'cards.motobike.kicker': 'Prototype suara',
-        'cards.motobike.text': 'Motor yang menyala lewat suara — demonya terekam di Drive.',
-        'cards.qr.kicker': 'Project kampus',
-        'cards.qr.text': 'Scan QR untuk detail dan harga barang. Diarsipkan baik-baik.',
-        'cards.qr.domain': 'arsip'
-      }
-    };
 
-    const portfolioToggle = document.querySelector('[data-portfolio-lang-toggle]');
-
-    function setPortfolioLanguage(language) {
-      const dictionary = portfolioTranslations[language] || portfolioTranslations.en;
-      document.documentElement.lang = language;
-      localStorage.setItem('portfolio-language', language);
-
-      document.querySelectorAll('[data-portfolio-i18n]').forEach((element) => {
-        const key = element.dataset.portfolioI18n;
-        if (dictionary[key]) element.textContent = dictionary[key];
-      });
-
-      portfolioToggle.textContent = language === 'en' ? 'ID' : 'EN';
-      portfolioToggle.setAttribute('aria-label', language === 'en' ? 'Ganti ke Bahasa Indonesia' : 'Switch to English');
-    }
-
-    const savedPortfolioLanguage = localStorage.getItem('portfolio-language');
-    setPortfolioLanguage(savedPortfolioLanguage === 'id' ? 'id' : 'en');
-
-    portfolioToggle.addEventListener('click', () => {
-      setPortfolioLanguage(document.documentElement.lang === 'en' ? 'id' : 'en');
-    });
-  </script>
+  <script type="module" src="/src/origins.js"></script>
 </body>
 </html>
