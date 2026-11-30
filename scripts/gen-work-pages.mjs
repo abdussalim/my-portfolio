@@ -30,12 +30,10 @@ const SITE = 'https://www.abdussalim.my.id';
 const PERSON = 'Abdus Salim';
 const LANGS = ['en', 'id'];
 
-const FONTS =
-  'https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap';
-
 const esc = (s) =>
   String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const jsonScript = (obj) => JSON.stringify(obj).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026');
+const ogFor = (p) => abs(p.ogImage ?? `/og/${p.slug}.jpg`);
 const abs = (p) => (/^https?:/.test(p) ? p : SITE + p);
 
 /** Per-page dictionary: every translatable string registers itself and returns its markup attribute. */
@@ -156,10 +154,8 @@ function page({ d, title, description, canonical, ogImage, ogImageAlt, jsonLd, b
   <meta name="twitter:description" content="${desc}">
   <meta name="twitter:image" content="${esc(ogImage)}">
 
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="${FONTS}" rel="stylesheet">
-  <link rel="icon" href="/img/favicon.png" type="image/png">
+  <link rel="icon" href="/mascot/favicon-32.png" type="image/png" sizes="32x32">
+  <link rel="apple-touch-icon" href="/mascot/apple-touch-icon-180.png">
   <script type="application/ld+json">${jsonScript(jsonLd)}</script>
 </head>
 <body data-title-key="${metaTitleKey}">
@@ -412,7 +408,7 @@ function caseStudyPage(p) {
     title: `${p.name} | ${PERSON}`,
     description: p.summary.en,
     canonical: url,
-    ogImage: abs(p.image.src),
+    ogImage: ogFor(p),
     ogImageAlt: p.image.alt.en,
     jsonLd,
     body: main,
@@ -517,7 +513,7 @@ function indexPage() {
     title: labels.en.workIndex.metaTitle,
     description: labels.en.workIndex.metaDescription,
     canonical: url,
-    ogImage: abs(projects[0].image.src),
+    ogImage: ogFor(projects[0]),
     ogImageAlt: projects[0].image.alt.en,
     jsonLd,
     body,

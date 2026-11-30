@@ -24,7 +24,7 @@ export const ORIGINS_PROJECTS = [
     id: 'bahinak',
     code: 'ORIGIN · 01',
     name: 'Bahinak Project',
-    image: '/img/projects/bahinak-instagram.png',
+    image: '/img/projects/bahinak-instagram.webp',
     mediaClass: 'work-media-poster media-bg-bahinak',
     url: 'https://www.instagram.com/p/B3psNzPhYep/?img_index=2',
     tags: ['Sensors', 'IoT', 'Web Dashboard'],
@@ -42,7 +42,7 @@ export const ORIGINS_PROJECTS = [
     id: 'motobike',
     code: 'ORIGIN · 02',
     name: "Google's Motobike",
-    image: '/img/projects/motorcycle-assistant.jpeg',
+    image: '/img/projects/motorcycle-assistant.webp',
     mediaClass: 'work-media-contain media-bg-white',
     url: 'https://drive.google.com/file/d/1ZbSLP3XSisBeTnsXE7NtFlgtudwacsfF/view',
     tags: ['ESP8266', 'Relay', 'Adafruit IO'],
@@ -60,7 +60,7 @@ export const ORIGINS_PROJECTS = [
     id: 'qr',
     code: 'ORIGIN · 03',
     name: 'QR Code Goods Scanner',
-    image: '/img/projects/3.jpg',
+    image: '/img/projects/3.webp',
     mediaClass: 'work-media-cover',
     url: '',
     tags: ['QR Scanner', 'Prototype'],
@@ -87,6 +87,7 @@ export const translations = {
     'hero.title': 'Reliability engineering & fullstack systems built for production.',
     'hero.lead':
       'I build web applications and keep CI/CD, Proxmox & Kubernetes infrastructure, and real-world systems running cleanly, grounded in physics, IoT, and digital mapping.',
+    'mascot.greeting': "Hi, I'm Salim. Pick a project to explore.",
     'hero.ctaWorks': 'Inspect works',
     'hero.ctaContact': 'Contact me',
     'hero.metric1Label': 'systems & case studies',
@@ -98,6 +99,7 @@ export const translations = {
     'rig.modeDay': 'Daylight',
     'rig.modeOps': 'Ops Night',
     'rig.reset': 'Reset',
+    'rig.load3d': 'Load 3D view',
     'rig.lampTip': 'Desk Lamp: Click to toggle Daylight / Ops Night',
 
     'rig.station.rack.name': '4U Server Rack',
@@ -223,6 +225,7 @@ export const translations = {
     'hero.title': 'Reliability engineering & sistem fullstack siap produksi.',
     'hero.lead':
       'Membangun aplikasi web sekaligus menjaga CI/CD, infrastruktur Proxmox & Kubernetes, dan sistem produksi tetap stabil, berakar dari fisika, IoT, dan pemetaan digital.',
+    'mascot.greeting': 'Halo, saya Salim. Pilih project untuk dijelajahi.',
     'hero.ctaWorks': 'Lihat karya',
     'hero.ctaContact': 'Hubungi saya',
     'hero.metric1Label': 'sistem & studi kasus',
@@ -234,6 +237,7 @@ export const translations = {
     'rig.modeDay': 'Siang',
     'rig.modeOps': 'Mode Ops',
     'rig.reset': 'Reset',
+    'rig.load3d': 'Muat tampilan 3D',
     'rig.lampTip': 'Lampu Meja: Klik untuk ubah pencahayaan Siang / Ops',
 
     'rig.station.rack.name': 'Server Rack 4U',

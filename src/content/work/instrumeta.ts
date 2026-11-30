@@ -6,7 +6,7 @@ export const instrumeta: Project = {
   url: "https://instrumeta.id",
   year: "2025",
   image: {
-    src: "/img/portfolio/instrumeta-card.png",
+    src: "/img/portfolio/instrumeta-card.webp",
     width: 1920,
     height: 686,
     alt: { en: "Instrumeta brand wordmark and tagline", id: "Wordmark dan tagline Instrumeta" },

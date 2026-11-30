@@ -283,6 +283,7 @@ export function initWorkbenchScene(container, options = {}) {
     onHoverChange = () => {},
     onSelectStation = () => {},
     onModeChange = () => {},
+    quality = { maxPixelRatio: 2, shadows: true, antialias: true },
   } = options;
 
   const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -290,7 +291,7 @@ export function initWorkbenchScene(container, options = {}) {
   let renderer;
   try {
     renderer = new THREE.WebGLRenderer({
-      antialias: true,
+      antialias: quality.antialias,
       alpha: false,
       powerPreference: 'high-performance',
     });
@@ -298,8 +299,8 @@ export function initWorkbenchScene(container, options = {}) {
     return null;
   }
 
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.shadowMap.enabled = true;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality.maxPixelRatio));
+  renderer.shadowMap.enabled = quality.shadows;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.06;

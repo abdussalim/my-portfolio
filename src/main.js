@@ -6,7 +6,10 @@ import {
   STATION_TARGETS,
   translations,
 } from './data/content.js';
-import { initWorkbenchScene } from './three/workbenchScene.js';
+import './mascot/mascot.css';
+import { getDeviceTier, getRenderQuality, probeDeviceTier } from './perf/deviceTier.js';
+
+getDeviceTier(); // sets <html data-tier> from the cheap signals right away; refined after the WebGL probe
 
 let currentLang = localStorage.getItem('portfolio-language') === 'id' ? 'id' : 'en';
 let currentMood = 'day';
@@ -22,6 +25,7 @@ const navItems = document.querySelectorAll('.nav-item');
 const rigShell = document.getElementById('rig-shell');
 const rigCanvasHost = document.getElementById('rig-canvas-host');
 const rigFallback = document.getElementById('rig-fallback');
+const rigLoadBtn = document.getElementById('rig-load3d');
 const rigTooltip = document.getElementById('rig-tooltip');
 const rigTooltipTitle = document.getElementById('rig-tooltip-title');
 const rigTooltipMeta = document.getElementById('rig-tooltip-meta');
@@ -173,8 +177,11 @@ function renderOriginCard(item) {
   `;
 }
 
+let gridRendered = false;
+
 function renderWorksGrid() {
   if (!worksMount) return;
+  gridRendered = true;
 
   if (currentFilter === 'origins') {
     worksMount.className = 'origins-grid';
@@ -254,7 +261,7 @@ function renderCaseStudyModal(slug) {
               if (item.kind === 'video') {
                 return `
                   <figure class="case-media-card case-media-video">
-                    <video controls preload="metadata" playsinline poster="${escapeHtml(item.poster)}">
+                    <video controls preload="none" playsinline poster="${escapeHtml(item.poster)}">
                       ${item.webm ? `<source src="${escapeHtml(item.webm)}" type="video/webm">` : ''}
                       <source src="${escapeHtml(item.mp4)}" type="video/mp4">
                     </video>
@@ -442,7 +449,7 @@ function applyLanguage(lang) {
   }
 
   updateMoodButtonText();
-  renderWorksGrid();
+  if (gridRendered) renderWorksGrid();
   if (activeCaseSlug) {
     renderCaseStudyModal(activeCaseSlug);
   }
@@ -510,7 +517,26 @@ function updateTooltip(interactiveId, pos) {
 }
 
 // Initialize language, grid & year
-applyLanguage(currentLang);
+// The static HTML is already the English copy, so only a stored Indonesian preference needs a first pass.
+if (currentLang !== 'en') applyLanguage(currentLang);
+
+// The works grid is below the fold: build it when it is about to scroll into view (or on first use) instead of at startup.
+if (worksMount) {
+  if ('IntersectionObserver' in window) {
+    const gridObserver = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          gridObserver.disconnect();
+          if (!gridRendered) renderWorksGrid();
+        }
+      },
+      { rootMargin: '300px 0px' }
+    );
+    gridObserver.observe(worksMount);
+  } else {
+    renderWorksGrid();
+  }
+}
 if (yearEl) yearEl.textContent = String(new Date().getFullYear());
 
 langToggle?.addEventListener('click', () => {
@@ -540,6 +566,7 @@ filterButtons.forEach((btn) => {
 worksMount?.addEventListener('click', (event) => {
   const trigger = event.target.closest('[data-open-case]');
   if (!trigger) return;
+  mascotLookAt();
   renderCaseStudyModal(trigger.dataset.openCase);
 });
 
@@ -590,34 +617,140 @@ const syncHashModal = () => {
 syncHashModal();
 window.addEventListener('hashchange', syncHashModal);
 
-// Initialize Three.js Workbench Scene
-const workbench = rigCanvasHost
-  ? initWorkbenchScene(rigCanvasHost, {
-      onHoverChange(id, pos) {
-        updateTooltip(id, pos);
-        if (id && id !== 'lamp') {
-          setActiveStationPill(id);
-        } else if (!id) {
-          setActiveStationPill(null);
-        }
-      },
-      onSelectStation(id) {
-        setActiveStationPill(id);
-        jumpToStationWork(id);
-      },
-      onModeChange(mode) {
-        currentMood = mode;
-        updateMoodButtonText();
-      },
-    })
-  : null;
+// Hero mascot: mounted after window load + idle so it never competes with the LCP poster.
+let heroMascot = null;
+let turnTimer = 0;
+let greetTimer = 0;
 
-if (!workbench && rigFallback) {
-  rigFallback.hidden = false;
+/** Briefly shows the three-quarter pose (as if turning to look), then back to front. */
+function mascotLookAt() {
+  if (!heroMascot) return;
+  clearTimeout(turnTimer);
+  heroMascot.setPose('three-quarter');
+  turnTimer = window.setTimeout(() => heroMascot?.setPose('front'), 1400);
 }
 
+function initHeroMascot() {
+  const host = document.getElementById('hero-mascot');
+  if (!host) return;
+  const low = getDeviceTier() === 'low';
+  import('./mascot/mascot.js').then(({ mountMascot }) => {
+    heroMascot = mountMascot(host, { size: 200, base: '/mascot/' });
+    const hit = host.querySelector('.mascot__flip');
+    const greet = (ms) => heroMascot.say(t('mascot.greeting'), { duration: ms });
+    greetTimer = window.setTimeout(() => greet(5000), 600);
+    hit?.addEventListener('pointerenter', () => greet(4000));
+    hit?.addEventListener('pointerleave', () => { clearTimeout(greetTimer); });
+    if (low) host.classList.add('is-static');
+  });
+}
+{
+  const go = () => ('requestIdleCallback' in window ? window.requestIdleCallback(initHeroMascot, { timeout: 2500 }) : window.setTimeout(initHeroMascot, 800));
+  if (document.readyState === 'complete') go();
+  else window.addEventListener('load', go, { once: true });
+}
+
+// Hero rig: a static poster is in the HTML; the Three.js scene is imported lazily (idle, first interaction, or the Load 3D button).
+let workbench = null;
+let workbenchPromise = null;
+
+function loadWorkbench() {
+  if (!rigCanvasHost) return Promise.resolve(null);
+  if (workbenchPromise) return workbenchPromise;
+  rigShell?.classList.add('is-loading');
+  if (rigLoadBtn) rigLoadBtn.hidden = true;
+  workbenchPromise = import('./three/workbenchScene.js')
+    .then(({ initWorkbenchScene }) => {
+      workbench = initWorkbenchScene(rigCanvasHost, {
+        quality: getRenderQuality(probeDeviceTier()),
+        onHoverChange(id, pos) {
+          updateTooltip(id, pos);
+          if (id && id !== 'lamp') {
+            setActiveStationPill(id);
+          } else if (!id) {
+            setActiveStationPill(null);
+          }
+        },
+        onSelectStation(id) {
+          mascotLookAt();
+          setActiveStationPill(id);
+          jumpToStationWork(id);
+        },
+        onModeChange(mode) {
+          currentMood = mode;
+          updateMoodButtonText();
+        },
+      });
+      if (workbench) {
+        // The first frame is already drawn; fade the poster out on the next frame.
+        window.requestAnimationFrame(() => rigShell?.classList.add('is-live'));
+      } else if (rigFallback) {
+        rigFallback.hidden = false;
+      }
+      return workbench;
+    })
+    .catch(() => {
+      if (rigFallback) rigFallback.hidden = false;
+      return null;
+    })
+    .finally(() => rigShell?.classList.remove('is-loading'));
+  return workbenchPromise;
+}
+
+/** Runs fn once the scene exists (loading it first if needed). */
+function withWorkbench(fn) {
+  if (workbench) fn(workbench);
+  else loadWorkbench().then((w) => w && fn(w));
+}
+
+function scheduleWorkbench() {
+  if (!rigShell || !rigCanvasHost) return;
+  // Low tier keeps the poster; 3D only on request. The WebGL probe is not free, so it runs at the first trigger, not at startup.
+  const showLoadButton = () => {
+    if (rigLoadBtn && !workbenchPromise) rigLoadBtn.hidden = false;
+  };
+  if (getDeviceTier() === 'low') {
+    showLoadButton();
+    return;
+  }
+
+  // Any interaction wins: hovering/focusing the rig, or the first scroll, wheel, tap, click or key press.
+  const start = () => {
+    if (probeDeviceTier() === 'low') showLoadButton();
+    else loadWorkbench();
+  };
+  ['pointerenter', 'pointerdown', 'focusin'].forEach((type) => rigShell.addEventListener(type, start, { once: true, passive: true }));
+  ['scroll', 'wheel', 'pointermove', 'pointerdown', 'keydown', 'touchstart'].forEach((type) =>
+    window.addEventListener(type, start, { once: true, passive: true })
+  );
+
+  // Otherwise: 10 s after window load, once the browser is idle, and only when the rig is (nearly) on screen.
+  const afterLoad = new Promise((resolve) => {
+    const idle = () => window.setTimeout(() => ('requestIdleCallback' in window ? window.requestIdleCallback(resolve, { timeout: 3000 }) : resolve()), 10000);
+    if (document.readyState === 'complete') idle();
+    else window.addEventListener('load', idle, { once: true });
+  });
+  const nearViewport = new Promise((resolve) => {
+    if (!('IntersectionObserver' in window)) return resolve();
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          io.disconnect();
+          resolve();
+        }
+      },
+      { rootMargin: '0px 0px 600px 0px' }
+    );
+    io.observe(rigShell);
+  });
+  Promise.all([afterLoad, nearViewport]).then(start);
+}
+
+scheduleWorkbench();
+rigLoadBtn?.addEventListener('click', loadWorkbench);
+
 rigMoodToggle?.addEventListener('click', () => {
-  workbench?.toggleMood();
+  withWorkbench((w) => w.toggleMood());
 });
 
 rigResetBtn?.addEventListener('click', () => {
@@ -628,11 +761,12 @@ rigResetBtn?.addEventListener('click', () => {
 stationButtons.forEach((btn) => {
   const stationId = btn.dataset.station;
   btn.addEventListener('mouseenter', () => {
-    workbench?.focusStation(stationId);
+    withWorkbench((w) => w.focusStation(stationId));
     setActiveStationPill(stationId);
   });
   btn.addEventListener('click', () => {
-    workbench?.focusStation(stationId);
+    mascotLookAt();
+    withWorkbench((w) => w.focusStation(stationId));
     setActiveStationPill(stationId);
     jumpToStationWork(stationId);
   });

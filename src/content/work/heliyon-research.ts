@@ -6,7 +6,7 @@ export const heliyonResearch: Project = {
   url: "https://doi.org/10.1016/j.heliyon.2023.e16425",
   year: "2023",
   image: {
-    src: "/img/portfolio/my-publication-card.png",
+    src: "/img/portfolio/my-publication-card.webp",
     width: 713,
     height: 569,
     alt: { en: "Research article published in Heliyon", id: "Artikel riset yang terbit di Heliyon" },
