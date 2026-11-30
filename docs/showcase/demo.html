@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Showcase demo</title>
+<style>
+  body{margin:0;font:14px system-ui,sans-serif;background:#eceff2;color:#11161d}
+  header{display:flex;flex-wrap:wrap;gap:8px;padding:12px 16px;background:#fff;border-bottom:1px solid #d4dce4}
+  select,button{font:inherit;min-height:36px;padding:0 10px}
+  #stage{margin:16px;background:#e3e8ee;border-radius:14px;overflow:hidden;width:900px;height:560px;max-width:calc(100vw - 32px)}
+  #info{margin:0 16px;font:12px ui-monospace,monospace;color:#435061;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<header>
+  <label>Scene <select id="slug"></select></label>
+  <label>Tier <select id="tier"><option>high</option><option>mid</option><option>low</option></select></label>
+  <label>Lang <select id="lang"><option>en</option><option>id</option></select></label>
+  <label>Size <select id="size"><option value="900x560">modal 900x560</option><option value="358x260">phone 358x260</option><option value="320x240">small 320x240</option><option value="288x240">narrow 288x240</option></select></label>
+  <button id="unmount">Unmount</button>
+</header>
+<div id="stage"></div>
+<p id="info"></p>
+<script type="module">
+import { mountShowcase, SHOWCASE_SLUGS } from '../../src/showcase/index.js';
+
+const $ = (id) => document.getElementById(id);
+const q = new URLSearchParams(location.search);
+SHOWCASE_SLUGS.forEach((s) => $('slug').add(new Option(s, s)));
+['slug', 'tier', 'lang', 'size'].forEach((k) => q.get(k) && ($(k).value = q.get(k)));
+
+let h = null;
+async function go() {
+  h?.unmount();
+  h = null;
+  const [w, hh] = $('size').value.split('x');
+  const st = $('stage');
+  st.style.width = w + 'px';
+  st.style.height = hh + 'px';
+  const t0 = performance.now();
+  h = await mountShowcase($('slug').value, st, { tier: $('tier').value, lang: $('lang').value });
+  const ms = performance.now() - t0;
+  window.__demo = { mountMs: ms, handle: h, stage: st };
+  $('info').textContent = h ? `mounted in ${ms.toFixed(0)} ms` : `null (low tier / unsupported)  ${ms.toFixed(0)} ms`;
+  document.body.dataset.ready = '1';
+}
+['slug', 'tier', 'lang', 'size'].forEach((k) => $(k).addEventListener('change', go));
+$('unmount').onclick = () => { h?.unmount(); h = null; };
+window.__remount = go;
+go();
+</script>
+</body>
+</html>

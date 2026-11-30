@@ -261,7 +261,8 @@ textarea {
 }
 
 .shell {
-  width: min(1200px, calc(100% - 2.5rem));
+  --shell-gutter: 2.5rem; /* total horizontal gutter; narrower breakpoints override it */
+  width: min(1200px, calc(100% - var(--shell-gutter) - env(safe-area-inset-left) - env(safe-area-inset-right)));
   margin-inline: auto;
 }
 
@@ -621,9 +622,11 @@ textarea {
 .rig-viewport {
   position: relative;
   width: 100%;
-  height: clamp(320px, 44vw, 455px);
+  aspect-ratio: 1280 / 896;
+  max-height: 520px;
   background: var(--bg-recessed);
   overflow: hidden;
+  container-type: size;
 }
 
 .rig-canvas-host {
@@ -656,7 +659,7 @@ textarea {
 .rig-load3d {
   position: absolute;
   left: 50%;
-  bottom: 1rem;
+  top: 0.7rem;
   z-index: 5;
   transform: translateX(-50%);
   background: var(--bg-elevated);
@@ -720,13 +723,25 @@ textarea {
 
 .rig-fallback {
   position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  padding: 1.5rem;
+  left: 0.6rem;
+  right: 0.6rem;
+  bottom: 0.6rem;
+  z-index: 6;
+  padding: 0.5rem 0.7rem;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid var(--border-hairline);
   text-align: center;
   color: var(--ink-secondary);
-  font-size: 0.9rem;
+  font-size: 0.78rem;
+}
+
+.rig-fallback[hidden] {
+  display: none;
+}
+
+.rig-fallback p {
+  margin: 0;
 }
 
 .rig-footer {
@@ -738,13 +753,13 @@ textarea {
   gap: 0.6rem;
 }
 
-.station-bar {
+.city-chips {
   display: flex;
   flex-wrap: wrap;
   gap: 0.45rem;
 }
 
-.station-pill {
+.city-chip {
   display: inline-flex;
   align-items: center;
   gap: 0.42rem;
@@ -755,18 +770,125 @@ textarea {
   font-size: 0.78rem;
   font-weight: 600;
   color: var(--ink-secondary);
+  white-space: nowrap;
   cursor: pointer;
   transition: border-color 0.16s ease, color 0.16s ease, background-color 0.16s ease;
 }
 
-.station-pill:hover,
-.station-pill.is-active {
+.city-chip:hover,
+.city-chip.is-active {
   border-color: var(--accent-cobalt);
   color: var(--ink-primary);
   background: var(--accent-cobalt-soft);
 }
 
+/* Project pins: DOM buttons over the poster and the canvas. Positioned by JS (translate3d). */
+.city-pins {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.city-pin {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  pointer-events: auto;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.city-pin[hidden] {
+  display: none;
+}
+
+.city-pin__hit {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border-radius: 50%;
+  background: var(--bg-elevated);
+  border: 2px solid var(--accent-cobalt);
+  box-shadow: 0 2px 6px rgba(17, 22, 29, 0.28);
+  transition: transform 0.18s ease, background-color 0.18s ease;
+}
+
+.city-pin__label {
+  position: absolute;
+  left: 50%;
+  bottom: calc(50% + 12px);
+  transform: translateX(-50%);
+  display: none;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.16rem 0.45rem;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid var(--border-hairline);
+  box-shadow: 0 2px 8px rgba(17, 22, 29, 0.12);
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--ink-primary);
+  white-space: nowrap;
+}
+
+.city-pin__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.city-pin__dot.station-led-emerald {
+  background: var(--accent-emerald);
+}
+.city-pin__dot.station-led-amber {
+  background: var(--accent-amber);
+}
+.city-pin__dot.station-led-slate {
+  background: #475569;
+}
+.city-pin__dot.station-led-cobalt {
+  background: var(--accent-cobalt);
+}
+
+.city-pins.is-wide .city-pin__label,
+.city-pin.is-hot .city-pin__label {
+  display: inline-flex;
+}
+
+.city-pin.is-hot .city-pin__hit,
+.city-pin:hover .city-pin__hit {
+  transform: scale(1.3);
+  background: var(--accent-cobalt);
+}
+
+.city-pin:focus-visible {
+  outline: 2px solid var(--accent-cobalt);
+  outline-offset: -4px;
+  border-radius: 50%;
+}
+
+.rig-shell[data-mood='ops'] .city-pin__label {
+  background: rgba(19, 25, 34, 0.92);
+  color: #f1f5f9;
+  border-color: #334155;
+}
+
 .station-led {
+  flex: none;
   width: 7px;
   height: 7px;
   border-radius: 50%;
@@ -2041,9 +2163,6 @@ body.modal-open {
     gap: 1.75rem;
   }
 
-  .rig-viewport {
-    height: clamp(320px, 54vw, 420px);
-  }
 
   .work-card-featured {
     grid-template-columns: 1fr;
@@ -2070,8 +2189,57 @@ body.modal-open {
 }
 
 @media (max-width: 720px) {
+  .rig-viewport {
+    aspect-ratio: 10 / 9;
+  }
+
+  .rig-topbar {
+    padding: 0.55rem 0.75rem;
+    gap: 0.5rem;
+  }
+
+  .rig-title-group {
+    min-width: 0;
+  }
+
+  .rig-kicker {
+    white-space: normal;
+    font-size: 0.68rem;
+    line-height: 1.25;
+  }
+
+  .rig-controls {
+    flex: none;
+    gap: 0.35rem;
+  }
+
+  .rig-footer {
+    padding-bottom: calc(0.9rem + env(safe-area-inset-bottom));
+  }
+
+  .city-chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    scroll-padding: 0 1rem;
+    margin: 0 -1rem;
+    padding: 0.1rem 1rem 0.35rem;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+  }
+
+  .city-chips::-webkit-scrollbar {
+    display: none;
+  }
+
+  .city-chip {
+    flex: none;
+    scroll-snap-align: start;
+  }
+
   .shell {
-    width: min(1200px, calc(100% - 1.5rem));
+    --shell-gutter: 1.5rem;
   }
 
   .brand-role,
@@ -2134,6 +2302,17 @@ body.modal-open {
 
   .case-sheet {
     max-height: calc(100vh - 1rem);
+    max-height: calc(100dvh - 1rem);
+  }
+
+  .case-nav-btn,
+  .case-close-btn {
+    width: 44px;
+    height: 44px;
+  }
+
+  .case-header {
+    gap: 0.5rem;
   }
 
   .case-header,
@@ -2232,6 +2411,9 @@ html[data-tier='low'] .hero-mascot .mascot__breath { animation: none; }
     height: 150px;
   }
   .hero-mascot .mascot { --mascot-h: 150px !important; }
+  .rig-viewport .hero-mascot {
+    bottom: env(safe-area-inset-bottom, 0px);
+  }
   .hero-mascot .mascot__bubble {
     left: auto;
     right: calc(100% + 10px);
@@ -2244,9 +2426,16 @@ html[data-tier='low'] .hero-mascot .mascot__breath { animation: none; }
   }
 }
 
-/* Touch devices: 44 px minimum targets, safe-area insets (viewport-fit=cover). */
-.shell {
-  width: min(1200px, calc(100% - 2.5rem - env(safe-area-inset-left) - env(safe-area-inset-right)));
+/* Touch devices: 44 px minimum targets (safe-area insets live in .shell). */
+@media (pointer: coarse), (max-width: 1024px) {
+  .case-nav-btn,
+  .case-close-btn {
+    width: 44px;
+    height: 44px;
+  }
+  .case-modal .btn {
+    min-height: 44px;
+  }
 }
 @media (pointer: coarse), (max-width: 1024px) {
   .brand,
@@ -2254,7 +2443,7 @@ html[data-tier='low'] .hero-mascot .mascot__breath { animation: none; }
   [data-lang-toggle],
   .menu-btn,
   .rig-chip,
-  .station-pill,
+  .city-chip,
   .hero-actions .btn,
   .nav-item {
     min-height: 44px;
@@ -2263,8 +2452,67 @@ html[data-tier='low'] .hero-mascot .mascot__breath { animation: none; }
   .brand,
   .nav-item,
   .rig-chip,
-  .station-pill {
+  .city-chip {
     display: inline-flex;
     align-items: center;
+  }
+}
+
+@media (max-width: 720px) {
+  .hero-mascot {
+    width: 38px;
+    height: 112px;
+    right: max(2%, env(safe-area-inset-right));
+  }
+  .hero-mascot .mascot { --mascot-h: 112px !important; }
+  .hero-mascot .mascot__bubble {
+    max-width: min(150px, 46vw);
+    bottom: 56%;
+    font-size: 0.7rem;
+    padding: 6px 9px;
+  }
+}
+
+@media (max-width: 480px) {
+  .shell {
+    --shell-gutter: 2rem;
+  }
+}
+
+/* Case-study modal: 3D showcase stage (reserved size, the old media stays inside as fallback). */
+.case-3d {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 56vh;
+  min-height: 240px;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: #e3e8ee;
+  flex: none;
+}
+.case-3d[data-live='1'] > :not(canvas):not(.sc-ov) {
+  display: none;
+}
+@media (max-width: 640px) {
+  .case-3d {
+    aspect-ratio: 358 / 260;
+    max-height: none;
+    min-height: 0;
+  }
+}
+@media (max-width: 480px) {
+  .case-modal {
+    padding: 0;
+  }
+  .case-sheet {
+    max-height: 100vh;
+    max-height: 100dvh;
+    border-radius: 0;
+    border-inline: 0;
+  }
+  .case-header,
+  .case-body {
+    padding-inline: max(1rem, env(safe-area-inset-left));
   }
 }

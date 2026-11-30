@@ -7,6 +7,7 @@ import {
   translations,
 } from './data/content.js';
 import './mascot/mascot.css';
+import { initCityMap } from './city/cityMap.js';
 import { getDeviceTier, getRenderQuality, probeDeviceTier } from './perf/deviceTier.js';
 
 getDeviceTier(); // sets <html data-tier> from the cheap signals right away; refined after the WebGL probe
@@ -15,25 +16,14 @@ let currentLang = localStorage.getItem('portfolio-language') === 'id' ? 'id' : '
 let currentMood = 'day';
 let currentFilter = 'all';
 let activeCaseSlug = null;
-let highlightTimer = 0;
+let cityMap = null;
+let showcaseHandle = null;
+let showcaseToken = 0;
 
 const langToggle = document.querySelector('[data-lang-toggle]');
 const menuBtn = document.getElementById('menu-btn');
 const navList = document.getElementById('nav-list');
 const navItems = document.querySelectorAll('.nav-item');
-
-const rigShell = document.getElementById('rig-shell');
-const rigCanvasHost = document.getElementById('rig-canvas-host');
-const rigFallback = document.getElementById('rig-fallback');
-const rigLoadBtn = document.getElementById('rig-load3d');
-const rigTooltip = document.getElementById('rig-tooltip');
-const rigTooltipTitle = document.getElementById('rig-tooltip-title');
-const rigTooltipMeta = document.getElementById('rig-tooltip-meta');
-const rigTooltipCta = document.getElementById('rig-tooltip-cta');
-const rigMoodToggle = document.getElementById('rig-mood-toggle');
-const rigMoodLabel = document.getElementById('rig-mood-label');
-const rigResetBtn = document.getElementById('rig-reset');
-const stationButtons = document.querySelectorAll('[data-station]');
 
 const filterButtons = document.querySelectorAll('[data-work-filter]');
 const worksMount = document.getElementById('works-mount');
@@ -200,9 +190,40 @@ function renderWorksGrid() {
     .join('');
 }
 
+function unmountShowcase() {
+  showcaseToken += 1; // invalidates any mount still awaiting
+  showcaseHandle?.unmount();
+  showcaseHandle = null;
+}
+
+/** Lazy 3D stage at the top of the modal. Low tier or a failed mount leaves the evidence media as the fallback. */
+async function mountModalShowcase(slug) {
+  const token = ++showcaseToken;
+  const box = caseBody.querySelector('[data-showcase]');
+  if (!box) return;
+  let handle = null;
+  try {
+    const { mountShowcase } = await import('./showcase/index.js');
+    handle = await mountShowcase(slug, box, { tier: document.documentElement.dataset.tier || getDeviceTier(), lang: currentLang });
+  } catch {
+    handle = null;
+  }
+  if (token !== showcaseToken || caseModal.hidden || !box.isConnected) {
+    handle?.unmount(); // modal closed or switched during the await
+    return;
+  }
+  if (handle) {
+    showcaseHandle = handle;
+    box.dataset.live = '1';
+  } else {
+    box.remove();
+  }
+}
+
 function renderCaseStudyModal(slug) {
   const idx = projects.findIndex((p) => p.slug === slug);
   if (idx === -1) return;
+  unmountShowcase();
   const project = projects[idx];
   activeCaseSlug = slug;
 
@@ -295,7 +316,9 @@ function renderCaseStudyModal(slug) {
     }
   });
 
+  const showStage = (document.documentElement.dataset.tier || getDeviceTier()) !== 'low';
   caseBody.innerHTML = `
+    ${showStage ? '<div class="case-3d" data-showcase></div>' : ''}
     <div class="case-intro">
       <p class="case-summary">${escapeHtml(loc(project.summary))}</p>
       ${project.headline ? `<p class="case-headline">${escapeHtml(project.headline)}</p>` : ''}
@@ -375,6 +398,7 @@ function renderCaseStudyModal(slug) {
   caseSheet.scrollTop = 0;
   caseModal.hidden = false;
   document.body.classList.add('modal-open');
+  if (showStage) mountModalShowcase(slug);
 
   if (casePrevBtn) {
     const prevProject = projects[(idx - 1 + projects.length) % projects.length];
@@ -395,9 +419,11 @@ function renderCaseStudyModal(slug) {
 function closeCaseModal() {
   if (!caseModal || caseModal.hidden) return;
   caseModal.hidden = true;
+  unmountShowcase();
   activeCaseSlug = null;
   document.body.classList.remove('modal-open');
   caseBody.querySelectorAll('video').forEach((v) => v.pause());
+  cityMap?.onModalClosed();
   if (window.location.hash.startsWith('#case/')) {
     window.history.replaceState(null, '', '#works');
   }
@@ -418,11 +444,7 @@ function closeLightbox() {
 }
 
 function updateMoodButtonText() {
-  if (!rigMoodToggle || !rigMoodLabel) return;
-  const isOps = currentMood === 'ops';
-  rigMoodToggle.setAttribute('aria-pressed', String(isOps));
-  rigShell?.setAttribute('data-mood', currentMood);
-  rigMoodLabel.textContent = isOps ? t('rig.modeDay') : t('rig.modeOps');
+  cityMap?.updateMood();
 }
 
 function applyLanguage(lang) {
@@ -433,6 +455,11 @@ function applyLanguage(lang) {
   document.querySelectorAll('[data-i18n]').forEach((el) => {
     const val = t(el.dataset.i18n);
     if (val) el.textContent = val;
+  });
+
+  document.querySelectorAll('[data-i18n-aria]').forEach((el) => {
+    const val = t(el.dataset.i18nAria);
+    if (val) el.setAttribute('aria-label', val);
   });
 
   document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
@@ -463,57 +490,6 @@ function setWorkFilter(filterName) {
     btn.setAttribute('aria-selected', String(active));
   });
   renderWorksGrid();
-}
-
-function jumpToStationWork(stationId) {
-  const target = STATION_TARGETS[stationId];
-  if (!target) return;
-
-  setWorkFilter(target.filter);
-
-  const card = document.getElementById(target.cardId);
-  if (card) {
-    card.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    document.querySelectorAll('.work-card.is-highlighted').forEach((c) => {
-      c.classList.remove('is-highlighted');
-    });
-    card.classList.add('is-highlighted');
-    window.clearTimeout(highlightTimer);
-    highlightTimer = window.setTimeout(() => {
-      card.classList.remove('is-highlighted');
-    }, 2400);
-  }
-}
-
-function setActiveStationPill(stationId) {
-  stationButtons.forEach((btn) => {
-    btn.classList.toggle('is-active', btn.dataset.station === stationId);
-  });
-}
-
-function updateTooltip(interactiveId, pos) {
-  if (!rigTooltip || !interactiveId || !pos) {
-    if (rigTooltip) rigTooltip.hidden = true;
-    return;
-  }
-
-  if (interactiveId === 'lamp') {
-    rigTooltipTitle.textContent = currentMood === 'ops' ? t('rig.modeDay') : t('rig.modeOps');
-    rigTooltipMeta.textContent = t('rig.lampTip');
-    rigTooltipCta.textContent = '';
-  } else {
-    rigTooltipTitle.textContent = t(`rig.station.${interactiveId}.name`);
-    rigTooltipMeta.textContent = t(`rig.station.${interactiveId}.meta`);
-    rigTooltipCta.textContent = `${t(`rig.station.${interactiveId}.cta`)} →`;
-  }
-
-  rigTooltip.hidden = false;
-  const hostRect = rigCanvasHost.getBoundingClientRect();
-  const tipWidth = rigTooltip.offsetWidth || 210;
-  const tipHeight = rigTooltip.offsetHeight || 72;
-  const x = Math.min(Math.max(pos.x + 16, 12), hostRect.width - tipWidth - 12);
-  const y = Math.min(Math.max(pos.y - tipHeight - 12, 12), hostRect.height - tipHeight - 12);
-  rigTooltip.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0)`;
 }
 
 // Initialize language, grid & year
@@ -650,126 +626,19 @@ function initHeroMascot() {
   else window.addEventListener('load', go, { once: true });
 }
 
-// Hero rig: a static poster is in the HTML; the Three.js scene is imported lazily (idle, first interaction, or the Load 3D button).
-let workbench = null;
-let workbenchPromise = null;
-
-function loadWorkbench() {
-  if (!rigCanvasHost) return Promise.resolve(null);
-  if (workbenchPromise) return workbenchPromise;
-  rigShell?.classList.add('is-loading');
-  if (rigLoadBtn) rigLoadBtn.hidden = true;
-  workbenchPromise = import('./three/workbenchScene.js')
-    .then(({ initWorkbenchScene }) => {
-      workbench = initWorkbenchScene(rigCanvasHost, {
-        quality: getRenderQuality(probeDeviceTier()),
-        onHoverChange(id, pos) {
-          updateTooltip(id, pos);
-          if (id && id !== 'lamp') {
-            setActiveStationPill(id);
-          } else if (!id) {
-            setActiveStationPill(null);
-          }
-        },
-        onSelectStation(id) {
-          mascotLookAt();
-          setActiveStationPill(id);
-          jumpToStationWork(id);
-        },
-        onModeChange(mode) {
-          currentMood = mode;
-          updateMoodButtonText();
-        },
-      });
-      if (workbench) {
-        // The first frame is already drawn; fade the poster out on the next frame.
-        window.requestAnimationFrame(() => rigShell?.classList.add('is-live'));
-      } else if (rigFallback) {
-        rigFallback.hidden = false;
-      }
-      return workbench;
-    })
-    .catch(() => {
-      if (rigFallback) rigFallback.hidden = false;
-      return null;
-    })
-    .finally(() => rigShell?.classList.remove('is-loading'));
-  return workbenchPromise;
-}
-
-/** Runs fn once the scene exists (loading it first if needed). */
-function withWorkbench(fn) {
-  if (workbench) fn(workbench);
-  else loadWorkbench().then((w) => w && fn(w));
-}
-
-function scheduleWorkbench() {
-  if (!rigShell || !rigCanvasHost) return;
-  // Low tier keeps the poster; 3D only on request. The WebGL probe is not free, so it runs at the first trigger, not at startup.
-  const showLoadButton = () => {
-    if (rigLoadBtn && !workbenchPromise) rigLoadBtn.hidden = false;
-  };
-  if (getDeviceTier() === 'low') {
-    showLoadButton();
-    return;
-  }
-
-  // Any interaction wins: hovering/focusing the rig, or the first scroll, wheel, tap, click or key press.
-  const start = () => {
-    if (probeDeviceTier() === 'low') showLoadButton();
-    else loadWorkbench();
-  };
-  ['pointerenter', 'pointerdown', 'focusin'].forEach((type) => rigShell.addEventListener(type, start, { once: true, passive: true }));
-  ['scroll', 'wheel', 'pointermove', 'pointerdown', 'keydown', 'touchstart'].forEach((type) =>
-    window.addEventListener(type, start, { once: true, passive: true })
-  );
-
-  // Otherwise: 10 s after window load, once the browser is idle, and only when the rig is (nearly) on screen.
-  const afterLoad = new Promise((resolve) => {
-    const idle = () => window.setTimeout(() => ('requestIdleCallback' in window ? window.requestIdleCallback(resolve, { timeout: 3000 }) : resolve()), 10000);
-    if (document.readyState === 'complete') idle();
-    else window.addEventListener('load', idle, { once: true });
-  });
-  const nearViewport = new Promise((resolve) => {
-    if (!('IntersectionObserver' in window)) return resolve();
-    const io = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          io.disconnect();
-          resolve();
-        }
-      },
-      { rootMargin: '0px 0px 600px 0px' }
-    );
-    io.observe(rigShell);
-  });
-  Promise.all([afterLoad, nearViewport]).then(start);
-}
-
-scheduleWorkbench();
-rigLoadBtn?.addEventListener('click', loadWorkbench);
-
-rigMoodToggle?.addEventListener('click', () => {
-  withWorkbench((w) => w.toggleMood());
-});
-
-rigResetBtn?.addEventListener('click', () => {
-  workbench?.resetView();
-  setActiveStationPill(null);
-});
-
-stationButtons.forEach((btn) => {
-  const stationId = btn.dataset.station;
-  btn.addEventListener('mouseenter', () => {
-    withWorkbench((w) => w.focusStation(stationId));
-    setActiveStationPill(stationId);
-  });
-  btn.addEventListener('click', () => {
+// Hero project map: static poster + pins in the HTML; the Three.js city is imported lazily (idle, first interaction, or the Load 3D button).
+cityMap = initCityMap({
+  projects,
+  t,
+  loc,
+  openCase: (slug) => {
     mascotLookAt();
-    withWorkbench((w) => w.focusStation(stationId));
-    setActiveStationPill(stationId);
-    jumpToStationWork(stationId);
-  });
+    renderCaseStudyModal(slug);
+  },
+  getMascot: () => heroMascot,
+  getDeviceTier,
+  probeDeviceTier,
+  getRenderQuality,
 });
 
 // Copy email button
