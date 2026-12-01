@@ -7,6 +7,8 @@ import {
   translations,
 } from './data/content.js';
 import './mascot/mascot.css';
+import './mascot/presence.css';
+import { pictureHTML } from './mascot/mascot.js';
 import { initCityMap } from './city/cityMap.js';
 import { getDeviceTier, getRenderQuality, probeDeviceTier } from './perf/deviceTier.js';
 
@@ -19,6 +21,7 @@ let activeCaseSlug = null;
 let cityMap = null;
 let showcaseHandle = null;
 let showcaseToken = 0;
+let presence = null; // hero/companion mascots, set once they are loaded (idle)
 
 const langToggle = document.querySelector('[data-lang-toggle]');
 const menuBtn = document.getElementById('menu-btn');
@@ -55,6 +58,13 @@ function escapeHtml(value = '') {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+/** The modal presenter's line: the first sentence of the project's existing summary (no new claims). */
+function presenterLine(project) {
+  const text = loc(project.summary);
+  const m = text.match(/^.+?[.!?](?=\s|$)/);
+  return m ? m[0] : text;
 }
 
 function getCategoryBucket(project) {
@@ -216,6 +226,7 @@ async function mountModalShowcase(slug) {
     showcaseHandle = handle;
     box.dataset.live = '1';
   } else {
+    box.parentElement?.classList.add('is-solo'); // nothing to stand beside: compact presenter
     box.remove();
   }
 }
@@ -318,7 +329,14 @@ function renderCaseStudyModal(slug) {
 
   const showStage = (document.documentElement.dataset.tier || getDeviceTier()) !== 'low';
   caseBody.innerHTML = `
-    ${showStage ? '<div class="case-3d" data-showcase></div>' : ''}
+    <div class="case-stage${showStage ? '' : ' is-solo'}">
+      ${showStage ? '<div class="case-3d" data-showcase></div>' : ''}
+      <aside class="case-presenter">
+        <p class="case-presenter__bubble" role="status" aria-live="polite">${escapeHtml(presenterLine(project))}</p>
+        <span class="case-presenter__pic">${pictureHTML('front', 280)}</span>
+        <img class="case-presenter__avatar" src="/mascot/avatar-192.webp" width="48" height="48" alt="" loading="lazy" decoding="async">
+      </aside>
+    </div>
     <div class="case-intro">
       <p class="case-summary">${escapeHtml(loc(project.summary))}</p>
       ${project.headline ? `<p class="case-headline">${escapeHtml(project.headline)}</p>` : ''}
@@ -435,11 +453,13 @@ function openLightbox(src, caption) {
   lightboxImg.alt = caption || '';
   if (lightboxCaption) lightboxCaption.textContent = caption || '';
   lightbox.hidden = false;
+  document.body.classList.add('lightbox-open');
 }
 
 function closeLightbox() {
   if (!lightbox) return;
   lightbox.hidden = true;
+  document.body.classList.remove('lightbox-open');
   if (lightboxImg) lightboxImg.src = '';
 }
 
@@ -476,6 +496,7 @@ function applyLanguage(lang) {
   }
 
   updateMoodButtonText();
+  presence?.refreshText();
   if (gridRendered) renderWorksGrid();
   if (activeCaseSlug) {
     renderCaseStudyModal(activeCaseSlug);
@@ -542,7 +563,7 @@ filterButtons.forEach((btn) => {
 worksMount?.addEventListener('click', (event) => {
   const trigger = event.target.closest('[data-open-case]');
   if (!trigger) return;
-  mascotLookAt();
+  presence?.look();
   renderCaseStudyModal(trigger.dataset.openCase);
 });
 
@@ -593,35 +614,13 @@ const syncHashModal = () => {
 syncHashModal();
 window.addEventListener('hashchange', syncHashModal);
 
-// Hero mascot: mounted after window load + idle so it never competes with the LCP poster.
-let heroMascot = null;
-let turnTimer = 0;
-let greetTimer = 0;
-
-/** Briefly shows the three-quarter pose (as if turning to look), then back to front. */
-function mascotLookAt() {
-  if (!heroMascot) return;
-  clearTimeout(turnTimer);
-  heroMascot.setPose('three-quarter');
-  turnTimer = window.setTimeout(() => heroMascot?.setPose('front'), 1400);
-}
-
-function initHeroMascot() {
-  const host = document.getElementById('hero-mascot');
-  if (!host) return;
-  const low = getDeviceTier() === 'low';
-  import('./mascot/mascot.js').then(({ mountMascot }) => {
-    heroMascot = mountMascot(host, { size: 200, base: '/mascot/' });
-    const hit = host.querySelector('.mascot__flip');
-    const greet = (ms) => heroMascot.say(t('mascot.greeting'), { duration: ms });
-    greetTimer = window.setTimeout(() => greet(5000), 600);
-    hit?.addEventListener('pointerenter', () => greet(4000));
-    hit?.addEventListener('pointerleave', () => { clearTimeout(greetTimer); });
-    if (low) host.classList.add('is-static');
-  });
-}
+// Mascot presence (hero greeter, scroll companion, contact greeter, map guide): loaded after window load + idle so it never competes with the LCP poster.
 {
-  const go = () => ('requestIdleCallback' in window ? window.requestIdleCallback(initHeroMascot, { timeout: 2500 }) : window.setTimeout(initHeroMascot, 800));
+  const start = () =>
+    import('./mascot/presence.js').then(({ initPresence }) => {
+      presence = initPresence({ projects, t });
+    });
+  const go = () => ('requestIdleCallback' in window ? window.requestIdleCallback(start, { timeout: 2500 }) : window.setTimeout(start, 800));
   if (document.readyState === 'complete') go();
   else window.addEventListener('load', go, { once: true });
 }
@@ -631,11 +630,8 @@ cityMap = initCityMap({
   projects,
   t,
   loc,
-  openCase: (slug) => {
-    mascotLookAt();
-    renderCaseStudyModal(slug);
-  },
-  getMascot: () => heroMascot,
+  openCase: (slug) => renderCaseStudyModal(slug),
+  react: (slug) => presence?.react(slug),
   getDeviceTier,
   probeDeviceTier,
   getRenderQuality,

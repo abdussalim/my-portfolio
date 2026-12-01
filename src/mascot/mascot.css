@@ -79,9 +79,42 @@
   to { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
 }
 
+/* Reactions: hop (greet), tilt (curious), and an emote mark ("!" / "?") above the head. */
+.mascot.is-hop .mascot__bob { animation: mascot-hop 0.6s cubic-bezier(0.3, 0.7, 0.4, 1); }
+.mascot.is-tilt .mascot__bob { animation: mascot-tilt 0.9s ease-in-out; }
+@keyframes mascot-hop {
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  20% { transform: translateY(0) scale(1.03, 0.96); }
+  50% { transform: translateY(-9%) scale(0.98, 1.02); }
+  80% { transform: translateY(0) scale(1.02, 0.97); }
+}
+@keyframes mascot-tilt {
+  0%, 100% { transform: rotate(0deg); }
+  35%, 65% { transform: rotate(-4deg) translateX(-1%); }
+}
+.mascot__emote {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--mascot-h) - 6px);
+  z-index: 2;
+  transform: translateX(-50%) scale(0.4);
+  font: 700 1.5rem/1 var(--font-display, system-ui, sans-serif);
+  color: var(--accent-cobalt, #1d4ed8);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.25s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+.mascot__emote.is-on { opacity: 1; transform: translateX(-50%) scale(1); }
+
 @media (prefers-reduced-motion: reduce) {
   .mascot__breath,
   .mascot.is-walking .mascot__bob,
+  .mascot.is-hop .mascot__bob,
+  .mascot.is-tilt .mascot__bob,
   .mascot__bubble { animation: none !important; }
   .mascot__walker { transition-duration: 0s !important; }
+  .mascot__emote { transition: none; }
 }
+/* Low tier: static images, no animation. */
+html[data-tier='low'] .mascot *,
+html[data-tier='low'] .mascot { animation: none !important; transition: none !important; }
