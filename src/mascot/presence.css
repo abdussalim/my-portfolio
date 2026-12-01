@@ -1,0 +1,365 @@
+/* Mascot presence on the site: hero greeter, scroll companion, contact greeter, modal presenter, 404.
+   Every mascot box has reserved dimensions, so nothing here can shift layout. */
+
+/* ---------------------------------------------------------------- hero (static HTML, visible on first paint) */
+.hero-grid { position: relative; }
+.hero-heading { margin-bottom: 0.9rem; }
+.hero-wrap { display: none; }
+
+.hero-mascot {
+  --mascot-h: clamp(400px, 33vw, 490px);
+  grid-column: 2;
+  align-self: end;
+  z-index: 2;
+  width: 100%;
+}
+.hero-mascot .mascot__img { height: var(--mascot-h); width: auto; max-width: none; }
+.hero-mascot .mascot__flip { pointer-events: auto; cursor: pointer; display: inline-block; }
+.hero-mascot .mascot__bubble { max-width: 190px; font-size: 0.78rem; }
+.hero-mascot .mascot__emote { left: 70%; bottom: calc(var(--mascot-h) - 30px); }
+
+@media (min-width: 1025px) {
+  .hero-grid {
+    grid-template-columns: minmax(0, 0.84fr) clamp(132px, 11.5vw, 168px) minmax(0, 1.1fr);
+    gap: 1.25rem;
+  }
+  .hero-heading { font-size: clamp(2.1rem, 3vw, 2.8rem); }
+}
+
+/* Tablet and phone: the character stands on the right of the headline, cropped by the end of the headline block. */
+@media (max-width: 1024px) {
+  .hero-grid {
+    --hm-w: clamp(112px, 17vw, 150px);
+    --hm-vis: clamp(208px, 34vw, 300px);
+  }
+  .hero-wrap {
+    display: block;
+    float: right;
+    width: calc(var(--hm-w) + 0.5rem);
+    height: var(--hm-vis);
+  }
+  .hero-mascot {
+    --mascot-h: var(--hm-vis);
+    position: absolute;
+    top: 3.3rem;
+    right: 0;
+    grid-column: auto;
+    width: var(--hm-w);
+    height: var(--hm-vis);
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .hero-mascot .mascot__img { width: var(--hm-w); height: auto; }
+  .hero-mascot .mascot__emote { top: 2px; right: 2px; left: auto; bottom: auto; transform: scale(0.4); }
+  .hero-mascot .mascot__emote.is-on { transform: scale(1); }
+  /* Speech stays in the page for screen readers, but a phone hero has no room for a visible bubble. */
+  .hero-mascot .mascot__bubble {
+    display: block;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    border: 0;
+    animation: none;
+  }
+  .hero-mascot .mascot__bubble[hidden] { display: none; }
+}
+@media (max-width: 720px) {
+  .hero-heading { font-size: clamp(1.7rem, 7.6vw, 2rem); }
+  .hero-mascot .mascot__img { height: auto; }
+}
+
+/* ---------------------------------------------------------------- contact greeter (peeks over the card) */
+.contact-stage {
+  position: relative;
+  padding-top: clamp(112px, 10vw, 140px);
+}
+.contact-card { position: relative; z-index: 1; }
+.contact-mascot {
+  --mascot-h: clamp(250px, 21vw, 290px);
+  position: absolute;
+  top: 0;
+  left: clamp(1rem, 3vw, 2.5rem);
+  z-index: 0;
+  width: calc(var(--mascot-h) * 0.342);
+}
+.contact-mascot .mascot__img { height: var(--mascot-h); width: auto; max-width: none; }
+.contact-mascot .mascot__flip { pointer-events: auto; }
+.contact-mascot .mascot__bubble {
+  left: calc(100% + 12px);
+  right: auto;
+  bottom: auto;
+  top: 18px;
+  transform: none;
+  max-width: min(240px, 52vw);
+  animation: presence-pop 0.25s ease-out;
+}
+.contact-mascot .mascot__bubble::after {
+  left: -6px;
+  bottom: auto;
+  top: 16px;
+  transform: rotate(135deg);
+}
+.contact-mascot .mascot__emote { left: 78%; bottom: calc(var(--mascot-h) - 30px); }
+@media (max-width: 720px) {
+  .contact-stage { padding-top: 112px; }
+  .contact-mascot { --mascot-h: 236px; }
+  .contact-mascot .mascot__bubble { font-size: 0.75rem; max-width: min(215px, 60vw); }
+}
+@keyframes presence-pop {
+  from { opacity: 0; transform: translateY(4px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ---------------------------------------------------------------- scroll companion */
+.companion {
+  position: fixed;
+  right: max(14px, env(safe-area-inset-right));
+  bottom: 0;
+  z-index: 40;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: none;
+  visibility: hidden;
+  opacity: 0;
+  transform: translateX(46px);
+  transition: transform 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.1), opacity 0.3s ease, visibility 0s linear 0.45s;
+}
+.companion.is-on {
+  visibility: visible;
+  opacity: 1;
+  transform: none;
+  transition-delay: 0s;
+}
+body.modal-open .companion,
+body.lightbox-open .companion {
+  visibility: hidden !important;
+  opacity: 0 !important;
+  transition: none;
+}
+.companion__body { position: relative; pointer-events: none; }
+.companion__tap {
+  position: relative;
+  display: block;
+  padding: 28px 0 0;
+  height: 238px;
+  overflow: hidden;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.companion__half { display: block; width: 137px; }
+.companion__half .mascot { --mascot-h: 400px; width: 137px; pointer-events: none; }
+.companion__avatar { display: none; }
+.companion__bubble {
+  align-self: center;
+  margin: 0 0 40px;
+  max-width: 210px;
+  padding: 8px 12px;
+  font: 500 0.8125rem/1.4 var(--font-body, system-ui, sans-serif);
+  color: var(--ink-primary, #11161d);
+  background: var(--bg-elevated, #fff);
+  border: 1px solid var(--accent-cobalt, #1d4ed8);
+  border-radius: var(--radius-md, 14px);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.12);
+  pointer-events: auto;
+  animation: presence-pop 0.25s ease-out;
+}
+.companion__bubble[hidden] { display: none; }
+.companion__close {
+  position: absolute;
+  top: 14px;
+  right: -4px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.companion__close span {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  font: 600 1.05rem/1 var(--font-body, system-ui, sans-serif);
+  color: var(--ink-primary, #11161d);
+  background: var(--bg-elevated, #fff);
+  border: 1px solid var(--border-strong, #b6c1cd);
+  border-radius: 50%;
+}
+.companion__close:hover span { border-color: var(--accent-cobalt, #1d4ed8); }
+.companion__close:focus-visible,
+.companion__tap:focus-visible {
+  outline: 3px solid var(--accent-cobalt, #1d4ed8);
+  outline-offset: -3px;
+  border-radius: 12px;
+}
+.companion.is-hop .companion__body { animation: mascot-hop 0.6s cubic-bezier(0.3, 0.7, 0.4, 1); }
+
+/* Phones: a round 48 px face at the bottom-right; tap toggles the bubble. */
+@media (max-width: 720px) {
+  .companion {
+    right: max(12px, env(safe-area-inset-right));
+    bottom: max(12px, env(safe-area-inset-bottom));
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+    transform: translateY(40px);
+  }
+  .companion__body { display: flex; align-items: center; gap: 2px; flex-direction: row-reverse; }
+  .companion__tap {
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    overflow: visible;
+    border-radius: 50%;
+  }
+  .companion__half { display: none; }
+  .companion__avatar {
+    display: block;
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 2px solid var(--bg-elevated, #fff);
+    box-shadow: 0 2px 10px rgb(0 0 0 / 0.25);
+    background: var(--bg-elevated, #fff);
+  }
+  .companion__close { position: static; width: 44px; height: 44px; }
+  .companion__bubble { margin: 0; max-width: min(230px, 70vw); }
+  .companion__tap:focus-visible { outline-offset: 2px; border-radius: 50%; }
+}
+
+/* ---------------------------------------------------------------- case modal presenter */
+.case-stage { display: flex; align-items: flex-end; gap: 1rem; flex: none; }
+.case-stage .case-3d { flex: 1 1 0; min-width: 0; width: auto; }
+.case-presenter {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.6rem;
+  flex: none;
+  width: 196px;
+}
+.case-presenter__bubble {
+  margin: 0;
+  padding: 8px 12px;
+  font: 500 0.8125rem/1.4 var(--font-body, system-ui, sans-serif);
+  color: var(--ink-primary, #11161d);
+  background: var(--bg-elevated, #fff);
+  border: 1px solid var(--accent-cobalt, #1d4ed8);
+  border-radius: var(--radius-md, 14px);
+  animation: presence-pop 0.3s 0.35s ease-out both;
+}
+.case-presenter__pic { display: block; }
+.case-presenter__pic .mascot__img {
+  display: block;
+  height: 270px;
+  width: auto;
+  animation: presenter-in 0.55s cubic-bezier(0.2, 0.9, 0.3, 1.1) both;
+}
+.case-presenter__avatar { display: none; }
+@keyframes presenter-in {
+  from { opacity: 0; transform: translateX(28px); }
+  to { opacity: 1; transform: none; }
+}
+/* Compact presenter: any time there is no 3D stage to stand beside, and on phones. */
+.case-stage.is-solo { flex-direction: column; align-items: stretch; gap: 0.6rem; }
+.case-stage.is-solo .case-3d { flex: none; width: 100%; }
+.case-stage.is-solo .case-presenter {
+  order: -1;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  width: auto;
+  gap: 0.65rem;
+}
+.case-stage.is-solo .case-presenter__pic { display: none; }
+.case-stage.is-solo .case-presenter__avatar {
+  display: block;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid var(--bg-elevated, #fff);
+  box-shadow: 0 1px 6px rgb(0 0 0 / 0.2);
+  animation: presenter-in 0.45s ease-out both;
+}
+.case-stage.is-solo .case-presenter__bubble { order: 1; flex: 1 1 auto; min-width: 0; font-size: 0.8rem; }
+@media (max-width: 640px) {
+  .case-stage { flex-direction: column; align-items: stretch; gap: 0.6rem; }
+  .case-stage .case-3d { flex: none; width: 100%; }
+  .case-presenter {
+    order: -1;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    width: auto;
+    gap: 0.65rem;
+  }
+  .case-presenter__pic { display: none; }
+  .case-presenter__avatar {
+    display: block;
+    flex: none;
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 2px solid var(--bg-elevated, #fff);
+    box-shadow: 0 1px 6px rgb(0 0 0 / 0.2);
+    animation: presenter-in 0.45s ease-out both;
+  }
+  .case-presenter__bubble { order: 1; flex: 1 1 auto; min-width: 0; font-size: 0.8rem; }
+}
+
+/* ---------------------------------------------------------------- 404 */
+.nf {
+  display: grid;
+  justify-items: center;
+  gap: 1rem;
+  padding: 3rem 0 4rem;
+  text-align: center;
+}
+.nf-mascot { --mascot-h: 300px; width: 103px; margin-top: 2.2rem; }
+.nf-mascot .mascot__img { height: var(--mascot-h); width: auto; }
+.nf-mascot .mascot__bob { animation: mascot-tilt 3.6s ease-in-out infinite; }
+.nf-mascot .mascot__emote { left: 62%; bottom: calc(var(--mascot-h) - 22px); font-size: 2rem; }
+.nf-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.8rem, 5vw, 2.6rem);
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+.nf-body { margin: 0; max-width: 40ch; color: var(--ink-secondary); }
+.nf .btn { margin-top: 0.4rem; text-decoration: none; min-height: 44px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .companion { transition: none; }
+  .companion.is-hop .companion__body,
+  .case-presenter__pic .mascot__img,
+  .case-presenter__avatar,
+  .case-presenter__bubble,
+  .contact-mascot .mascot__bubble,
+  .companion__bubble,
+  .nf-mascot .mascot__bob { animation: none !important; }
+}
+html[data-tier='low'] .companion,
+html[data-tier='low'] .companion *,
+html[data-tier='low'] .case-presenter *,
+html[data-tier='low'] .nf-mascot * {
+  animation: none !important;
+  transition: none !important;
+}

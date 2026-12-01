@@ -60,13 +60,16 @@
             <span data-i18n="hero.badge">SRE at PT Instrumeta · AWS Certified</span>
           </div>
 
-          <h1 class="hero-heading" data-i18n="hero.title">
-            Reliability engineering &amp; fullstack systems built for production.
-          </h1>
+          <div class="hero-text">
+            <span class="hero-wrap" aria-hidden="true"></span>
+            <h1 class="hero-heading" data-i18n="hero.title">
+              Reliability engineering &amp; fullstack systems built for production.
+            </h1>
 
-          <p class="hero-lead" data-i18n="hero.lead">
-            I build web applications and keep CI/CD, Proxmox &amp; Kubernetes infrastructure, and real-world systems running cleanly, grounded in physics, IoT, and digital mapping.
-          </p>
+            <p class="hero-lead" data-i18n="hero.lead">
+              I build web applications and keep CI/CD, Proxmox &amp; Kubernetes infrastructure, and real-world systems running cleanly, grounded in physics, IoT, and digital mapping.
+            </p>
+          </div>
 
           <dl class="metric-strip" aria-label="Key engineering metrics">
             <div class="metric-cell">
@@ -87,6 +90,18 @@
             <a class="btn btn-primary" href="#works" data-i18n="hero.ctaWorks">Inspect works</a>
             <a class="btn btn-secondary" href="#contact" data-i18n="hero.ctaContact">Contact me</a>
           </div>
+        </div>
+
+        <div class="mascot hero-mascot" id="hero-mascot" data-pose="front">
+          <div class="mascot__bubble" role="status" aria-live="polite" hidden></div>
+          <div class="mascot__emote" aria-hidden="true"></div>
+          <div class="mascot__flip"><div class="mascot__bob"><div class="mascot__breath">
+        <picture>
+          <source type="image/avif" srcset="/mascot/front-320.avif 109w, /mascot/front-640.avif 219w, /mascot/front-960.avif 328w" sizes="(max-width: 720px) 112px, (max-width: 1024px) 140px, 164px">
+          <source type="image/webp" srcset="/mascot/front-320.webp 109w, /mascot/front-640.webp 219w, /mascot/front-960.webp 328w" sizes="(max-width: 720px) 112px, (max-width: 1024px) 140px, 164px">
+          <img class="mascot__img" src="/mascot/front-640.webp" width="219" height="640" alt="" decoding="async" fetchpriority="low">
+        </picture>
+          </div></div></div>
         </div>
 
         <div class="rig-shell" id="rig-shell" data-mood="day">
@@ -116,7 +131,6 @@
               </picture>
             </div>
 
-            <div class="hero-mascot" id="hero-mascot"></div>
             <div class="rig-tooltip" id="rig-tooltip" hidden>
               <strong id="rig-tooltip-title"></strong>
               <span id="rig-tooltip-meta"></span>
@@ -295,7 +309,19 @@
 
     <!-- DIRECT CONTACT -->
     <section class="band contact-band" id="contact" aria-labelledby="contact-heading">
-      <div class="shell contact-card">
+      <div class="shell contact-stage">
+      <div class="mascot contact-mascot" id="contact-mascot" data-pose="front">
+        <div class="mascot__bubble" role="status" aria-live="polite" hidden></div>
+        <div class="mascot__emote" aria-hidden="true"></div>
+        <div class="mascot__flip"><div class="mascot__bob"><div class="mascot__breath">
+        <picture>
+          <source type="image/avif" srcset="/mascot/front-320.avif 109w, /mascot/front-640.avif 219w, /mascot/front-960.avif 328w" sizes="(max-width: 720px) 104px, 132px">
+          <source type="image/webp" srcset="/mascot/front-320.webp 109w, /mascot/front-640.webp 219w, /mascot/front-960.webp 328w" sizes="(max-width: 720px) 104px, 132px">
+          <img class="mascot__img" src="/mascot/front-640.webp" width="219" height="640" alt="" decoding="async" fetchpriority="low" loading="lazy">
+        </picture>
+        </div></div></div>
+      </div>
+      <div class="contact-card">
         <div class="contact-info">
           <div class="contact-profile">
             <picture>

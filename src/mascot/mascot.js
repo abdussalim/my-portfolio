@@ -1,6 +1,7 @@
 // Mascot sprite component. No dependencies. Pair with mascot.css.
 // Usage: const m = mountMascot(el, { pose: 'front', size: 'md', greeting: 'Hai!' });
-//        m.walkTo(400); m.setPose('back'); m.say('Halo'); m.destroy();
+//        m.walkTo(400); m.setPose('back'); m.say('Halo'); m.hop(); m.emote('!'); m.destroy();
+// Static markup (hero, contact) can be adopted: mountMascot(rootEl, { adopt: true, size: 330 }).
 
 const POSES = {
   front: { w: 109, h: 320 },
@@ -15,7 +16,7 @@ function widthAt(pose, h) {
   return Math.round((POSES[pose].w * h) / POSES[pose].h);
 }
 
-function buildPicture(pose, base, alt, px) {
+function buildPicture(pose, base, alt, px, lazy = true) {
   const pic = document.createElement('picture');
   for (const [type, ext] of [['image/avif', 'avif'], ['image/webp', 'webp']]) {
     const s = document.createElement('source');
@@ -31,11 +32,16 @@ function buildPicture(pose, base, alt, px) {
   img.height = px;
   img.alt = alt;
   img.decoding = 'async';
-  img.loading = 'lazy';
+  if (lazy) img.loading = 'lazy';
   img.fetchPriority = 'low';
   img.draggable = false;
   pic.appendChild(img);
   return pic;
+}
+
+/** Static picture markup (no JS instance), for server-rendered-style presenters. */
+export function pictureHTML(pose, px, { alt = '', lazy = true } = {}) {
+  return buildPicture(pose, DEFAULT_BASE, alt, px, lazy).outerHTML;
 }
 
 export function mountMascot(container, opts = {}) {
@@ -46,24 +52,31 @@ export function mountMascot(container, opts = {}) {
     alt = "Abdus Salim's anime mascot",
     base = DEFAULT_BASE,
     speed = 140, // px per second while walking
+    adopt = false, // container is already a .mascot root from the HTML
+    preload: preloadPoses = Object.keys(POSES), // poses to warm up on idle (never the current one)
   } = opts;
   const px = typeof size === 'number' ? size : SIZES[size] || SIZES.md;
   const baseUrl = base.endsWith('/') ? base : base + '/';
 
-  const root = document.createElement('div');
-  root.className = 'mascot';
-  root.style.setProperty('--mascot-h', px + 'px');
-  root.innerHTML =
-    '<div class="mascot__walker"><div class="mascot__bubble" role="status" hidden></div>' +
-    '<div class="mascot__flip"><div class="mascot__bob"><div class="mascot__breath"></div></div></div></div>';
-  container.appendChild(root);
+  let root = container;
+  if (!adopt) {
+    root = document.createElement('div');
+    root.className = 'mascot';
+    root.style.setProperty('--mascot-h', px + 'px');
+    root.innerHTML =
+      '<div class="mascot__walker"><div class="mascot__bubble" role="status" hidden></div><div class="mascot__emote" aria-hidden="true"></div>' +
+      '<div class="mascot__flip"><div class="mascot__bob"><div class="mascot__breath"></div></div></div></div>';
+    container.appendChild(root);
+  }
 
   const walker = root.querySelector('.mascot__walker');
   const flip = root.querySelector('.mascot__flip');
   const breath = root.querySelector('.mascot__breath');
   const bubble = root.querySelector('.mascot__bubble');
+  const emoteEl = root.querySelector('.mascot__emote');
+  const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  let current = null;
+  let current = adopt ? root.dataset.pose || 'front' : null;
   let x = 0;
   let facing = 1; // 1 = right, -1 = left
   let bubbleTimer = 0;
@@ -75,7 +88,7 @@ export function mountMascot(container, opts = {}) {
     current = name;
     root.dataset.pose = name;
   };
-  mount(pose in POSES ? pose : 'front');
+  if (!adopt) mount(pose in POSES ? pose : 'front');
 
   function preload(name) {
     for (const h of [640]) {
@@ -84,7 +97,7 @@ export function mountMascot(container, opts = {}) {
     }
   }
   const idle = window.requestIdleCallback || ((f) => setTimeout(f, 300));
-  idle(() => Object.keys(POSES).forEach((n) => n !== current && preload(n)));
+  idle(() => preloadPoses.forEach((n) => n !== current && POSES[n] && preload(n)));
 
   let wanted = current;
   async function setPose(name) {
@@ -118,6 +131,7 @@ export function mountMascot(container, opts = {}) {
   // Walk to horizontal offset x (px, relative to container left). Resolves when arrived.
   // { into: true } shows the back pose (walking away into the scene) instead of three-quarter.
   function walkTo(target, { into = false, maxDuration = Infinity } = {}) {
+    if (!walker) return Promise.resolve();
     const dist = Math.abs(target - x);
     if (!dist) return Promise.resolve();
     if (walkDone) walkDone(); // supersede previous walk
@@ -147,13 +161,48 @@ export function mountMascot(container, opts = {}) {
     });
   }
 
+  // Little reactions. CSS (mascot.css) turns them off for reduced motion and the low tier; the state change stays.
+  let fxTimer = 0;
+  function fx(cls, ms) {
+    root.classList.remove('is-hop', 'is-tilt');
+    void root.offsetWidth; // restart the animation if it is already running
+    root.classList.add(cls);
+    clearTimeout(fxTimer);
+    fxTimer = setTimeout(() => root.classList.remove(cls), ms);
+  }
+  const hop = () => fx('is-hop', 650);
+  const tilt = () => fx('is-tilt', 900);
+  let emoteTimer = 0;
+  function emote(mark, ms = 1400) {
+    if (!emoteEl) return;
+    clearTimeout(emoteTimer);
+    emoteEl.textContent = mark || '';
+    emoteEl.classList.toggle('is-on', !!mark);
+    if (mark && ms) emoteTimer = setTimeout(() => emoteEl.classList.remove('is-on'), ms);
+  }
+  // Show the three-quarter pose for a moment (as if turning to look), optionally mirrored, then face front again.
+  let turnTimer = 0;
+  function turn({ ms = 1400, mirror = false } = {}) {
+    clearTimeout(turnTimer);
+    setPose('three-quarter');
+    if (flip) flip.style.transform = mirror ? 'scaleX(-1)' : '';
+    turnTimer = setTimeout(() => {
+      setPose('front');
+      if (flip && !walkDone) flip.style.transform = '';
+    }, reducedMotion() ? Math.min(ms, 900) : ms);
+  }
+
   return {
     el: root,
     setPose,
     walkTo,
     say,
+    hop,
+    tilt,
+    emote,
+    turn,
     get pose() { return current; },
     get x() { return x; },
-    destroy() { clearTimeout(bubbleTimer); root.remove(); },
+    destroy() { clearTimeout(bubbleTimer); clearTimeout(fxTimer); clearTimeout(emoteTimer); clearTimeout(turnTimer); root.remove(); },
   };
 }

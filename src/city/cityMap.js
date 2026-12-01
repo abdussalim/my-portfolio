@@ -1,4 +1,4 @@
-// Project map UI: pins, tooltip, chips, selection flow (camera fly, mascot walk, case modal).
+// Project map UI: pins, tooltip, chips, selection flow (camera fly, mascot reaction, case modal).
 // The Three.js scene is imported lazily; the poster + pins work without it (low tier).
 import cityMap from '../data/cityMap.json';
 
@@ -6,7 +6,7 @@ const LED = { live: 'emerald', development: 'amber', frozen: 'slate' };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const $ = (id) => document.getElementById(id);
 
-export function initCityMap({ projects, t, loc, openCase, getMascot, getDeviceTier, probeDeviceTier, getRenderQuality }) {
+export function initCityMap({ projects, t, loc, openCase, react, getDeviceTier, probeDeviceTier, getRenderQuality }) {
   const shell = $('rig-shell');
   const viewport = $('rig-viewport');
   const host = $('rig-canvas-host');
@@ -19,9 +19,7 @@ export function initCityMap({ projects, t, loc, openCase, getMascot, getDeviceTi
   const tipCta = $('rig-tooltip-cta');
   const moodBtn = $('rig-mood-toggle');
   const resetBtn = $('rig-reset');
-  const mascotHost = $('hero-mascot');
   const chips = [...document.querySelectorAll('.city-chip')];
-  const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const bySlug = new Map(projects.map((p) => [p.slug, p]));
   const mobileMq = window.matchMedia('(max-width: 720px)');
@@ -130,30 +128,16 @@ const slugs = Object.keys(cityMap.desktop.pins).filter((s) => bySlug.has(s));
   }
   let busyModal = false;
 
-  // ---------------------------------------------------------------- mascot guide
-  function walkMascot(slug) {
-    const m = getMascot();
-    const pos = pinPos.get(slug);
-    if (!m || !pos || !mascotHost || getDeviceTier() === 'low') return Promise.resolve();
-    const vr = viewport.getBoundingClientRect();
-    const hr = mascotHost.getBoundingClientRect();
-    const mw = mascotHost.querySelector('.mascot__img')?.offsetWidth || 50;
-    const off = hr.left - vr.left;
-    const x = Math.min(Math.max(pos.x - off - mw / 2, 6 - off), viewport.clientWidth - mw - 6 - off);
-    return m.walkTo(x, { maxDuration: 0.8 });
-  }
-
   // ---------------------------------------------------------------- selection
   async function select(slug) {
     if (busy || !bySlug.has(slug)) return;
     busy = true;
     active = slug;
     refresh();
+    react?.(slug); // the guide mascot reacts while the camera flies
     try {
       if (city) {
-        const jobs = [city.focusProject(slug)];
-        if (!reduced()) jobs.push(walkMascot(slug));
-        await Promise.race([Promise.all(jobs), wait(1100)]);
+        await Promise.race([city.focusProject(slug), wait(1100)]);
       } else if (getDeviceTier() !== 'low') {
         loadCity();
       }
@@ -169,8 +153,6 @@ const slugs = Object.keys(cityMap.desktop.pins).filter((s) => bySlug.has(s));
     active = null;
     refresh();
     city?.returnView();
-    const m = getMascot();
-    if (m && m.x !== 0 && getDeviceTier() !== 'low' && !reduced()) m.walkTo(0, { maxDuration: 0.8 });
   }
   /** Modal shown from elsewhere (prev/next, hash): keep the map in sync. */
   function onCaseShown(slug) {
