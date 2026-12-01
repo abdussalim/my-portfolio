@@ -242,11 +242,122 @@ function renderCaseStudyModal(slug) {
   caseModalTitle.textContent = project.name;
   caseStatusSlot.innerHTML = `${getStatusBadgeHtml(project.status)} <span class="work-year">${escapeHtml(project.year)}</span>`;
 
+  const canShow3d = (document.documentElement.dataset.tier || getDeviceTier()) !== 'low';
+  const hasDiagram = Boolean(project.diagram);
+
+  const stage3dMarkup = `
+    <div class="case-stage${canShow3d ? '' : ' is-solo'}">
+      ${canShow3d ? '<div class="case-3d" data-showcase></div>' : ''}
+      <aside class="case-presenter">
+        <p class="case-presenter__bubble" role="status" aria-live="polite">${escapeHtml(presenterLine(project))}</p>
+        <span class="case-presenter__pic">${pictureHTML('front', 280)}</span>
+        <img class="case-presenter__avatar" src="/mascot/avatar-192.webp" width="48" height="48" alt="" loading="lazy" decoding="async">
+      </aside>
+    </div>`;
+
+  const spotlightMarkup = hasDiagram
+    ? (() => {
+        const dg = project.diagram;
+        const hasDark = Boolean(dg.srcDark);
+        const initialSrc = hasDark ? dg.srcDark : dg.src;
+        const cap = loc(dg.caption) || loc(dg.alt);
+        return `
+      <section class="bp-stage ${hasDark ? 'is-dark' : 'is-light'}" data-bp-stage aria-label="${escapeHtml(t('modal.architecture'))}">
+        <div class="bp-toolbar">
+          <div class="bp-toolbar-left">
+            <span class="bp-label">
+              <span class="bp-led" aria-hidden="true"></span>
+              <span>${escapeHtml(t('modal.architecture'))}</span>
+            </span>
+            ${
+              canShow3d
+                ? `<div class="bp-mode-tabs" role="tablist" aria-label="Visual mode">
+                    <button class="bp-tab is-active" type="button" role="tab" aria-selected="true" data-stage-tab="flow">${escapeHtml(t('modal.tabFlow'))}</button>
+                    <button class="bp-tab" type="button" role="tab" aria-selected="false" data-stage-tab="3d">${escapeHtml(t('modal.tab3d'))}</button>
+                  </div>`
+                : ''
+            }
+          </div>
+
+          <div class="bp-toolbar-right" data-flow-controls>
+            ${
+              hasDark
+                ? `<div class="bp-theme-group" role="group" aria-label="Diagram theme">
+                    <button class="bp-ctrl is-active" type="button" aria-pressed="true" data-bp-theme="dark" data-src="${escapeHtml(dg.srcDark)}">${escapeHtml(t('modal.themeDark'))}</button>
+                    <button class="bp-ctrl" type="button" aria-pressed="false" data-bp-theme="light" data-src="${escapeHtml(dg.src)}">${escapeHtml(t('modal.themeLight'))}</button>
+                  </div>`
+                : ''
+            }
+            <button class="bp-expand-btn" type="button" data-bp-zoom data-zoom-src="${escapeHtml(initialSrc)}" data-zoom-caption="${escapeHtml(cap)}" data-zoom-dark="${hasDark ? '1' : '0'}">
+              <span>${escapeHtml(t('modal.zoomBtn'))}</span>
+              <span aria-hidden="true">⤢</span>
+            </button>
+          </div>
+        </div>
+
+        <figure class="bp-flow-view" data-stage-panel="flow">
+          <button class="bp-canvas-btn" type="button" data-bp-zoom data-zoom-src="${escapeHtml(initialSrc)}" data-zoom-caption="${escapeHtml(cap)}" data-zoom-dark="${hasDark ? '1' : '0'}" aria-label="${escapeHtml(t('modal.zoomBtn'))}: ${escapeHtml(project.name)}">
+            <img class="bp-img" data-bp-img src="${escapeHtml(initialSrc)}" width="${dg.width}" height="${dg.height}" alt="${escapeHtml(loc(dg.alt))}" decoding="async">
+          </button>
+          <figcaption class="bp-foot">
+            <span>${escapeHtml(cap)}</span>
+            <em>${escapeHtml(t('modal.zoomHint'))}</em>
+          </figcaption>
+        </figure>
+
+        ${canShow3d ? `<div class="bp-3d-view" data-stage-panel="3d" hidden>${stage3dMarkup}</div>` : ''}
+      </section>`;
+      })()
+    : stage3dMarkup;
+
   const areasMarkup =
     project.areas && project.areas.length
-      ? `<section class="case-section">
-          <h3 class="case-section-title">${escapeHtml(t('modal.whatIBuilt'))}</h3>
-          <div class="case-areas">
+      ? `<section class="case-section case-breakdown">
+          <div class="case-breakdown-head">
+            <h3 class="case-section-title">${escapeHtml(t('modal.whatIBuilt'))}</h3>
+            <div class="area-tabs" role="tablist" aria-label="${escapeHtml(t('modal.whatIBuilt'))}">
+              <button class="area-tab is-active" type="button" role="tab" aria-selected="true" data-area-tab="highlights">${escapeHtml(t('modal.overviewTab'))}</button>
+              ${project.areas
+                .map(
+                  (g) =>
+                    `<button class="area-tab" type="button" role="tab" aria-selected="false" data-area-tab="${escapeHtml(g.area)}">${escapeHtml(t(`area.${g.area}`) || g.area)}</button>`
+                )
+                .join('')}
+              <button class="area-tab" type="button" role="tab" aria-selected="false" data-area-tab="all">${escapeHtml(t('modal.allTab'))}</button>
+            </div>
+          </div>
+
+          <ul class="area-ledger" data-area-panel="highlights">
+            ${project.areas
+              .map((g) => {
+                const items = loc(g.items) || [];
+                const extra = items.length - 1;
+                return `
+              <li class="area-ledger-row">
+                <span class="area-ledger-tag">${escapeHtml(t(`area.${g.area}`) || g.area)}</span>
+                <p class="area-ledger-text">${escapeHtml(items[0] || '')}</p>
+                ${
+                  extra > 0
+                    ? `<button class="area-ledger-more" type="button" data-area-jump="${escapeHtml(g.area)}">+${extra}</button>`
+                    : ''
+                }
+              </li>`;
+              })
+              .join('')}
+          </ul>
+
+          ${project.areas
+            .map(
+              (g) => `
+          <div class="area-detail-panel" data-area-panel="${escapeHtml(g.area)}" hidden>
+            <ul class="case-bullet-list">
+              ${(loc(g.items) || []).map((li) => `<li>${escapeHtml(li)}</li>`).join('')}
+            </ul>
+          </div>`
+            )
+            .join('')}
+
+          <div class="case-areas" data-area-panel="all" hidden>
             ${project.areas
               .map(
                 (group) => `
@@ -268,21 +379,6 @@ function renderCaseStudyModal(slug) {
             </ul>
           </section>`
         : '';
-
-  const diagramMarkup = project.diagram
-    ? `<section class="case-section">
-        <h3 class="case-section-title">${escapeHtml(t('modal.architecture'))}</h3>
-        <figure class="case-diagram-card">
-          <button class="case-zoom-trigger" type="button" data-zoom-src="${escapeHtml(project.diagram.src)}" data-zoom-caption="${escapeHtml(loc(project.diagram.caption) || loc(project.diagram.alt))}">
-            <img src="${escapeHtml(project.diagram.src)}" alt="${escapeHtml(loc(project.diagram.alt))}" loading="lazy" decoding="async">
-          </button>
-          <figcaption>
-            <span>${escapeHtml(loc(project.diagram.caption) || loc(project.diagram.alt))}</span>
-            <em>${escapeHtml(t('modal.zoomHint'))}</em>
-          </figcaption>
-        </figure>
-      </section>`
-    : '';
 
   const mediaItems = project.media || [];
   const evidenceMarkup = mediaItems.length
@@ -328,22 +424,32 @@ function renderCaseStudyModal(slug) {
     }
   });
 
-  const showStage = (document.documentElement.dataset.tier || getDeviceTier()) !== 'low';
+  const actionLinksMarkup = `
+    <div class="case-action-row">
+      ${
+        publicLinks.length
+          ? publicLinks
+              .map(
+                (l, i) =>
+                  `<a class="btn ${i === 0 ? 'btn-primary' : 'btn-secondary'} case-ext-link" href="${escapeHtml(l.href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(l.label)} ↗</a>`
+              )
+              .join('')
+          : ''
+      }
+      ${
+        project.caseStudy !== false
+          ? `<a class="btn btn-secondary case-ext-link" href="/work/${escapeHtml(project.slug)}/">${escapeHtml(t('modal.openPage'))} <span aria-hidden="true">→</span></a>`
+          : ''
+      }
+      ${project.statusNote ? `<span class="case-status-note">${escapeHtml(loc(project.statusNote))}</span>` : ''}
+    </div>`;
+
   caseBody.innerHTML = `
-    <div class="case-stage${showStage ? '' : ' is-solo'}">
-      ${showStage ? '<div class="case-3d" data-showcase></div>' : ''}
-      <aside class="case-presenter">
-        <p class="case-presenter__bubble" role="status" aria-live="polite">${escapeHtml(presenterLine(project))}</p>
-        <span class="case-presenter__pic">${pictureHTML('front', 280)}</span>
-        <img class="case-presenter__avatar" src="/mascot/avatar-192.webp" width="48" height="48" alt="" loading="lazy" decoding="async">
-      </aside>
-    </div>
     <div class="case-intro">
       <p class="case-summary">${escapeHtml(loc(project.summary))}</p>
       ${project.headline ? `<p class="case-headline">${escapeHtml(project.headline)}</p>` : ''}
-      ${project.statusNote ? `<p class="case-status-note">${escapeHtml(loc(project.statusNote))}</p>` : ''}
 
-      <dl class="case-meta-grid">
+      <dl class="case-facts-strip">
         <div>
           <dt>${escapeHtml(t('modal.role'))}</dt>
           <dd>${escapeHtml(loc(project.role))}</dd>
@@ -355,28 +461,15 @@ function renderCaseStudyModal(slug) {
         }
         ${
           project.team
-            ? `<div class="case-meta-wide"><dt>${escapeHtml(t('modal.team'))}</dt><dd>${escapeHtml(loc(project.team))}</dd></div>`
+            ? `<div class="case-facts-wide"><dt>${escapeHtml(t('modal.team'))}</dt><dd>${escapeHtml(loc(project.team))}</dd></div>`
             : ''
         }
       </dl>
 
-      ${
-        project.caseStudy !== false
-          ? `<div class="case-link-bar"><a class="btn btn-primary case-page-link" href="/work/${escapeHtml(project.slug)}/">${escapeHtml(t('modal.openPage'))} <span aria-hidden="true">→</span></a></div>`
-          : ''
-      }
-
-      ${
-        publicLinks.length
-          ? `<div class="case-link-bar">${publicLinks
-              .map(
-                (l) =>
-                  `<a class="btn btn-secondary case-ext-link" href="${escapeHtml(l.href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(l.label)} ↗</a>`
-              )
-              .join('')}</div>`
-          : ''
-      }
+      ${actionLinksMarkup}
     </div>
+
+    ${spotlightMarkup}
 
     ${
       project.metrics && project.metrics.length
@@ -403,7 +496,6 @@ function renderCaseStudyModal(slug) {
     </div>
 
     ${areasMarkup}
-    ${diagramMarkup}
     ${evidenceMarkup}
 
     <section class="case-section">
@@ -417,7 +509,8 @@ function renderCaseStudyModal(slug) {
   caseSheet.scrollTop = 0;
   caseModal.hidden = false;
   document.body.classList.add('modal-open');
-  if (showStage) mountModalShowcase(slug);
+  // Auto-mount 3D immediately only for projects without a workflow diagram; diagram projects mount 3D lazily when the user taps the 3D tab.
+  if (!hasDiagram && canShow3d) mountModalShowcase(slug);
 
   if (casePrevBtn) {
     const prevProject = projects[(idx - 1 + projects.length) % projects.length];
@@ -448,10 +541,11 @@ function closeCaseModal() {
   }
 }
 
-function openLightbox(src, caption) {
+function openLightbox(src, caption, isDark = false) {
   if (!lightbox || !lightboxImg) return;
   lightboxImg.src = src;
   lightboxImg.alt = caption || '';
+  lightbox.classList.toggle('is-dark-media', Boolean(isDark));
   if (lightboxCaption) lightboxCaption.textContent = caption || '';
   lightbox.hidden = false;
   document.body.classList.add('lightbox-open');
@@ -573,9 +667,72 @@ caseModal?.addEventListener('click', (event) => {
     closeCaseModal();
     return;
   }
+
+  // Switch between Workflow Diagram and 3D Scene inside Blueprint Spotlight
+  const stageTab = event.target.closest('[data-stage-tab]');
+  if (stageTab) {
+    const target = stageTab.dataset.stageTab;
+    const stage = stageTab.closest('[data-bp-stage]');
+    if (!stage) return;
+    stage.querySelectorAll('[data-stage-tab]').forEach((btn) => {
+      const active = btn === stageTab;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-selected', String(active));
+    });
+    stage.querySelectorAll('[data-stage-panel]').forEach((panel) => {
+      panel.hidden = panel.dataset.stagePanel !== target;
+    });
+    const flowCtrls = stage.querySelector('[data-flow-controls]');
+    if (flowCtrls) flowCtrls.hidden = target !== 'flow';
+    if (target === '3d' && activeCaseSlug && !showcaseHandle) {
+      mountModalShowcase(activeCaseSlug);
+    }
+    return;
+  }
+
+  // Switch Dark Blueprint vs Light Sheet diagram theme
+  const themeBtn = event.target.closest('[data-bp-theme]');
+  if (themeBtn) {
+    const stage = themeBtn.closest('[data-bp-stage]');
+    const nextSrc = themeBtn.dataset.src;
+    const isDark = themeBtn.dataset.bpTheme === 'dark';
+    if (!stage || !nextSrc) return;
+    stage.classList.toggle('is-dark', isDark);
+    stage.classList.toggle('is-light', !isDark);
+    stage.querySelectorAll('[data-bp-theme]').forEach((btn) => {
+      const active = btn === themeBtn;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+    const img = stage.querySelector('[data-bp-img]');
+    if (img) img.src = nextSrc;
+    stage.querySelectorAll('[data-bp-zoom]').forEach((z) => {
+      z.dataset.zoomSrc = nextSrc;
+      z.dataset.zoomDark = isDark ? '1' : '0';
+    });
+    return;
+  }
+
+  // Switch breakdown area tabs (or click "+N" row jump)
+  const areaTrigger = event.target.closest('[data-area-tab], [data-area-jump]');
+  if (areaTrigger) {
+    const target = areaTrigger.dataset.areaTab || areaTrigger.dataset.areaJump;
+    const section = areaTrigger.closest('.case-breakdown');
+    if (!section || !target) return;
+    section.querySelectorAll('[data-area-tab]').forEach((btn) => {
+      const active = btn.dataset.areaTab === target;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-selected', String(active));
+    });
+    section.querySelectorAll('[data-area-panel]').forEach((panel) => {
+      panel.hidden = panel.dataset.areaPanel !== target;
+    });
+    return;
+  }
+
   const zoomBtn = event.target.closest('[data-zoom-src]');
   if (zoomBtn) {
-    openLightbox(zoomBtn.dataset.zoomSrc, zoomBtn.dataset.zoomCaption);
+    openLightbox(zoomBtn.dataset.zoomSrc, zoomBtn.dataset.zoomCaption, zoomBtn.dataset.zoomDark === '1');
   }
 });
 

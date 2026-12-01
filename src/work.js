@@ -87,6 +87,32 @@ chips.forEach((chip) => {
   });
 });
 
+/* Blueprint Dark / Light diagram switcher on /work/<slug>/ */
+document.querySelectorAll('[data-bp-stage]').forEach((stage) => {
+  const img = stage.querySelector('[data-bp-img]');
+  const zoomTriggers = stage.querySelectorAll('[data-bp-zoom]');
+  const themeBtns = stage.querySelectorAll('[data-bp-theme]');
+  themeBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const nextSrc = btn.dataset.src;
+      const isDark = btn.dataset.bpTheme === 'dark';
+      if (!nextSrc) return;
+      stage.classList.toggle('is-dark', isDark);
+      stage.classList.toggle('is-light', !isDark);
+      themeBtns.forEach((b) => {
+        const active = b === btn;
+        b.classList.toggle('is-active', active);
+        b.setAttribute('aria-pressed', String(active));
+      });
+      if (img) img.src = nextSrc;
+      zoomTriggers.forEach((z) => {
+        z.dataset.full = nextSrc;
+        z.dataset.dark = isDark ? '1' : '0';
+      });
+    });
+  });
+});
+
 /* Lightbox on a native <dialog> */
 const dialog = document.getElementById('lightbox');
 if (dialog) {
@@ -100,14 +126,16 @@ if (dialog) {
 
   const show = () => {
     const trigger = group[index];
-    const thumb = trigger.querySelector('img');
+    const stage = trigger.closest('[data-bp-stage]');
+    const thumb = trigger.querySelector('img') || stage?.querySelector('[data-bp-img]');
     const alt = thumb?.getAttribute('alt') ?? '';
     img.src = trigger.dataset.full;
     img.width = thumb?.getAttribute('width') ?? '';
     img.height = thumb?.getAttribute('height') ?? '';
     img.alt = alt;
+    dialog.classList.toggle('is-dark-media', trigger.dataset.dark === '1');
     dialog.setAttribute('aria-label', alt);
-    const cap = trigger.closest('figure')?.querySelector('figcaption');
+    const cap = trigger.closest('figure')?.querySelector('figcaption') || stage?.querySelector('figcaption');
     caption.textContent = cap?.textContent ?? '';
     caption.hidden = !caption.textContent;
     const many = group.length > 1;
@@ -123,7 +151,9 @@ if (dialog) {
   document.querySelectorAll('[data-lightbox]').forEach((trigger) => {
     trigger.addEventListener('click', () => {
       const name = trigger.dataset.lightbox;
-      group = [...document.querySelectorAll(`[data-lightbox="${name}"]`)];
+      // Avoid duplicate entries when a diagram has both an expand button and clickable canvas
+      const all = [...document.querySelectorAll(`[data-lightbox="${name}"]`)];
+      group = name === 'diagram' ? [trigger] : all;
       index = group.indexOf(trigger);
       opener = trigger;
       show();

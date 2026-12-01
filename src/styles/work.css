@@ -280,7 +280,16 @@
 
 /* ---- sections: diagram + evidence ---- */
 .cs-section {
-  margin-top: 4.5rem;
+  margin-top: 3.75rem;
+}
+
+.cs-section-diagram {
+  margin-top: 2.25rem;
+  content-visibility: visible !important;
+}
+
+.cs-section-diagram .bp-label {
+  margin: 0;
 }
 
 .cs-section > .cs-label {
@@ -507,6 +516,26 @@
   background: var(--bg-surface);
   color: var(--ink-primary);
   overflow: hidden;
+}
+
+.lb.is-dark-media {
+  background: #0f1418;
+  border-color: #263140;
+  color: #f1f5f9;
+}
+
+.lb.is-dark-media .lb-bar {
+  border-bottom-color: #243040;
+}
+
+.lb.is-dark-media .lb-btn {
+  background: #1a232e;
+  border-color: #334155;
+  color: #f1f5f9;
+}
+
+.lb.is-dark-media .lb-caption {
+  color: #cbd5e1;
 }
 
 .lb[open] {

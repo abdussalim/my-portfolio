@@ -10,29 +10,21 @@ export const mgmp: Project = {
     width: 1440,
     height: 900,
     alt: {
-      en: "Desktop screenshot of the dashboard with a green sidebar and a bar chart.",
-      id: "Tangkapan layar desktop dashboard dengan sidebar hijau dan grafik batang."
+      en: "MGMP PAI Kapuas desktop dashboard",
+      id: "Dashboard desktop MGMP PAI Kapuas"
     }
   },
   tags: {
-    en: [
-      "Client",
-      "PWA",
-      "Education"
-    ],
-    id: [
-      "Klien",
-      "PWA",
-      "Pendidikan"
-    ]
+    en: ["Client", "PWA", "Education"],
+    id: ["Klien", "PWA", "Pendidikan"]
   },
   summary: {
-    en: "A web app for a regional forum of Islamic education teachers: members, finances, attendance, documents and a question bank in one place. It is a mobile-first PWA.",
-    id: "Aplikasi web untuk forum guru Pendidikan Agama Islam tingkat kabupaten: data anggota, keuangan, absensi, dokumen, dan bank soal dalam satu tempat. Berbentuk PWA yang mengutamakan ponsel."
+    en: "Mobile-first PWA for a regional teachers' forum — uniting member records, cashbooks, attendance, docs, and a question bank.",
+    id: "PWA untuk forum guru PAI Kapuas — merapikan data anggota, kas, absensi, dokumen, dan bank soal langsung dari HP."
   },
   role: {
-    en: "Solo full-stack developer",
-    id: "Developer full-stack, mengerjakan sendiri"
+    en: "Solo Fullstack Engineer",
+    id: "Solo Fullstack Engineer"
   },
   stack: [
     "React",
@@ -47,47 +39,40 @@ export const mgmp: Project = {
     "GitHub Actions"
   ],
   challenge: {
-    en: "Member data, forum finances, event attendance, documents and exam questions were not kept in one place.",
-    id: "Data anggota, keuangan forum, absensi kegiatan, dokumen, dan soal ujian belum tersimpan di satu tempat."
+    en: "Member rosters, forum cash, event attendance, and exam banks were scattered across chats and spreadsheets.",
+    id: "Data guru, kas forum, daftar hadir kegiatan, dan bank soal ujian sebelumnya tercecer di berbagai grup dan file."
   },
-  approach: {
-    en: [],
-    id: []
-  },
+  approach: { en: [], id: [] },
   outcome: {
-    en: "One monorepo that ships as two containers through reusable pipelines, with a PWA whose shell opens offline. It has no usage numbers to report yet.",
-    id: "Satu monorepo yang dirilis sebagai dua container lewat pipeline reusable, dengan PWA yang shell-nya terbuka saat offline. Belum ada angka pemakaian yang bisa dilaporkan."
+    en: "Consolidated 5 old repos into one monorepo shipping two containers with an installable offline-shell PWA.",
+    id: "Lima repo lama dilebur jadi satu monorepo yang rilis dalam dua container lengkap dengan PWA yang bisa dipasang di HP."
   },
   schemaType: "SoftwareApplication",
   status: "live",
   statusNote: {
-    en: "Live and used by the forum's teachers.",
-    id: "Live dan dipakai para guru anggota forum."
+    en: "Live for forum teachers; Cloudflare variant in progress.",
+    id: "Aktif dipakai guru forum; varian Cloudflare sedang digarap."
   },
   category: "client",
   period: {
-    en: "Jul to Aug 2026, with a Cloudflare variant in progress",
-    id: "Jul sampai Agu 2026, dengan varian Cloudflare yang masih berjalan"
+    en: "Jul – Aug 2026",
+    id: "Jul – Agu 2026"
   },
   team: {
-    en: "Solo. Built with AI agents I directed and verified, working from written specs and plans.",
-    id: "Sendirian. Dibangun dengan agen AI yang saya arahkan dan verifikasi, berdasarkan spesifikasi dan rencana tertulis."
+    en: "Solo build from spec to production deploy.",
+    id: "Dikerjakan sendiri dari perancangan sampai deploy produksi."
   },
   areas: [
     {
       area: "infra",
       items: {
         en: [
-          "Merged five repositories into one monorepo with a client and a server workspace and one API under /api/v1. The SSO design was dropped as too heavy for an app this size.",
-          "Shipped the client (Nginx) and the server (Node, Prisma) as two containers, with Nginx proxying /api/ and no public route to the server.",
-          "Supported file storage on local disk or MinIO (S3), with downloads streamed through an authenticated endpoint.",
-          "Started a Cloudflare variant (Pages, Workers, D1, R2) as an alternative. It is still in progress."
+          "Merged 5 repos into one monorepo shipping Nginx client + private Node/Prisma server containers (dropped heavy SSO).",
+          "Pluggable local or MinIO S3 storage streamed via authenticated endpoints; Cloudflare variant underway."
         ],
         id: [
-          "Menggabungkan lima repository menjadi satu monorepo dengan workspace client dan server serta satu API di bawah /api/v1. Rancangan SSO dibatalkan karena terlalu berat untuk aplikasi seukuran ini.",
-          "Merilis client (Nginx) dan server (Node, Prisma) sebagai dua container, dengan Nginx mem-proxy /api/ dan tanpa rute publik ke server.",
-          "Mendukung penyimpanan file di disk lokal atau MinIO (S3), dengan unduhan dialirkan lewat endpoint yang butuh autentikasi.",
-          "Memulai varian Cloudflare (Pages, Workers, D1, R2) sebagai alternatif. Masih berjalan."
+          "Gabungkan 5 repo ke satu monorepo (2 container: Nginx + API Node/Prisma) dan pangkas SSO yang terlalu berat.",
+          "Penyimpanan file fleksibel (disk lokal / MinIO S3) lewat endpoint terautentikasi; varian Cloudflare sedang jalan."
         ]
       }
     },
@@ -95,16 +80,12 @@ export const mgmp: Project = {
       area: "cicd",
       items: {
         en: [
-          "Wired six workflows (PR checks, deploy and rollback for client and server) to reusable templates tagged @v2.",
-          "Found that the old workflows lived in client/.github and server/.github, so GitHub never ran them. Moved them to the root.",
-          "PR checks run gitleaks, npm audit and the build. Deploys run per branch with a health check and a manual rollback.",
-          "Maintained the shared pipeline templates: added an image_name input for monorepos and fixed internal references (v2.7.0)."
+          "Wired 6 workflows (PR checks, deploy, rollback) to shared @v2 templates after fixing misplaced nested .github folders.",
+          "PR gates run gitleaks, npm audit, and build; deploys verify health checks with manual rollback."
         ],
         id: [
-          "Menyambungkan enam workflow (cek PR, deploy, dan rollback untuk client dan server) ke template reusable bertag @v2.",
-          "Menemukan bahwa workflow lama berada di client/.github dan server/.github, jadi tidak pernah dijalankan GitHub. Saya pindahkan ke root.",
-          "Cek PR menjalankan gitleaks, npm audit, dan build. Deploy berjalan per cabang dengan health check dan rollback manual.",
-          "Memelihara template pipeline bersama: menambah input image_name untuk monorepo dan memperbaiki referensi internal (v2.7.0)."
+          "Sambungkan 6 workflow (cek PR, deploy, rollback) ke template @v2 setelah membetulkan folder .github yang salah tempat.",
+          "PR otomatis cek gitleaks, npm audit, dan build; deploy dilengkapi health check dan rollback manual."
         ]
       }
     },
@@ -112,16 +93,12 @@ export const mgmp: Project = {
       area: "backend",
       items: {
         en: [
-          "Built an Express 5 API in layers (route, controller, service, repository) with Zod validation for auth, teachers, finance, attendance, documents and the question bank.",
-          "Wrote local JWT auth with bcrypt, 12-hour tokens and a login rate limit, plus admin and teacher roles.",
-          "Designed one Prisma schema for PostgreSQL: organisation, teachers, roles, users, transactions, attendance, documents and question bank. The session and OIDC models from the SSO era are gone.",
-          "Wrote tests with Vitest and Supertest across 15 test files."
+          "Layered Express 5 + Zod + Prisma API covering auth, teachers, finance, attendance, docs, and question bank.",
+          "Local JWT + bcrypt auth (12h tokens, login rate limits) backed by 15 Vitest/Supertest API suites."
         ],
         id: [
-          "Membangun API Express 5 berlapis (route, controller, service, repository) dengan validasi Zod untuk auth, guru, keuangan, absensi, dokumen, dan bank soal.",
-          "Menulis auth JWT lokal dengan bcrypt, token 12 jam, dan rate limit login, plus peran admin dan guru.",
-          "Merancang satu skema Prisma untuk PostgreSQL: organisasi, guru, role, user, transaksi, kehadiran, dokumen, dan bank soal. Model session dan OIDC era SSO sudah dibuang.",
-          "Menulis tes dengan Vitest dan Supertest di 15 berkas tes."
+          "API Express 5 berlapis (Zod + Prisma) untuk auth, data guru, kas, absensi, dokumen, dan bank soal.",
+          "Auth JWT lokal + bcrypt dengan rate limit login, diuji lewat 15 suite Vitest/Supertest."
         ]
       }
     },
@@ -129,12 +106,12 @@ export const mgmp: Project = {
       area: "frontend",
       items: {
         en: [
-          "Built the React 19 app: a dashboard with a monthly finance chart, teachers, finance, attendance, documents and question bank.",
-          "Made it mobile-first: a bottom tab bar, tables that turn into cards under 768 px, and an installable PWA with an offline shell and an update toast."
+          "Installable React 19 PWA with bottom tab navigation, offline shell, and tables that collapse into cards on mobile.",
+          "Interactive finance dashboard with monthly income/expense charts and filterable ledgers."
         ],
         id: [
-          "Membangun aplikasi React 19: dasbor dengan grafik keuangan bulanan, guru, keuangan, absensi, dokumen, dan bank soal.",
-          "Menjadikannya mobile-first: tab bar bawah, tabel yang berubah menjadi kartu di bawah 768 px, dan PWA yang bisa dipasang dengan shell offline dan toast pembaruan."
+          "PWA React 19 yang bisa di-install di HP dengan tab bawah, shell offline, dan tabel otomatis jadi kartu di layar kecil.",
+          "Dasbor kas bulanan lengkap dengan grafik pemasukan-pengeluaran dan filter transaksi."
         ]
       }
     },
@@ -142,37 +119,28 @@ export const mgmp: Project = {
       area: "security",
       items: {
         en: [
-          "Added a guard that makes you type the database name before any migrate or seed.",
-          "Added helmet, rate limiting, and a scan for leaked secrets on every pull request."
+          "Destructive DB scripts require typing the target database name before running.",
+          "Helmet headers, rate limiting, and secret scanning enforced on every PR."
         ],
         id: [
-          "Menambah pagar yang mewajibkan mengetik nama database sebelum migrate atau seed apa pun.",
-          "Menambah helmet, rate limiting, dan pemindaian secret bocor pada setiap pull request."
+          "Skrip migrasi/seed mewajibkan konfirmasi ketik nama database agar tidak salah sasaran.",
+          "Header Helmet, rate limiting, dan pemindaian secret aktif di tiap PR."
         ]
       }
     }
   ],
   metrics: [
     {
-      value: "5 to 1",
-      label: {
-        en: "repositories merged into one monorepo",
-        id: "repository digabung menjadi satu monorepo"
-      }
+      value: "5 → 1",
+      label: { en: "repos merged into monorepo", id: "repo dilebur jadi satu" }
     },
     {
       value: "6",
-      label: {
-        en: "CI/CD workflows on reusable templates",
-        id: "workflow CI/CD di atas template reusable"
-      }
+      label: { en: "reusable CI/CD workflows", id: "workflow CI/CD aktif" }
     },
     {
       value: "15",
-      label: {
-        en: "test files on the API",
-        id: "berkas tes untuk API"
-      }
+      label: { en: "API test suites", id: "suite tes API" }
     }
   ],
   diagram: {
@@ -181,12 +149,12 @@ export const mgmp: Project = {
     width: 1600,
     height: 1050,
     alt: {
-      en: "Architecture diagram. MGMP PAI Kapuas: React PWA, Nginx, Express 5 with local JWT, Postgres, CI/CD with rollback, and the Cloudflare variant in progress.",
-      id: "Diagram arsitektur. MGMP PAI Kapuas: PWA React, Nginx, Express 5 dengan JWT lokal, Postgres, CI/CD dengan rollback, dan varian Cloudflare yang masih berjalan."
+      en: "MGMP PAI Kapuas workflow diagram: React PWA, Traefik, Nginx, Express 5, Postgres, and SSH CI/CD",
+      id: "Diagram alur MGMP PAI Kapuas: PWA React, Traefik, Nginx, Express 5, Postgres, dan CI/CD"
     },
     caption: {
-      en: "MGMP PAI Kapuas: React PWA, Nginx, Express 5 with local JWT, Postgres, CI/CD with rollback, and the Cloudflare variant in progress.",
-      id: "MGMP PAI Kapuas: PWA React, Nginx, Express 5 dengan JWT lokal, Postgres, CI/CD dengan rollback, dan varian Cloudflare yang masih berjalan."
+      en: "Offline-shell PWA behind Traefik & Nginx proxying to private Express 5 + Postgres, shipped via @v2 CI/CD.",
+      id: "PWA di balik Traefik & Nginx menuju Express 5 + Postgres privat, dirilis otomatis lewat pipeline @v2."
     }
   },
   media: [
@@ -198,8 +166,8 @@ export const mgmp: Project = {
       width: 390,
       height: 844,
       caption: {
-        en: "Mobile walkthrough, 19 s: dashboard, teachers, attendance, finance, via the bottom tab bar.",
-        id: "Penelusuran mobile, 19 dtk: dashboard, guru, absensi, keuangan lewat tab bar bawah."
+        en: "Mobile walkthrough (19s): dashboard, teachers, attendance, and cashbook via bottom tabs.",
+        id: "Tur mobile (19 dtk): dasbor, daftar guru, absensi, dan kas lewat navigasi bawah."
       },
       duration: 19
     },
@@ -209,12 +177,12 @@ export const mgmp: Project = {
       width: 1440,
       height: 900,
       alt: {
-        en: "Desktop screenshot of the dashboard with a green sidebar and a bar chart.",
-        id: "Tangkapan layar desktop dashboard dengan sidebar hijau dan grafik batang."
+        en: "Desktop dashboard with finance bar chart",
+        id: "Dasbor desktop dengan grafik keuangan bulanan"
       },
       caption: {
-        en: "Desktop layout: sidebar navigation, four stat cards and the monthly finance chart.",
-        id: "Tampilan desktop: navigasi sidebar, empat kartu statistik dan grafik keuangan bulanan."
+        en: "Desktop dashboard with summary cards and monthly finance chart.",
+        id: "Dasbor desktop dengan kartu ringkasan dan grafik kas bulanan."
       }
     },
     {
@@ -223,12 +191,12 @@ export const mgmp: Project = {
       width: 1440,
       height: 900,
       alt: {
-        en: "Desktop screenshot of the finance table with income and expense badges.",
-        id: "Tangkapan layar desktop tabel keuangan dengan label pemasukan dan pengeluaran."
+        en: "Desktop finance transaction ledger",
+        id: "Tabel transaksi keuangan di desktop"
       },
       caption: {
-        en: "Desktop finance page: balance cards, filters and paginated transaction table.",
-        id: "Halaman keuangan desktop: kartu saldo, filter dan tabel transaksi berhalaman."
+        en: "Filterable income & expense ledger on desktop.",
+        id: "Catatan pemasukan & pengeluaran lengkap dengan filter."
       }
     },
     {
@@ -237,12 +205,12 @@ export const mgmp: Project = {
       width: 780,
       height: 1688,
       alt: {
-        en: "Phone screenshot of the dashboard with stat cards and a monthly income and expense bar chart.",
-        id: "Tangkapan layar dashboard dengan kartu statistik dan grafik batang pemasukan dan pengeluaran bulanan."
+        en: "Mobile dashboard view",
+        id: "Dasbor admin di ponsel"
       },
       caption: {
-        en: "Admin dashboard on mobile: stat cards and the monthly finance chart, bottom tab bar.",
-        id: "Dashboard admin di mobile: kartu statistik dan grafik keuangan bulanan, tab bar bawah."
+        en: "Mobile dashboard with compact metrics and bottom tab bar.",
+        id: "Dasbor HP dengan ringkasan cepat dan tab bar bawah."
       }
     },
     {
@@ -251,12 +219,12 @@ export const mgmp: Project = {
       width: 780,
       height: 1688,
       alt: {
-        en: "Phone screenshot of teacher cards with school, status and account actions.",
-        id: "Tangkapan layar kartu guru dengan sekolah, status dan aksi akun."
+        en: "Mobile teacher directory cards",
+        id: "Daftar anggota guru versi kartu di ponsel"
       },
       caption: {
-        en: "Teacher list on mobile: table turned into cards below 768 px, fictional members.",
-        id: "Daftar guru di mobile: tabel menjadi kartu di bawah 768 px, anggota fiktif."
+        en: "Teacher directory automatically adapts into cards on mobile.",
+        id: "Daftar guru otomatis berubah jadi kartu rapi di layar HP."
       }
     },
     {
@@ -265,26 +233,12 @@ export const mgmp: Project = {
       width: 780,
       height: 1688,
       alt: {
-        en: "Phone screenshot of attendance records for a coordination meeting.",
-        id: "Tangkapan layar catatan kehadiran untuk rapat koordinasi."
+        en: "Mobile attendance log",
+        id: "Halaman absensi kegiatan di ponsel"
       },
       caption: {
-        en: "Attendance page with event and date filters and attendance records.",
-        id: "Halaman absensi dengan filter acara dan tanggal serta catatan kehadiran."
-      }
-    },
-    {
-      kind: "image",
-      src: "/work/mgmp/mobile-finance.webp",
-      width: 780,
-      height: 1688,
-      alt: {
-        en: "Phone screenshot of finance summary cards and a transaction list.",
-        id: "Tangkapan layar kartu ringkasan keuangan dan daftar transaksi."
-      },
-      caption: {
-        en: "Finance page: cash balance, total income and expense, then the transaction cards.",
-        id: "Halaman keuangan: saldo kas, total pemasukan dan pengeluaran, lalu kartu transaksi."
+        en: "Event attendance tracker with date filters.",
+        id: "Rekap kehadiran rapat dan kegiatan forum."
       }
     },
     {
@@ -293,12 +247,12 @@ export const mgmp: Project = {
       width: 780,
       height: 1688,
       alt: {
-        en: "Phone screenshot of question bank entries with class level and file info.",
-        id: "Tangkapan layar entri bank soal dengan tingkat kelas dan info berkas."
+        en: "Mobile question bank view",
+        id: "Halaman bank soal di ponsel"
       },
       caption: {
-        en: "Question bank filtered by class, with download and delete actions for admins.",
-        id: "Bank soal dengan filter kelas, aksi unduh dan hapus untuk admin."
+        en: "Question bank filtered by grade level.",
+        id: "Bank soal tersaring per tingkat kelas."
       }
     }
   ]

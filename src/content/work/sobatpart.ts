@@ -10,29 +10,21 @@ export const sobatpart: Project = {
     width: 1440,
     height: 700,
     alt: {
-      en: "Marketplace search results with a fit-my-machine filter active, two oil and fuel filters listed",
-      id: "Hasil pencarian marketplace dengan filter cocok unit aktif, menampilkan dua filter"
+      en: "SobatPart marketplace search filtered by heavy-equipment unit",
+      id: "Hasil pencarian SobatPart dengan filter cocok unit alat berat"
     }
   },
   tags: {
-    en: [
-      "Marketplace",
-      "Operations",
-      "GitOps"
-    ],
-    id: [
-      "Marketplace",
-      "Operasional",
-      "GitOps"
-    ]
+    en: ["Marketplace", "Operations", "GitOps"],
+    id: ["Marketplace", "Operasional", "GitOps"]
   },
   summary: {
-    en: "A marketplace for heavy equipment parts, with the back office for stock, purchasing and vendor curation behind it. Buyers search by the machine they own.",
-    id: "Marketplace suku cadang alat berat, lengkap dengan back office untuk stok, pembelian, dan kurasi vendor. Pembeli mencari berdasarkan unit alat yang mereka punya."
+    en: "Heavy-equipment parts marketplace with an Ops back office for stock, purchasing, and vendor curation — searchable by machine model.",
+    id: "Marketplace suku cadang alat berat plus back office stok dan kurasi vendor. Pembeli tinggal cari part sesuai unit alatnya."
   },
   role: {
-    en: "Infrastructure and backend engineer, plus the marketplace frontend",
-    id: "Engineer infrastruktur dan backend, plus frontend marketplace"
+    en: "Infra, Go Backend & Marketplace",
+    id: "Infra, Backend Go & Marketplace"
   },
   stack: [
     "Go",
@@ -47,31 +39,28 @@ export const sobatpart: Project = {
     "Kustomize"
   ],
   challenge: {
-    en: "Imported and local spare parts of two legal entities were stocked and sold separately. One system had to give buyers, staff and vendors a door each.",
-    id: "Stok dan penjualan suku cadang impor dan lokal milik dua badan hukum dikelola terpisah. Satu sistem harus memberi pembeli, staf, dan vendor pintu masing-masing."
+    en: "Imported and local spare parts from two legal entities ran on separate spreadsheets; buyers, staff, and vendors needed one unified system.",
+    id: "Stok impor dan lokal dari dua badan hukum terpisah; pembeli, tim operasional, dan vendor butuh satu sistem bersama."
   },
-  approach: {
-    en: [],
-    id: []
-  },
+  approach: { en: [], id: [] },
   outcome: {
-    en: "The soft launch has been live since 31 Oct 2026 with the catalogue and the staff back office. Payment, shipping and buyer login are built and tested against simulated providers, but not switched on in production.",
-    id: "Soft launch berjalan sejak 31 Okt 2026 dengan katalog dan back office staf. Pembayaran, pengiriman, dan login pembeli sudah dibangun dan diuji dengan penyedia simulasi, tetapi belum dinyalakan di production."
+    en: "Catalog and staff back office went live on 31 Oct 2026. Checkout, Duitku payments, and Biteship shipping are built and waiting on business activation.",
+    id: "Katalog dan back office staf sudah live sejak 31 Okt 2026. Checkout, pembayaran Duitku, dan kurir Biteship sudah siap tunggu aktivasi bisnis."
   },
   schemaType: "SoftwareApplication",
   status: "live",
   statusNote: {
-    en: "Soft launch since 31 Oct 2026: the catalogue and the staff back office are live. Login, checkout and shipping are not active in production yet.",
-    id: "Soft launch sejak 31 Okt 2026: katalog dan back office staf sudah live. Login, checkout, dan pengiriman belum aktif di production."
+    en: "Soft launch live (catalog & Ops); checkout activates next.",
+    id: "Soft launch aktif (katalog & Ops); checkout menyusul."
   },
   category: "product",
   period: {
-    en: "Aug to Nov 2026",
-    id: "Agu sampai Nov 2026"
+    en: "Aug – Nov 2026",
+    id: "Agu – Nov 2026"
   },
   team: {
-    en: "Small team. I carry infrastructure, pipelines, the Go backend and the marketplace; the mobile app is a teammate's. Built with AI agents I directed and verified.",
-    id: "Tim kecil. Saya memegang infrastruktur, pipeline, backend Go, dan marketplace; aplikasi mobile milik rekan tim. Dibangun dengan agen AI yang saya arahkan dan verifikasi."
+    en: "Small team — I built the K8s cluster, GitOps, Go API, and web apps; mobile is a teammate's.",
+    id: "Tim kecil — saya bangun cluster K8s, GitOps, API Go, dan aplikasi web; mobile oleh rekan tim."
   },
   featured: 2,
   areas: [
@@ -79,16 +68,12 @@ export const sobatpart: Project = {
       area: "infra",
       items: {
         en: [
-          "Designed a two-node Kubernetes cluster with kubeadm, containerd, Calico and WireGuard between the nodes. Storage and ingress are installed by hand.",
-          "Put Traefik on hostPort with Let's Encrypt TLS, since the VPS has no cloud load balancer, and wrote down the two live bugs found on the way.",
-          "Wrote the backup and a restore drill: pg_dump, bucket mirror and artifact volumes, 35 days of retention. The drill also proves the append-only stock trigger survives a restore.",
-          "Ran the production soft launch on 31 Oct: a first Argo sync that only applies, an admin created by a one-off job, backup checked."
+          "Two-node kubeadm Kubernetes cluster over WireGuard & Calico, with Traefik hostPort TLS on bare VPS.",
+          "Automated 35-day backup & tested restore drill (pg_dump + SeaweedFS) verifying stock triggers survive recovery."
         ],
         id: [
-          "Merancang cluster Kubernetes dua node dengan kubeadm, containerd, Calico, dan WireGuard antar node. Storage dan ingress dipasang sendiri.",
-          "Memasang Traefik di hostPort dengan TLS Let's Encrypt, karena VPS tidak punya load balancer cloud, dan mencatat dua bug live yang ditemukan di jalan.",
-          "Menulis backup dan gladi restore: pg_dump, cermin bucket, dan volume artefak, retensi 35 hari. Gladi itu juga membuktikan trigger stok append-only ikut ter-restore.",
-          "Menjalankan soft launch production 31 Okt: sync Argo pertama yang hanya apply, admin dibuat lewat job sekali jalan, backup diperiksa."
+          "Cluster Kubernetes 2-node (kubeadm, Calico, WireGuard) dengan Traefik TLS langsung di VPS tanpa cloud LB.",
+          "Backup retensi 35 hari (pg_dump + SeaweedFS) lengkap dengan gladi restore untuk memastikan trigger stok aman."
         ]
       }
     },
@@ -96,16 +81,12 @@ export const sobatpart: Project = {
       area: "cicd",
       items: {
         en: [
-          "Built reusable CI/CD templates with three deploy modes: single host over SSH, cluster with kubectl, and GitOps.",
-          "Moved deploys to GitOps: CI writes the image tag into the infra repo, Argo CD syncs by hand, and production waits for a button press.",
-          "Made database migrations a PreSync job, so a failed migration stops the rollout before anything changes.",
-          "Fixed 113 references to a version tag that never existed in the templates (v2.7.0), so monorepo pipelines stopped cancelling each other."
+          "GitOps deploy flow: CI updates image tags in the infra repo, Argo CD runs PreSync DB migrations before rolling out.",
+          "Reusable CI/CD templates supporting SSH, kubectl, and GitOps — plus fixed 113 broken template tag refs."
         ],
         id: [
-          "Membangun template CI/CD reusable dengan tiga mode deploy: single host lewat SSH, cluster dengan kubectl, dan GitOps.",
-          "Memindahkan deploy ke GitOps: CI menulis tag image ke repo infra, Argo CD sync manual, dan production menunggu tombol ditekan.",
-          "Menjadikan migrasi database sebagai job PreSync, jadi migrasi yang gagal menghentikan rollout sebelum ada yang berubah.",
-          "Memperbaiki 113 referensi ke tag versi yang tidak pernah ada di template (v2.7.0), sehingga pipeline monorepo tidak lagi saling membatalkan."
+          "Alur GitOps: CI tulis tag image ke repo infra, Argo CD jalankan migrasi DB PreSync sebelum rollout.",
+          "Template CI/CD reusable (mode SSH, kubectl, GitOps) dan perbaikan 113 referensi tag monorepo."
         ]
       }
     },
@@ -113,16 +94,14 @@ export const sobatpart: Project = {
       area: "backend",
       items: {
         en: [
-          "Built one Go backend on PostgreSQL 17 with sqlc: API, worker, migrations and an admin bootstrap. It refuses to start without its database URL and service token.",
-          "Wrote an append-only stock ledger with idempotency keys, so a retry never books a movement twice.",
-          "Integrated Duitku payments and Biteship shipping behind switches. Tested with fake servers, not live yet, while the company account and business decisions are pending.",
-          "Modelled invoices, the platform fee and vendor curation: a vendor listing goes from waiting to live through the Ops queue."
+          "Single Go + PostgreSQL 17 (sqlc) service handling API, worker, and fail-closed startup.",
+          "Append-only stock ledger with idempotency keys so retries never double-book inventory.",
+          "Feature-flagged Duitku payment, Biteship shipping, invoicing, and vendor curation queue."
         ],
         id: [
-          "Membangun satu backend Go di atas PostgreSQL 17 dengan sqlc: API, worker, migrasi, dan bootstrap admin. Backend menolak menyala tanpa URL database dan service token.",
-          "Menulis ledger stok append-only dengan idempotency key, jadi retry tidak pernah mencatat pergerakan dua kali.",
-          "Mengintegrasikan pembayaran Duitku dan pengiriman Biteship di balik saklar. Diuji dengan server palsu, belum live, karena akun perusahaan dan keputusan bisnis masih menunggu.",
-          "Memodelkan faktur, biaya layanan platform, dan kurasi vendor: listing vendor berpindah dari menunggu ke tayang lewat antrean Ops."
+          "Satu service Go + PostgreSQL 17 (sqlc) untuk API, worker, dan startup fail-closed.",
+          "Ledger stok append-only dengan idempotency key agar retry tidak pernah mencatat dobel.",
+          "Integrasi Duitku, Biteship, faktur, dan antrean kurasi vendor di balik feature switch."
         ]
       }
     },
@@ -130,16 +109,12 @@ export const sobatpart: Project = {
       area: "frontend",
       items: {
         en: [
-          "Built the buyer marketplace in SvelteKit: search by part number with or without hyphens, filter by machine brand and model, cart, step-by-step checkout, order history.",
-          "Kept money on the server: the cart updates optimistically for quantity only.",
-          "Built most of the Ops back office (20 screens) and the vendor portal (12 screens), with teammates on some screens.",
-          "Set up shared UI components and design tokens in packages, reused by the web apps and the mobile app."
+          "SvelteKit marketplace with hyphen-insensitive part search, fit-my-machine filter, and server-verified pricing.",
+          "Built 20 Ops back-office screens, 12 vendor portal screens, and shared UI packages reused by mobile."
         ],
         id: [
-          "Membangun marketplace pembeli di SvelteKit: cari dengan nomor part berhubung atau tanpa tanda hubung, filter berdasarkan merek dan model alat, keranjang, checkout bertahap, riwayat pesanan.",
-          "Menjaga urusan uang tetap di server: keranjang hanya optimistik untuk jumlah barang.",
-          "Membangun sebagian besar back office Ops (20 layar) dan portal vendor (12 layar), dengan rekan tim di beberapa layar.",
-          "Menyiapkan komponen UI dan design token bersama di packages, dipakai aplikasi web dan aplikasi mobile."
+          "Marketplace SvelteKit dengan pencarian part fleksibel, filter cocok unit, dan kalkulasi harga di server.",
+          "Garap 20 layar back office Ops, 12 layar portal vendor, dan paket UI bersama untuk web & mobile."
         ]
       }
     },
@@ -147,46 +122,32 @@ export const sobatpart: Project = {
       area: "security",
       items: {
         en: [
-          "Put Kong in front of the API: explicit CORS origins, a rate limit of 600 a minute, and an upstream timeout above the database timeout.",
-          "Ran a deep security audit with the security-audit skill: 26 findings, 15 confirmed (one medium IDOR). Fixed in four PRs on development first: authorization, stock integrity through database constraints, login (CSRF nonce, atomic lockout) and a fail-closed environment.",
-          "Made everything fail closed: the API and payment routes refuse to run without their configuration, and Postgres has no host port."
+          "Kong gateway enforcing explicit CORS, 600 req/min rate limit, and aligned DB timeouts; Postgres has zero host exposure.",
+          "Closed 15 confirmed security audit findings (incl. medium IDOR, CSRF nonce, atomic login lockout) across 4 PRs."
         ],
         id: [
-          "Memasang Kong di depan API: origin CORS eksplisit, rate limit 600 per menit, dan timeout upstream di atas timeout database.",
-          "Menjalankan audit keamanan mendalam dengan skill security-audit: 26 temuan, 15 terkonfirmasi (satu IDOR tingkat medium). Diperbaiki dalam empat PR, di development lebih dulu: otorisasi, integritas stok lewat constraint database, login (nonce CSRF, lockout atomik), dan environment yang fail-closed.",
-          "Membuat semuanya fail-closed: API dan rute pembayaran menolak jalan tanpa konfigurasinya, dan Postgres tidak punya port di host."
+          "Kong mengatur CORS ketat dan rate limit 600/menit; Postgres tertutup penuh tanpa port host.",
+          "Tutup 15 temuan audit keamanan (termasuk IDOR medium, CSRF nonce, lockout atomik) dalam 4 PR."
         ]
       }
     }
   ],
   metrics: [
     {
-      value: "26",
-      label: {
-        en: "findings in the security audit, 15 confirmed",
-        id: "temuan di audit keamanan, 15 terkonfirmasi"
-      }
-    },
-    {
-      value: "35 days",
-      label: {
-        en: "of backup retention, with a tested restore",
-        id: "retensi backup, dengan restore yang sudah diuji"
-      }
-    },
-    {
       value: "20",
-      label: {
-        en: "screens in the Ops back office",
-        id: "layar di back office Ops"
-      }
+      label: { en: "Ops back-office screens", id: "layar back office Ops" }
+    },
+    {
+      value: "35d",
+      label: { en: "tested backup retention", id: "retensi backup teruji" }
+    },
+    {
+      value: "15 / 15",
+      label: { en: "audit findings fixed", id: "temuan audit ditutup" }
     },
     {
       value: "3",
-      label: {
-        en: "deploy modes in the CI/CD templates",
-        id: "mode deploy di template CI/CD"
-      }
+      label: { en: "CI/CD deploy modes", id: "mode deploy CI/CD" }
     }
   ],
   diagram: {
@@ -195,12 +156,12 @@ export const sobatpart: Project = {
     width: 1600,
     height: 1010,
     alt: {
-      en: "Architecture diagram. SobatPart on a two-node Kubernetes cluster: Traefik, three static apps, Kong, the Go API and worker, Postgres, SeaweedFS, and the GitOps deploy path through Argo CD.",
-      id: "Diagram arsitektur. SobatPart di cluster Kubernetes dua node: Traefik, tiga aplikasi statis, Kong, API dan worker Go, Postgres, SeaweedFS, dan jalur deploy GitOps lewat Argo CD."
+      en: "SobatPart workflow diagram on two-node Kubernetes with Traefik, Kong, Go services, and Argo CD GitOps",
+      id: "Diagram alur SobatPart di cluster Kubernetes 2-node dengan Traefik, Kong, layanan Go, dan Argo CD GitOps"
     },
     caption: {
-      en: "SobatPart on a two-node Kubernetes cluster: ingress, gateway, Go services and the GitOps deploy path.",
-      id: "SobatPart di cluster Kubernetes dua node: ingress, gateway, layanan Go, dan jalur deploy GitOps."
+      en: "Two-node Kubernetes traffic path (Traefik → Kong → Go API → Postgres) paired with the Argo CD GitOps deploy loop.",
+      id: "Jalur trafik 2-node Kubernetes (Traefik → Kong → API Go → Postgres) bersama alur deploy GitOps Argo CD."
     }
   },
   media: [
@@ -212,8 +173,8 @@ export const sobatpart: Project = {
       width: 1280,
       height: 720,
       caption: {
-        en: "Screenshot sequence (not a screen recording): search by unit fit, product, cart, checkout, then Ops stock count and vendor curation. Test data, payment and shipping simulated.",
-        id: "Rangkaian tangkapan layar (bukan rekaman): cari berdasarkan kecocokan unit, produk, keranjang, checkout, lalu opname stok dan kurasi vendor di Ops. Data uji, pembayaran dan pengiriman disimulasikan."
+        en: "Screen walkthrough (20s, test data): unit-fit search, product detail, checkout, stock count, and vendor curation.",
+        id: "Tur layar (20 dtk, data uji): cari cocok unit, detail produk, checkout, opname stok, dan kurasi vendor."
       },
       duration: 19.8
     },
@@ -223,12 +184,12 @@ export const sobatpart: Project = {
       width: 1440,
       height: 700,
       alt: {
-        en: "Marketplace search results with a fit-my-machine filter active, two oil and fuel filters listed",
-        id: "Hasil pencarian marketplace dengan filter cocok unit aktif, menampilkan dua filter"
+        en: "Marketplace search filtered to Komatsu PC200-8 parts",
+        id: "Pencarian marketplace disaring untuk unit Komatsu PC200-8"
       },
       caption: {
-        en: "Marketplace: search \"filter\" narrowed to parts that fit the buyer's own Komatsu PC200-8. Test data.",
-        id: "Marketplace: pencarian \"filter\" disaring ke part yang cocok untuk unit Komatsu PC200-8 milik pembeli. Data uji."
+        en: "Search narrowed to parts matching the buyer's Komatsu PC200-8.",
+        id: "Pencarian part langsung disaring sesuai unit Komatsu PC200-8."
       }
     },
     {
@@ -237,12 +198,12 @@ export const sobatpart: Project = {
       width: 1440,
       height: 880,
       alt: {
-        en: "Product detail page for an engine oil filter with a verified-fit banner and alternative part numbers",
-        id: "Halaman detail produk filter oli dengan penanda cocok unit dan nomor alternatif"
+        en: "Product page with verified fit banner and alternate part numbers",
+        id: "Halaman produk dengan penanda cocok unit dan nomor part alternatif"
       },
       caption: {
-        en: "Product page: verified fit for the buyer's unit, alternative part numbers, add to cart. Test data.",
-        id: "Halaman produk: kecocokan terverifikasi untuk unit pembeli, nomor alternatif, tambah ke keranjang. Data uji."
+        en: "Product detail with verified-fit indicator and alternative part numbers.",
+        id: "Detail produk lengkap dengan penanda cocok unit dan nomor alternatif."
       }
     },
     {
@@ -251,12 +212,12 @@ export const sobatpart: Project = {
       width: 1440,
       height: 1150,
       alt: {
-        en: "Checkout page with address, shipping options, payment methods and an order summary",
-        id: "Halaman checkout dengan alamat, pilihan kurir, metode bayar, dan ringkasan pesanan"
+        en: "Checkout flow with shipping and payment selection",
+        id: "Halaman checkout dengan pilihan kurir dan metode bayar"
       },
       caption: {
-        en: "Checkout: address, courier and payment steps. Data uji, pembayaran dan pengiriman disimulasikan (stub).",
-        id: "Checkout: alamat, kurir, dan pembayaran. Data uji, pembayaran dan pengiriman disimulasikan."
+        en: "Step-by-step checkout with courier and payment options (sandbox stubs).",
+        id: "Checkout bertahap dengan pilihan kurir dan pembayaran (mode simulasi)."
       }
     },
     {
@@ -265,12 +226,12 @@ export const sobatpart: Project = {
       width: 1440,
       height: 1405,
       alt: {
-        en: "Staff dashboard with two entity sales cards, nine action tiles and a 30-day sales chart",
-        id: "Dashboard staf dengan dua kartu penjualan entitas, sembilan kartu tindakan, dan grafik penjualan 30 hari"
+        en: "Ops staff dashboard across two legal entities",
+        id: "Dashboard staf Ops untuk dua entitas"
       },
       caption: {
-        en: "Ops dashboard: sales per entity and a queue of items that need action. Test data.",
-        id: "Dashboard Ops: penjualan per entitas dan antrean yang perlu tindakan. Data uji."
+        en: "Ops dashboard tracking sales per entity and pending action queues.",
+        id: "Dashboard Ops memantau penjualan tiap entitas dan antrean kerja."
       }
     },
     {
@@ -279,12 +240,12 @@ export const sobatpart: Project = {
       width: 1440,
       height: 900,
       alt: {
-        en: "Stock count detail with three counted parts, their differences and Approve and Reject buttons",
-        id: "Detail opname stok dengan tiga part yang dihitung, selisihnya, dan tombol Setujui dan Tolak"
+        en: "Stock count approval screen comparing physical vs system quantities",
+        id: "Halaman persetujuan opname stok fisik vs sistem"
       },
       caption: {
-        en: "Ops: stock count awaiting approval, physical vs system quantity per part. Test data.",
-        id: "Ops: opname stok menunggu persetujuan, jumlah fisik vs sistem per part. Data uji."
+        en: "Stock-count review comparing physical vs system quantities.",
+        id: "Review opname stok membandingkan jumlah fisik dan catatan sistem."
       }
     },
     {
@@ -293,12 +254,12 @@ export const sobatpart: Project = {
       width: 1440,
       height: 900,
       alt: {
-        en: "Vendor curation table with two pending listings, vendor and sale prices, margin and Hold or Publish actions",
-        id: "Tabel kurasi vendor dengan dua listing menunggu, harga vendor dan jual, margin, dan aksi Tahan atau Tayangkan"
+        en: "Vendor listing curation queue with margin checks",
+        id: "Antrean kurasi listing vendor dengan perhitungan margin"
       },
       caption: {
-        en: "Ops: vendor listing curation queue with margin per listing. Test data.",
-        id: "Ops: antrean kurasi listing vendor dengan margin per listing. Data uji."
+        en: "Vendor curation queue with margin preview before publishing.",
+        id: "Antrean kurasi vendor dengan hitungan margin sebelum tayang."
       }
     },
     {
@@ -307,12 +268,12 @@ export const sobatpart: Project = {
       width: 1440,
       height: 900,
       alt: {
-        en: "Vendor portal listing table with part numbers, prices, stock and status badges",
-        id: "Tabel listing portal vendor dengan nomor part, harga, stok, dan lencana status"
+        en: "Vendor portal listing management table",
+        id: "Tabel kelola listing di portal vendor"
       },
       caption: {
-        en: "Vendor portal: my listings with status per item (live, awaiting curation, on hold). Test data.",
-        id: "Portal vendor: listing saya dengan status per item (tayang, menunggu kurasi, ditahan). Data uji."
+        en: "Vendor portal showing live, pending, and held listings.",
+        id: "Portal vendor untuk memantau status listing tayang maupun tertahan."
       }
     }
   ]

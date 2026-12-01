@@ -9,26 +9,32 @@ export const instrumeta: Project = {
     src: "/img/portfolio/instrumeta-card.webp",
     width: 1920,
     height: 686,
-    alt: { en: "Instrumeta brand wordmark and tagline", id: "Wordmark dan tagline Instrumeta" },
+    alt: { en: "Instrumeta brand wordmark", id: "Logo dan wordmark Instrumeta" },
   },
   tags: { en: ["Company site", "SRE"], id: ["Situs perusahaan", "SRE"] },
   summary: {
-    en: "The digital home of an IoT and robotics company. I helped build it, and I keep the lights on.",
-    id: "Rumah digital perusahaan IoT dan robotik. Saya ikut membangunnya, dan saya yang menjaganya tetap menyala.",
+    en: "Company site for an IoT and robotics studio — co-built the web app and handle its deployment and uptime.",
+    id: "Website resmi perusahaan IoT dan robotik. Ikut membangun tampilannya dan pegang deployment hariannya.",
   },
-  role: { en: "Developer & Site Reliability Engineer", id: "Developer & Site Reliability Engineer" },
+  role: { en: "Developer & SRE", id: "Developer & SRE" },
   stack: ["Next.js", "React", "Docker", "Traefik", "GitHub Actions"],
   challenge: {
-    en: "An IoT and robotics company needed a web presence that stays fast and online while the team focuses on hardware.",
-    id: "Perusahaan IoT dan robotik butuh kehadiran web yang cepat dan selalu online, sementara timnya fokus ke hardware.",
+    en: "Keep the company site fast and reliable without pulling hardware engineers away from robotics work.",
+    id: "Menjaga website perusahaan tetap cepat dan stabil tanpa menyita waktu tim hardware dan robotik.",
   },
   approach: {
-    en: ["Helped build the company site.", "Run its deployment and uptime as part of the SRE workload."],
-    id: ["Ikut membangun situs perusahaan.", "Menjalankan deployment dan menjaga uptime-nya sebagai bagian dari pekerjaan SRE."],
+    en: [
+      "Co-built the Next.js company site.",
+      "Wired automated Docker + Traefik deployment into our shared GitHub Actions pipeline.",
+    ],
+    id: [
+      "Ikut membangun website perusahaan berbasis Next.js.",
+      "Menyambungkan deploy Docker + Traefik ke template GitHub Actions bersama.",
+    ],
   },
   outcome: {
-    en: "A company site that ships through the same pipeline as the rest of the stack.",
-    id: "Situs perusahaan yang rilis lewat pipeline yang sama dengan stack lainnya.",
+    en: "Live on instrumeta.id and shipping through the same zero-fuss pipeline as the rest of our stack.",
+    id: "Aktif di instrumeta.id dan ikut rilis lewat pipeline yang sama dengan layanan lainnya.",
   },
   schemaType: "WebSite",
 };

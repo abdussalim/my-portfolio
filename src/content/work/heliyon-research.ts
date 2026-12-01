@@ -9,26 +9,32 @@ export const heliyonResearch: Project = {
     src: "/img/portfolio/my-publication-card.webp",
     width: 713,
     height: 569,
-    alt: { en: "Research article published in Heliyon", id: "Artikel riset yang terbit di Heliyon" },
+    alt: { en: "Heliyon peer-reviewed article card", id: "Artikel riset terbitan Heliyon" },
   },
   tags: { en: ["Research", "Open access"], id: ["Riset", "Open access"] },
   summary: {
-    en: "Physics roots, peer-reviewed: research on river sediment pollution, open access at Elsevier.",
-    id: "Akar fisika, lolos peer-review: riset polusi sedimen sungai, open access di Elsevier.",
+    en: "Peer-reviewed study on heavy metal pollution in South Kalimantan river sediments, published open access in Heliyon (Elsevier).",
+    id: "Riset fisika lingkungan soal polusi logam berat sedimen sungai di Kalimantan Selatan, terbit open access di Heliyon (Elsevier).",
   },
-  role: { en: "Co-author", id: "Penulis pendamping" },
+  role: { en: "Co-author", id: "Co-author" },
   stack: ["Field sampling", "Data analysis", "Physics"],
   challenge: {
-    en: "Magnetic susceptibility and heavy metal contents in sediments of the Riam Kiwa, Riam Kanan and Martapura rivers, South Kalimantan: how polluted is the riverbed, measured in a way that holds up to peer review?",
-    id: "Suseptibilitas magnetik dan kandungan logam berat pada sedimen Sungai Riam Kiwa, Riam Kanan, dan Martapura, Kalimantan Selatan: seberapa tercemar dasar sungainya, diukur dengan cara yang lolos peer review?",
+    en: "Measure magnetic susceptibility and heavy metal concentrations across the Riam Kiwa, Riam Kanan, and Martapura riverbeds to rigorous peer-review standards.",
+    id: "Mengukur suseptibilitas magnetik dan kandungan logam berat di sedimen Sungai Riam Kiwa, Riam Kanan, dan Martapura hingga lolos peer review.",
   },
   approach: {
-    en: ["Worked from a physics background: cause, measure, feedback.", "Contributed to the research published in Heliyon."],
-    id: ["Berangkat dari latar fisika: sebab, ukuran, feedback.", "Berkontribusi pada riset yang terbit di Heliyon."],
+    en: [
+      "Conducted sediment field sampling and magnetic measurement analysis.",
+      "Co-authored the open-access paper published in Heliyon (Elsevier).",
+    ],
+    id: [
+      "Mengambil sampel sedimen lapangan dan menganalisis data pengukuran magnetik.",
+      "Menulis bersama naskah ilmiah yang diterbitkan open access di Heliyon (Elsevier).",
+    ],
   },
   outcome: {
     en: "Published open access in Heliyon (Elsevier), 2023.",
-    id: "Terbit open access di Heliyon (Elsevier), 2023.",
+    id: "Terbit open access di jurnal Heliyon (Elsevier), 2023.",
   },
   schemaType: "ScholarlyArticle",
   headline:

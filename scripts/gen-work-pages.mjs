@@ -296,10 +296,57 @@ function caseStudyPage(p) {
       </section>`);
   }
 
+  // diagram spotlight (promoted above narrative so system workflow is the visual centerpiece)
+  if (p.diagram) {
+    const dg = p.diagram;
+    const hasDark = Boolean(dg.srcDark);
+    const initialSrc = hasDark ? dg.srcDark : dg.src;
+    const altAttr = d.attr('alt', 'alt', `${p.slug}.diagram.alt`, dg.alt);
+    const archLbl = d.text('ui.architecture', L('work', 'architecture'));
+    const zoomLbl = d.text('ui.zoom', L('work', 'zoom'));
+    const darkLbl = d.text('ui.themeDark', L('work', 'themeDark'));
+    const lightLbl = d.text('ui.themeLight', L('work', 'themeLight'));
+    const cap = dg.caption ? el(d, 'span', '', `${p.slug}.diagram.caption`, dg.caption) : '';
+    parts.push(`<section class="cs-section cs-section-diagram" aria-labelledby="architecture">
+        <div class="bp-stage ${hasDark ? 'is-dark' : 'is-light'}" data-bp-stage>
+          <div class="bp-toolbar">
+            <div class="bp-toolbar-left">
+              <h2 class="bp-label" id="architecture">
+                <span class="bp-led" aria-hidden="true"></span>
+                <span${archLbl[0]}>${archLbl[1]}</span>
+              </h2>
+            </div>
+            <div class="bp-toolbar-right">
+              ${
+                hasDark
+                  ? `<div class="bp-theme-group" role="group" aria-label="Diagram theme">
+                      <button type="button" class="bp-ctrl is-active" aria-pressed="true" data-bp-theme="dark" data-src="${esc(dg.srcDark)}"${darkLbl[0]}>${darkLbl[1]}</button>
+                      <button type="button" class="bp-ctrl" aria-pressed="false" data-bp-theme="light" data-src="${esc(dg.src)}"${lightLbl[0]}>${lightLbl[1]}</button>
+                    </div>`
+                  : ''
+              }
+              <button type="button" class="bp-expand-btn" data-bp-zoom data-lightbox="diagram" data-full="${esc(initialSrc)}" data-dark="${hasDark ? '1' : '0'}">
+                <span${zoomLbl[0]}>${zoomLbl[1]}</span>
+                <span aria-hidden="true">⤢</span>
+              </button>
+            </div>
+          </div>
+          <figure class="bp-flow-view">
+            <button type="button" class="bp-canvas-btn" data-bp-zoom data-lightbox="diagram" data-full="${esc(initialSrc)}" data-dark="${hasDark ? '1' : '0'}">
+              <img class="bp-img" data-bp-img src="${esc(initialSrc)}" width="${dg.width}" height="${dg.height}"${altAttr} loading="eager" decoding="async">
+            </button>
+            <figcaption class="bp-foot">${cap}</figcaption>
+          </figure>
+        </div>
+      </section>`);
+  }
+
   // narrative
   const body = [];
   body.push(el(d, 'h2', 'cs-label', 'ui.challenge', L('work', 'challenge')));
   body.push(el(d, 'p', 'cs-lead', `${p.slug}.challenge`, p.challenge));
+  body.push(el(d, 'h2', 'cs-label', 'ui.outcome', L('work', 'outcome')));
+  body.push(el(d, 'p', 'cs-outcome', `${p.slug}.outcome`, p.outcome));
   if (p.areas) {
     body.push(el(d, 'h2', 'cs-label', 'ui.did', L('work', 'did')));
     body.push(
@@ -316,27 +363,7 @@ function caseStudyPage(p) {
     body.push(el(d, 'h2', 'cs-label', 'ui.approach', L('work', 'approach')));
     body.push(steps(d, `${p.slug}.approach`, p.approach));
   }
-  body.push(el(d, 'h2', 'cs-label', 'ui.outcome', L('work', 'outcome')));
-  body.push(el(d, 'p', 'cs-outcome', `${p.slug}.outcome`, p.outcome));
   parts.push(`<div class="cs-story">${body.join('\n        ')}</div>`);
-
-  // diagram
-  if (p.diagram) {
-    const dg = p.diagram;
-    const altAttr = d.attr('alt', 'alt', `${p.slug}.diagram.alt`, dg.alt);
-    const cap = dg.caption ? el(d, 'figcaption', '', `${p.slug}.diagram.caption`, dg.caption) : '';
-    const zoomTag = d.text('ui.zoom', L('work', 'zoom'));
-    parts.push(`<section class="cs-section" aria-labelledby="architecture">
-        ${el(d, 'h2', 'cs-label', 'ui.architecture', L('work', 'architecture'), ' id="architecture"')}
-        <figure class="cs-diagram">
-          <button type="button" class="cs-zoom" data-lightbox="diagram" data-full="${esc(dg.src)}">
-            <img src="${esc(dg.src)}" width="${dg.width}" height="${dg.height}"${altAttr} loading="lazy" decoding="async">
-            <span class="cs-zoom-tag"${zoomTag[0]}>${zoomTag[1]}</span>
-          </button>
-          ${cap}
-        </figure>
-      </section>`);
-  }
 
   parts.push(evidence(d, p));
 

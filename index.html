@@ -63,17 +63,17 @@
           <div class="hero-text">
             <span class="hero-wrap" aria-hidden="true"></span>
             <h1 class="hero-heading" data-i18n="hero.title">
-              I run production infrastructure and build the web apps on top.
+              I build web apps and keep the servers behind them running.
             </h1>
 
             <p class="hero-lead" data-i18n="hero.lead">
-              SRE and fullstack engineer across Proxmox, Kubernetes, CI/CD, Go, and TypeScript — rooted in physics, IoT, and field mapping.
+              Day to day I work with Proxmox, Kubernetes, Go, and TypeScript. Before software, I came up through physics, IoT, and field mapping.
             </p>
           </div>
 
           <dl class="metric-strip" aria-label="Key engineering metrics">
             <div class="metric-cell">
-              <dt data-i18n="hero.metric1Label">systems &amp; case studies</dt>
+              <dt data-i18n="hero.metric1Label">projects &amp; case studies</dt>
               <dd>9</dd>
             </div>
             <div class="metric-cell">
@@ -81,14 +81,14 @@
               <dd>133/152</dd>
             </div>
             <div class="metric-cell">
-              <dt data-i18n="hero.metric3Label">education apps in prod</dt>
+              <dt data-i18n="hero.metric3Label">live edtech apps</dt>
               <dd>7</dd>
             </div>
           </dl>
 
           <div class="hero-actions">
-            <a class="btn btn-primary" href="#works" data-i18n="hero.ctaWorks">Inspect works</a>
-            <a class="btn btn-secondary" href="#contact" data-i18n="hero.ctaContact">Contact</a>
+            <a class="btn btn-primary" href="#works" data-i18n="hero.ctaWorks">See my work</a>
+            <a class="btn btn-secondary" href="#contact" data-i18n="hero.ctaContact">Get in touch</a>
           </div>
         </div>
 
@@ -108,14 +108,14 @@
           <div class="rig-shell" id="rig-shell" data-mood="day">
             <div class="rig-topbar">
               <div class="rig-title-group">
-                <span class="rig-kicker" data-i18n="rig.kicker">PROJECT MAP · 9 BUILDS</span>
-                <span class="rig-coords" data-i18n="rig.coords">WEBGL · 9 PLOTS</span>
+                <span class="rig-kicker" data-i18n="rig.kicker">PROJECT ISLAND · 9 BUILDS</span>
+                <span class="rig-coords" data-i18n="rig.coords">INTERACTIVE · 9 PLOTS</span>
               </div>
 
               <div class="rig-controls">
                 <button class="rig-chip" type="button" id="rig-mood-toggle" aria-pressed="false">
                   <span class="rig-chip-dot" aria-hidden="true"></span>
-                  <span id="rig-mood-label" data-i18n="rig.modeOps">Ops Night</span>
+                  <span id="rig-mood-label" data-i18n="rig.modeOps">Night mode</span>
                 </button>
                 <button class="rig-chip rig-chip-muted" type="button" id="rig-reset" data-i18n="rig.reset">Reset</button>
               </div>
@@ -138,10 +138,10 @@
                 <em id="rig-tooltip-cta"></em>
               </div>
 
-              <button class="rig-load3d" type="button" id="rig-load3d" data-i18n="rig.load3d" hidden>Load 3D view</button>
+              <button class="rig-load3d" type="button" id="rig-load3d" data-i18n="rig.load3d" hidden>Switch to 3D</button>
 
               <div class="rig-fallback" id="rig-fallback" hidden>
-                <p data-i18n="rig.fallback">3D is unavailable in this browser. Use the pins or project buttons below to inspect each build.</p>
+                <p data-i18n="rig.fallback">3D is unavailable in this browser. Pick any pin or button below to open a project.</p>
               </div>
             </div>
 
@@ -157,7 +157,7 @@
                 <button class="city-chip" type="button" data-project="instrumeta"><span class="station-led station-led-cobalt" aria-hidden="true"></span><span>Instrumeta</span></button>
                 <button class="city-chip" type="button" data-project="heliyon-research"><span class="station-led station-led-cobalt" aria-hidden="true"></span><span>Heliyon</span></button>
               </div>
-              <p class="rig-hint" data-i18n="rig.hint">Drag to orbit · Tap a building to jump in</p>
+              <p class="rig-hint" data-i18n="rig.hint">Drag to orbit · Click a building to explore</p>
             </div>
           </div>
         </div>
@@ -169,19 +169,19 @@
       <div class="shell">
         <div class="section-head section-head-works">
           <div>
-            <p class="eyebrow" data-i18n="works.kicker">Selected works</p>
+            <p class="eyebrow" data-i18n="works.kicker">Selected work</p>
             <h2 class="section-heading" id="works-heading" data-i18n="works.title">
-              9 systems, case studies, and early IoT builds.
+              Systems I've built and shipped.
             </h2>
           </div>
 
           <div class="segmented-tabs" role="tablist" aria-label="Work categories" id="works-filter-bar">
             <button class="tab-btn is-active" type="button" role="tab" aria-selected="true" data-work-filter="all">
-              <span data-i18n="works.filterAll">All Works</span>
+              <span data-i18n="works.filterAll">All</span>
               <span class="tab-count">9</span>
             </button>
             <button class="tab-btn" type="button" role="tab" aria-selected="false" data-work-filter="product">
-              <span data-i18n="works.filterProduct">Product</span>
+              <span data-i18n="works.filterProduct">Products</span>
               <span class="tab-count">3</span>
             </button>
             <button class="tab-btn" type="button" role="tab" aria-selected="false" data-work-filter="client">
@@ -193,7 +193,7 @@
               <span class="tab-count">3</span>
             </button>
             <button class="tab-btn" type="button" role="tab" aria-selected="false" data-work-filter="origins">
-              <span data-i18n="works.filterOrigins">Origins · IoT</span>
+              <span data-i18n="works.filterOrigins">Early · IoT</span>
               <span class="tab-count">3</span>
             </button>
           </div>
@@ -201,7 +201,7 @@
 
         <div id="works-mount" class="works-grid" aria-live="polite"></div>
 
-        <p class="works-all"><a class="btn btn-secondary" href="/work/"><span data-i18n="works.seeAll">See all work</span> <span aria-hidden="true">→</span></a></p>
+        <p class="works-all"><a class="btn btn-secondary" href="/work/"><span data-i18n="works.seeAll">Browse full archive</span> <span aria-hidden="true">→</span></a></p>
       </div>
     </section>
 
@@ -209,9 +209,9 @@
     <section class="band exp-band" id="experience" aria-labelledby="exp-heading">
       <div class="shell">
         <div class="section-head">
-          <p class="eyebrow" data-i18n="exp.kicker">Experience &amp; stack</p>
+          <p class="eyebrow" data-i18n="exp.kicker">Experience</p>
           <h2 class="section-heading" id="exp-heading" data-i18n="exp.title">
-            Four teams: heavy-equipment tech, EdTech, Finance Ministry, and field survey.
+            From field surveys to production servers.
           </h2>
         </div>
 
@@ -233,7 +233,7 @@
                 </div>
                 <p class="timeline-org" data-i18n="exp.role0.org">PT Karya Mandiri Teknologi</p>
                 <p class="timeline-desc" data-i18n="exp.role0.desc">
-                  Built SobatPart from scratch: 2-node Kubernetes cluster, Argo CD GitOps, Go API, and SvelteKit marketplace with a 20-screen Ops back office.
+                  Built SobatPart from scratch: 2-node Kubernetes, Argo CD GitOps, Go API, SvelteKit marketplace, and a 20-screen Ops back office.
                 </p>
               </div>
             </li>
@@ -254,7 +254,7 @@
                 </div>
                 <p class="timeline-org" data-i18n="exp.role1.org">PT Instrumeta Teknologi Nusantara</p>
                 <p class="timeline-desc" data-i18n="exp.role1.desc">
-                  Own the Proxmox/Docker host, Traefik/Kong gateway, Vault secrets, and shared GitHub Actions templates (133/152 commits) across 7 EDUNUSA apps.
+                  Run the Proxmox/Docker host, Traefik &amp; Kong gateway, Vault, and shared CI/CD templates (133/152 commits) behind 7 EDUNUSA apps.
                 </p>
               </div>
             </li>
@@ -275,7 +275,7 @@
                 </div>
                 <p class="timeline-org" data-i18n="exp.role2.org">Kementerian Keuangan RI · via NashTa Group</p>
                 <p class="timeline-desc" data-i18n="exp.role2.desc">
-                  Maintained 5 React apps on SINSW Gen II (insw.go.id), refactored the PPBJ and SKBPPN modules, and resolved 30+ incidents per month.
+                  Maintained 5 React apps on SINSW Gen II (insw.go.id), refactored the PPBJ and SKBPPN modules, and handled 30+ production tickets a month.
                 </p>
               </div>
             </li>
@@ -293,7 +293,7 @@
                 </div>
                 <p class="timeline-org" data-i18n="exp.role3.org">Dinas Pertanian Kabupaten Kapuas</p>
                 <p class="timeline-desc" data-i18n="exp.role3.desc">
-                  Collected and processed GPS field survey data to map regional oil palm parcels.
+                  Ran GPS field surveys and processed spatial data to map regional oil palm parcels.
                 </p>
               </div>
             </li>
@@ -301,7 +301,7 @@
 
           <aside class="stack-panel" aria-label="Technical capabilities and certifications">
             <div class="stack-group">
-              <h3 class="stack-heading" data-i18n="stack.infra">Infrastructure &amp; SRE</h3>
+              <h3 class="stack-heading" data-i18n="stack.infra">Infra &amp; SRE</h3>
               <ul class="chip-grid">
                 <li class="chip">GitHub Actions</li>
                 <li class="chip">Docker</li>
@@ -387,12 +387,12 @@
               </div>
             </div>
 
-            <p class="eyebrow" data-i18n="contact.kicker">Direct contact</p>
+            <p class="eyebrow" data-i18n="contact.kicker">Contact</p>
             <h2 class="contact-heading" id="contact-heading" data-i18n="contact.title">
-              Need an SRE or fullstack engineer?
+              Looking for an SRE or fullstack engineer?
             </h2>
             <p class="contact-lead" data-i18n="contact.lead">
-              Email directly or send a short brief. Open to full-time engineering roles and hands-on system builds.
+              Email me directly or leave a quick note here. Open to full-time roles and hands-on system builds.
             </p>
 
             <div class="contact-direct-row">
@@ -420,7 +420,7 @@
             </div>
             <label class="field">
               <span data-i18n="form.message">Message</span>
-              <textarea name="message" rows="4" placeholder="Role, system scope, or project brief..." data-i18n-placeholder="form.messagePlaceholder" required></textarea>
+              <textarea name="message" rows="4" placeholder="Tell me about the role or project..." data-i18n-placeholder="form.messagePlaceholder" required></textarea>
             </label>
             <div class="form-foot">
               <p class="form-status" id="form-status" role="status" aria-live="polite"></p>
@@ -435,7 +435,7 @@
   <footer class="site-footer">
     <div class="shell footer-inner">
       <p><span data-i18n="footer.note">Abdus Salim · Jakarta</span> · &copy; <span id="year"></span></p>
-      <a class="footer-link" href="/portfolio/" data-i18n="footer.originsLink">Standalone Origins archive</a>
+      <a class="footer-link" href="/portfolio/" data-i18n="footer.originsLink">Early IoT archive</a>
     </div>
   </footer>
 

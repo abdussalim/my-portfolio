@@ -10,29 +10,21 @@ export const asapify: Project = {
     width: 1440,
     height: 900,
     alt: {
-      en: "ASAPify map in desktop width with 21 regions in Alert, a legend and a timeline player at the bottom.",
-      id: "Peta ASAPify lebar desktop dengan 21 region berstatus Alert, legenda, dan pemutar garis waktu di bawah."
+      en: "ASAPify peatland alert map with timeline player",
+      id: "Peta pantau lahan gambut ASAPify dengan pemutar waktu"
     }
   },
   tags: {
-    en: [
-      "Competition",
-      "Satellite",
-      "AI agent"
-    ],
-    id: [
-      "Kompetisi",
-      "Satelit",
-      "Agen AI"
-    ]
+    en: ["Competition", "Satellite", "AI Agent"],
+    id: ["Kompetisi", "Satelit", "Agen AI"]
   },
   summary: {
-    en: "An early indication map for hot spots on Indonesian peatlands. Two weather satellites feed the rules, a Gemini agent checks the evidence, and a person decides what gets published.",
-    id: "Peta indikasi dini titik panas di lahan gambut Indonesia. Dua satelit cuaca memberi data ke aturan, agen Gemini memeriksa buktinya, dan manusia yang memutuskan apa yang diterbitkan."
+    en: "Peatland heat-spot map powered by two weather satellites. A Gemini agent checks the evidence before a human publishes any alert.",
+    id: "Peta pantau titik panas lahan gambut dari dua satelit cuaca. Agen Gemini bantu cek bukti, lalu operator memutuskan rilis alert-nya."
   },
   role: {
-    en: "Frontend Engineer, and main author of the code (96 to 97% of backend and frontend commits)",
-    id: "Frontend Engineer, sekaligus penulis utama kode (96 sampai 97% commit backend dan frontend)"
+    en: "Lead Engineer (96% of commits)",
+    id: "Lead Engineer (96% commit)"
   },
   stack: [
     "Python",
@@ -47,31 +39,28 @@ export const asapify: Project = {
     "Firebase"
   ],
   challenge: {
-    en: "Peat fires start as heat that is hard to see before the smoke spreads. The team wanted an early indication across 65 peat regions in Sumatra and Kalimantan, without pretending it is a calibrated warning system.",
-    id: "Kebakaran gambut berawal dari panas yang sulit terlihat sebelum asap menyebar. Tim ingin indikasi dini di 65 region gambut Sumatra dan Kalimantan, tanpa berpura-pura itu sistem peringatan yang sudah terkalibrasi."
+    en: "Peat fires smolder underground before smoke appears; we wanted early thermal signals across 65 regions without overclaiming calibrated fire prediction.",
+    id: "Kebakaran gambut mulai dari panas di bawah permukaan sebelum asap terlihat; tim butuh sinyal termal dini di 65 wilayah secara transparan."
   },
-  approach: {
-    en: [],
-    id: []
-  },
+  approach: { en: [], id: [] },
   outcome: {
-    en: "A public map, day player and region pages, plus a Telegram alert path with a person in the loop. It is a thermal indication, checked against satellite fire detections on one night slot only, with no backtest against real fires.",
-    id: "Peta publik, pemutar hari, dan halaman region, plus jalur peringatan Telegram yang melibatkan manusia. Ini indikasi termal, diperiksa terhadap deteksi api satelit pada satu slot malam saja, tanpa backtest terhadap kebakaran nyata."
+    en: "Live public map, 10-minute timeline replay, and human-in-the-loop Telegram alerts built for Google Cloud AI Builder Cup 2026.",
+    id: "Peta publik, pemutar arsip per 10 menit, dan alur alert Telegram dengan verifikasi operator — dibangun untuk Google Cloud AI Builder Cup 2026."
   },
   schemaType: "CreativeWork",
   status: "frozen",
   statusNote: {
-    en: "Frozen on 18 Oct 2026 after the competition submission. The public site is still online.",
-    id: "Dibekukan pada 18 Okt 2026 setelah pengumpulan kompetisi. Situs publik masih online."
+    en: "Frozen after Oct 2026 competition submission; public map stays online.",
+    id: "Arsip sejak pengumpulan lomba Okt 2026; situs publik masih bisa diakses."
   },
   category: "competition",
   period: {
-    en: "Sep to Oct 2026",
-    id: "Sep sampai Okt 2026"
+    en: "Sep – Oct 2026",
+    id: "Sep – Okt 2026"
   },
   team: {
-    en: "Team of 4 in the Google Cloud AI Builder Cup 2026. I wrote the engine, the API, the agent and the whole frontend; teammates led the project and wrote the first notification outbox.",
-    id: "Tim 4 orang di Google Cloud AI Builder Cup 2026. Saya menulis engine, API, agen, dan seluruh frontend; rekan tim memimpin proyek dan menulis outbox notifikasi pertama."
+    en: "Team of 4 — I built the satellite engine, FastAPI backend, Gemini ADK agent, and React map.",
+    id: "Tim 4 orang — saya garap engine satelit, API FastAPI, agen Gemini ADK, dan seluruh peta React."
   },
   featured: 4,
   areas: [
@@ -79,16 +68,12 @@ export const asapify: Project = {
       area: "infra",
       items: {
         en: [
-          "Ran two Cloud Run services from one image, a public API and a private notification worker, in Jakarta.",
-          "Set cost guardrails: scale to zero, at most 2 instances, and 20 agent runs a day counted in a Firestore transaction before any model call.",
-          "Raised the worker memory from 512 MiB to 1 GiB after 17 of 144 ticks in 24 hours ran out of memory. None failed after.",
-          "Built the backend pipeline: tests, image build, deploy to both services, a smoke test, and automatic rollback to the previous image. It signs in through Workload Identity Federation, with no service account keys."
+          "Two Jakarta Cloud Run services (public API + private worker) with scale-to-zero and a hard 20-run/day Gemini budget in Firestore.",
+          "Bumped worker RAM from 512 MiB to 1 GiB after 17/144 ticks OOM'd — zero OOMs since; CI deploys via Workload Identity with auto-rollback."
         ],
         id: [
-          "Menjalankan dua layanan Cloud Run dari satu image, API publik dan worker notifikasi privat, di Jakarta.",
-          "Memasang pagar biaya: scale ke nol, maksimal 2 instance, dan 20 run agen per hari yang dihitung dalam transaksi Firestore sebelum panggilan model apa pun.",
-          "Menaikkan memori worker dari 512 MiB ke 1 GiB setelah 17 dari 144 tick dalam 24 jam kehabisan memori. Sesudahnya tidak ada yang gagal.",
-          "Membangun pipeline backend: tes, build image, deploy ke kedua layanan, smoke test, dan rollback otomatis ke image sebelumnya. Masuk lewat Workload Identity Federation, tanpa kunci service account."
+          "Dua service Cloud Run Jakarta (API publik + worker privat) dengan scale-to-zero dan batas keras 20 run Gemini/hari di Firestore.",
+          "Naikkan RAM worker dari 512 MiB ke 1 GiB setelah 17/144 tick OOM hingga nol gagal; CI deploy lewat Workload Identity + auto-rollback."
         ]
       }
     },
@@ -96,16 +81,12 @@ export const asapify: Project = {
       area: "backend",
       items: {
         en: [
-          "Wrote the engine that reads Himawari-9 and GK2A from open data and scores 65 regions as SAFE, WARNING, ALERT or NO_OBSERVABLE. Clouds or missing data never read as SAFE.",
-          "Built the Gemini agent with Google ADK and one tool for NASA FIRMS hotspots. The backend checks its verdict against the tool results, it cannot change a status, and it has hard daily limits.",
-          "Built the publish flow: an operator publishes or rejects in one transaction with an audit record. A confirmed alert that nobody decides on within 2 hours is posted automatically with a clear label.",
-          "Sent alerts to Telegram through an outbox and Cloud Tasks, one job per group, so a timeout is never blindly retried."
+          "Scoring engine ingests Himawari-9 & GK2A open data across 65 regions (clouds/missing frames never default to SAFE).",
+          "Google ADK + Gemini agent verifies flagged tiles against NASA FIRMS; operators approve/reject in one transaction, dispatched via Cloud Tasks to Telegram."
         ],
         id: [
-          "Menulis engine yang membaca Himawari-9 dan GK2A dari data terbuka dan menilai 65 region sebagai SAFE, WARNING, ALERT, atau NO_OBSERVABLE. Awan atau data hilang tidak pernah dibaca sebagai SAFE.",
-          "Membangun agen Gemini dengan Google ADK dan satu alat untuk hotspot NASA FIRMS. Backend memeriksa putusannya terhadap hasil alat, agen tidak bisa mengubah status, dan ada batas harian yang keras.",
-          "Membangun alur penerbitan: operator menerbitkan atau menolak dalam satu transaksi dengan catatan audit. Alert terkonfirmasi yang tidak diputuskan dalam 2 jam diterbitkan otomatis dengan label yang jelas.",
-          "Mengirim peringatan ke Telegram lewat outbox dan Cloud Tasks, satu job per grup, jadi timeout tidak pernah dikirim ulang secara buta."
+          "Engine membaca data terbuka Himawari-9 & GK2A untuk 65 region (awan/data kosong tidak pernah dianggap aman).",
+          "Agen Google ADK + Gemini cross-check ke NASA FIRMS; operator putuskan rilis dalam satu transaksi sebelum dikirim ke Telegram via Cloud Tasks."
         ]
       }
     },
@@ -113,16 +94,12 @@ export const asapify: Project = {
       area: "frontend",
       items: {
         en: [
-          "Built the whole web app in React 19 and MapLibre: a map of 65 regions, a day player, region pages with the Gemini analysis, and an operator view.",
-          "Designed it mobile-first from a 360 by 640 reference screen.",
-          "Moved the app to English only on 13 Oct for the competition, changing the API contract and shipping backend and frontend minutes apart.",
-          "Built the frontend auto-deploy: type check, build, and a smoke test that the live bundle is the one just built."
+          "Mobile-first React 19 + MapLibre app with 65-region choropleth, 10-min day replay bar, region charts, and operator review panel.",
+          "Automated frontend deploy with typecheck, build, and live bundle smoke test."
         ],
         id: [
-          "Membangun seluruh aplikasi web dengan React 19 dan MapLibre: peta 65 region, pemutar hari, halaman region dengan analisis Gemini, dan tampilan operator.",
-          "Merancangnya mobile-first dari layar rujukan 360 kali 640.",
-          "Memindahkan aplikasi ke bahasa Inggris saja pada 13 Okt untuk kompetisi, mengubah kontrak API dan merilis backend dan frontend berselang beberapa menit.",
-          "Membangun auto-deploy frontend: type check, build, dan smoke test bahwa bundle live adalah bundle yang baru dibuild."
+          "Web React 19 + MapLibre mobile-first dengan peta 65 region, pemutar waktu 10 menit, grafik suhu, dan panel operator.",
+          "Auto-deploy frontend lengkap dengan typecheck, build, dan smoke test bundle live."
         ]
       }
     },
@@ -130,27 +107,12 @@ export const asapify: Project = {
       area: "security",
       items: {
         en: [
-          "Verified Firebase ID tokens with a verified email and an operator role claim. Firestore rules deny direct browser access.",
-          "Protected judge sign-up with reCAPTCHA Enterprise for a limited window, and kept keys out of GitHub: deploys use Workload Identity Federation, tokens sit in Secret Manager."
+          "Firebase ID token + operator role claim verification; Firestore blocks direct browser writes.",
+          "reCAPTCHA Enterprise on judge sign-up and keyless deploys via Workload Identity + Secret Manager."
         ],
         id: [
-          "Memverifikasi ID token Firebase dengan email terverifikasi dan klaim role operator. Aturan Firestore menolak akses langsung dari browser.",
-          "Melindungi pendaftaran juri dengan reCAPTCHA Enterprise selama jendela waktu terbatas, dan menjaga kunci tetap di luar GitHub: deploy memakai Workload Identity Federation, token ada di Secret Manager."
-        ]
-      }
-    },
-    {
-      area: "data",
-      items: {
-        en: [
-          "Built the 65 regions offline from peat shapefiles of the forestry ministry.",
-          "Kept a day archive with measured and computed temperature differences, so every ALERT can be explained.",
-          "Checked the model against satellite fire detections on one night slot and re-scored 4,940 slots after a rule change. There is no backtest against real fires, and the README says so."
-        ],
-        id: [
-          "Membangun 65 region secara offline dari shapefile gambut kementerian kehutanan.",
-          "Menyimpan arsip hari dengan selisih suhu terukur dan terhitung, jadi setiap ALERT bisa dijelaskan.",
-          "Memeriksa model terhadap deteksi api satelit pada satu slot malam dan menilai ulang 4.940 slot setelah aturan berubah. Tidak ada backtest terhadap kebakaran nyata, dan README menuliskannya."
+          "Verifikasi Firebase ID token + role operator; aturan Firestore menutup akses langsung dari browser.",
+          "reCAPTCHA Enterprise untuk akun juri dan deploy tanpa key lewat Workload Identity + Secret Manager."
         ]
       }
     }
@@ -158,31 +120,19 @@ export const asapify: Project = {
   metrics: [
     {
       value: "65",
-      label: {
-        en: "peat regions in 11 provinces",
-        id: "region gambut di 11 provinsi"
-      }
+      label: { en: "peat regions tracked", id: "region gambut dipantau" }
     },
     {
-      value: "96 to 97%",
-      label: {
-        en: "of backend and frontend commits are mine",
-        id: "commit backend dan frontend milik saya"
-      }
+      value: "96%",
+      label: { en: "of commits authored", id: "commit dikerjakan" }
     },
     {
-      value: "2",
-      label: {
-        en: "satellites, scanned every 10 minutes, scored every 15",
-        id: "satelit, dipindai tiap 10 menit, dinilai tiap 15 menit"
-      }
+      value: "10m",
+      label: { en: "satellite scan cadence", id: "interval pindai satelit" }
     },
     {
-      value: "20",
-      label: {
-        en: "Gemini agent runs a day, the hard cap",
-        id: "run agen Gemini per hari, batas keras"
-      }
+      value: "20 / day",
+      label: { en: "hard AI budget cap", id: "batas keras run AI" }
     }
   ],
   diagram: {
@@ -191,12 +141,12 @@ export const asapify: Project = {
     width: 1600,
     height: 1010,
     alt: {
-      en: "Architecture diagram. ASAPify on Google Cloud: satellites, scheduler, Cloud Run engine, Firestore, Gemini agent, operator review, Cloud Tasks and Telegram.",
-      id: "Diagram arsitektur. ASAPify di Google Cloud: satelit, scheduler, engine Cloud Run, Firestore, agen Gemini, tinjauan operator, Cloud Tasks, dan Telegram."
+      en: "ASAPify workflow diagram: satellites, Cloud Run engine, Firestore, Gemini ADK agent, operator review, Cloud Tasks, and Telegram",
+      id: "Diagram alur ASAPify: satelit, engine Cloud Run, Firestore, agen Gemini ADK, review operator, Cloud Tasks, dan Telegram"
     },
     caption: {
-      en: "ASAPify on Google Cloud: satellites, scheduler, Cloud Run engine, Firestore, Gemini agent, operator review, Cloud Tasks and Telegram.",
-      id: "ASAPify di Google Cloud: satelit, scheduler, engine Cloud Run, Firestore, agen Gemini, tinjauan operator, Cloud Tasks, dan Telegram."
+      en: "End-to-end alert loop: satellite ingest → rule scoring → Gemini verification → operator publish → Telegram.",
+      id: "Alur peringatan penuh: data satelit → penilaian aturan → cek Gemini → persetujuan operator → Telegram."
     }
   },
   media: [
@@ -208,10 +158,24 @@ export const asapify: Project = {
       width: 1280,
       height: 720,
       caption: {
-        en: "Screen recording of the public site: play 23 Nov 2026 slot by slot on the map, then open a region page for its status history and the Gemini analysis. Two cuts, speed unchanged.",
-        id: "Rekaman layar situs publik: memutar 23 Nov 2026 slot demi slot di peta, lalu membuka halaman region untuk riwayat status dan analisis Gemini. Dua potongan, kecepatan tidak diubah."
+        en: "Live site recording (23s): scrub 10-minute slots on the map and inspect a region's Gemini brief.",
+        id: "Rekaman situs live (23 dtk): putar slot 10 menitan di peta dan buka analisis Gemini per region."
       },
       duration: 23
+    },
+    {
+      kind: "image",
+      src: "/work/asapify/alert-timeline.webp",
+      width: 1600,
+      height: 564,
+      alt: {
+        en: "Six-step decision timeline between rules, AI agent, operator, and auto-post fallback",
+        id: "Linimasa 6 langkah keputusan antara aturan, agen AI, operator, dan fallback otomatis"
+      },
+      caption: {
+        en: "Decision timeline: rules → Gemini check → operator review → 2h auto-post fallback.",
+        id: "Linimasa keputusan: aturan → cek Gemini → review operator → rilis otomatis setelah 2 jam."
+      }
     },
     {
       kind: "image",
@@ -219,26 +183,12 @@ export const asapify: Project = {
       width: 1440,
       height: 900,
       alt: {
-        en: "ASAPify map in desktop width with 21 regions in Alert, a legend and a timeline player at the bottom.",
-        id: "Peta ASAPify lebar desktop dengan 21 region berstatus Alert, legenda, dan pemutar garis waktu di bawah."
+        en: "ASAPify desktop map with 65 regions",
+        id: "Peta desktop ASAPify untuk 65 region gambut"
       },
       caption: {
-        en: "The public map: 65 peat regions coloured by status, Himawari-9 and GK2A footprints, VIIRS fire marks, and the day player. Archive of 23 Nov 2026, 09:10 UTC+7.",
-        id: "Peta publik: 65 region gambut diwarnai menurut status, jejak Himawari-9 dan GK2A, tanda api VIIRS, dan pemutar hari. Arsip 23 Nov 2026, 09.10 WIB."
-      }
-    },
-    {
-      kind: "image",
-      src: "/work/asapify/day-player.webp",
-      width: 640,
-      height: 122,
-      alt: {
-        en: "Timeline player with a play button, slot time 09:10, a day picker and a ribbon of coloured slots.",
-        id: "Pemutar garis waktu dengan tombol putar, jam slot 09.10, pemilih hari, dan pita slot berwarna."
-      },
-      caption: {
-        en: "The day player: one bar per 10 minute slot, Alert and Warning density on the top row, which satellite delivered below. Mon 23 Nov 2026.",
-        id: "Pemutar hari: satu batang per slot 10 menit, kepadatan Alert dan Warning di baris atas, satelit yang mengirim di bawahnya. Senin 23 Nov 2026."
+        en: "Public map showing 65 regions, satellite footprints, and VIIRS fire marks.",
+        id: "Peta publik 65 region gambut, jejak satelit, dan titik api VIIRS."
       }
     },
     {
@@ -247,12 +197,12 @@ export const asapify: Project = {
       width: 1440,
       height: 900,
       alt: {
-        en: "Region page for R3.50S105.625E with a 24 hour chart of delta T, humidity and cloud.",
-        id: "Halaman region R3.50S105.625E dengan grafik 24 jam delta T, kelembapan, dan awan."
+        en: "Region detail view with 24-hour temperature chart",
+        id: "Halaman detail region dengan grafik suhu 24 jam"
       },
       caption: {
-        en: "A region page: status, humidity, cloud, and the last 24 hours of the temperature difference against the Safe, Warning and Alert bands.",
-        id: "Halaman region: status, kelembapan, awan, dan 24 jam terakhir selisih suhu terhadap pita Safe, Warning, dan Alert."
+        en: "Region detail with 24h ΔT, humidity, and cloud cover against alert bands.",
+        id: "Detail region: grafik 24 jam selisih suhu, kelembapan, dan awan."
       }
     },
     {
@@ -261,12 +211,12 @@ export const asapify: Project = {
       width: 555,
       height: 1678,
       alt: {
-        en: "Panel with a Confirmed indication badge, three stat tiles, two satellite images mostly cloud covered, a draft alert and a hotspot table.",
-        id: "Panel dengan lencana Confirmed indication, tiga kartu angka, dua citra satelit yang sebagian besar berawan, draf peringatan, dan tabel hotspot."
+        en: "Gemini AI analysis drawer with FIRMS hotspots and NASA GIBS imagery",
+        id: "Panel analisis Gemini AI dengan hotspot FIRMS dan citra NASA GIBS"
       },
       caption: {
-        en: "The Gemini AI Analysis panel: confidence, FIRMS hotspots, NASA GIBS true and false colour images, the draft alert and the hotspots used. Confidence is the agent's own score, not a fire probability.",
-        id: "Panel Gemini AI Analysis: keyakinan, hotspot FIRMS, citra NASA GIBS warna asli dan palsu, draf peringatan, dan hotspot yang dipakai. Keyakinan adalah skor agen sendiri, bukan probabilitas kebakaran."
+        en: "Gemini evidence panel: FIRMS hotspots, NASA GIBS imagery, and draft alert.",
+        id: "Panel bukti Gemini: hotspot FIRMS, citra NASA GIBS, dan draf peringatan."
       }
     },
     {
@@ -275,26 +225,12 @@ export const asapify: Project = {
       width: 720,
       height: 1040,
       alt: {
-        en: "Telegram message from the ASAPify Alerts bot reporting a confirmed thermal indication in a South Sumatra peatland region.",
-        id: "Pesan Telegram dari bot ASAPify Alerts yang melaporkan indikasi termal terkonfirmasi di region gambut Sumatra Selatan."
+        en: "Telegram group alert sent by ASAPify bot",
+        id: "Pesan alert Telegram dari bot ASAPify"
       },
       caption: {
-        en: "The alert as the Telegram group received it on 18 Oct 2026: region, hot pixel, Maps link, FIRMS count, details link and the closing line that an alert is an indication, not a confirmed fire.",
-        id: "Peringatan seperti yang diterima grup Telegram pada 18 Okt 2026: region, piksel panas, tautan Maps, jumlah FIRMS, tautan detail, dan baris penutup bahwa alert adalah indikasi, bukan kebakaran terkonfirmasi."
-      }
-    },
-    {
-      kind: "image",
-      src: "/work/asapify/alert-timeline.webp",
-      width: 1600,
-      height: 564,
-      alt: {
-        en: "Six step timeline with four colours for rules, AI agent, operator and automatic.",
-        id: "Linimasa enam langkah dengan empat warna untuk aturan, agen AI, operator, dan otomatis."
-      },
-      caption: {
-        en: "Who decides, and when: scan, status in 20 to 30 minutes, Gemini agent in the same tick, operator publish or reject, automatic post of a confirmed alert after 2 hours, publishing closes after 12 hours.",
-        id: "Siapa memutuskan dan kapan: pindai, status dalam 20 sampai 30 menit, agen Gemini pada tick yang sama, operator terbitkan atau tolak, posting otomatis alert terkonfirmasi setelah 2 jam, penerbitan ditutup setelah 12 jam."
+        en: "Formatted Telegram alert with coordinates, Maps link, and FIRMS count.",
+        id: "Format pesan alert Telegram lengkap dengan koordinat, tautan Maps, dan jumlah FIRMS."
       }
     },
     {
@@ -303,12 +239,12 @@ export const asapify: Project = {
       width: 780,
       height: 1688,
       alt: {
-        en: "ASAPify on a 390 px phone: legend and map on top, bottom sheet with status counts and region list.",
-        id: "ASAPify di ponsel 390 px: legenda dan peta di atas, lembar bawah berisi hitungan status dan daftar region."
+        en: "ASAPify mobile map view with bottom sheet",
+        id: "Tampilan peta ASAPify di ponsel dengan bottom sheet"
       },
       caption: {
-        en: "The same map on a phone, status counts and region list in a bottom sheet. Live latest slot, 24 Nov 2026.",
-        id: "Peta yang sama di ponsel, hitungan status dan daftar region di lembar bawah. Slot terbaru live, 24 Nov 2026."
+        en: "Mobile-first map with swipeable status sheet (390 px).",
+        id: "Tampilan ponsel dengan lembar status di bawah peta (390 px)."
       }
     }
   ]

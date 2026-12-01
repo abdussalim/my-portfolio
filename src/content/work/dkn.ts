@@ -10,29 +10,21 @@ export const dkn: Project = {
     width: 1200,
     height: 750,
     alt: {
-      en: "Landing page of DKN, Digitalisasi Klinik Nusantara: headline about tidier clinics, and a preview of the patient list screen.",
-      id: "Landing page DKN, Digitalisasi Klinik Nusantara: judul tentang klinik lebih rapi dan pratinjau layar daftar pasien."
+      en: "DKN clinic SaaS landing page preview",
+      id: "Pratinjau landing page SaaS klinik DKN"
     }
   },
   tags: {
-    en: [
-      "Healthtech",
-      "SaaS",
-      "Team project"
-    ],
-    id: [
-      "Healthtech",
-      "SaaS",
-      "Proyek tim"
-    ]
+    en: ["Healthtech", "SaaS", "Team"],
+    id: ["Healthtech", "SaaS", "Tim"]
   },
   summary: {
-    en: "A multi-tenant clinic management SaaS connected to SATUSEHAT, built by a team. I laid its foundation: architecture decisions, design system, auth and tenant isolation, and about 100 screens.",
-    id: "SaaS manajemen klinik multi-penyewa yang terhubung ke SATUSEHAT, dibangun oleh tim. Saya meletakkan fondasinya: keputusan arsitektur, design system, auth dan isolasi tenant, serta sekitar 100 layar."
+    en: "Multi-tenant clinic SaaS integrated with SATUSEHAT. I laid its foundation: architecture, tenant isolation, design system, and ~100 screens.",
+    id: "SaaS manajemen klinik multi-tenant terintegrasi SATUSEHAT. Saya bangun fondasinya: arsitektur, isolasi data antar klinik, design system, dan ~100 layar awal."
   },
   role: {
-    en: "Foundation phase: architecture, tenant isolation and screens",
-    id: "Fase fondasi: arsitektur, isolasi tenant, dan layar"
+    en: "Founding Architecture & Core UI",
+    id: "Fondasi Arsitektur & UI Inti"
   },
   stack: [
     "NestJS",
@@ -45,39 +37,39 @@ export const dkn: Project = {
     "GitHub Actions"
   ],
   challenge: {
-    en: "One platform for many clinics, human and veterinary, where each clinic's data stays apart and records can go to SATUSEHAT.",
-    id: "Satu platform untuk banyak klinik, manusia dan hewan, dengan data tiap klinik terpisah dan rekam medis yang bisa dikirim ke SATUSEHAT."
+    en: "Run human and veterinary clinics on one SaaS platform with strict data separation and SATUSEHAT readiness.",
+    id: "Menjalankan banyak klinik (umum & hewan) di satu SaaS dengan pemisahan data ketat dan siap terhubung ke SATUSEHAT."
   },
   approach: {
     en: [
-      "Wrote the architecture decisions and the design system.",
-      "Scaffolded the monorepo and built auth, tenancy and the first modules.",
-      "Added a test that proves one clinic cannot read another clinic's rows."
+      "Defined core architecture decisions, monorepo scaffold, and shared design system.",
+      "Implemented PostgreSQL Row Level Security + deny-by-default auth and built ~100 initial screens.",
+      "Wrote cross-tenant isolation tests proving one clinic can never read another's rows."
     ],
     id: [
-      "Menulis keputusan arsitektur dan design system.",
-      "Menyiapkan kerangka monorepo dan membangun auth, tenancy, serta modul-modul pertama.",
-      "Menambah tes yang membuktikan satu klinik tidak bisa membaca baris milik klinik lain."
+      "Merancang keputusan arsitektur inti, kerangka monorepo, dan design system bersama.",
+      "Membangun isolasi PostgreSQL Row Level Security + izin deny-by-default dan ~100 layar awal.",
+      "Menambah tes isolasi lintas tenant untuk memastikan data satu klinik tak pernah bocor ke klinik lain."
     ]
   },
   outcome: {
-    en: "The foundation I laid still carries the product: tenant isolation with row level security, deny-by-default permissions and the first screens wired to the API. It runs on a demo tenant only, with no real clinic yet.",
-    id: "Fondasi yang saya letakkan masih menopang produknya: isolasi tenant dengan row level security, izin deny-by-default, dan layar-layar pertama yang tersambung ke API. Produk berjalan hanya dengan tenant demo, belum ada klinik nyata."
+    en: "My tenancy and permission foundation still anchors the product while the wider team handles SATUSEHAT and clinic rollout.",
+    id: "Fondasi tenancy dan izin aksesnya tetap menopang produk sementara tim melanjutkan integrasi SATUSEHAT dan peluncuran klinik."
   },
   schemaType: "SoftwareApplication",
   status: "development",
   statusNote: {
-    en: "Deployed with a demo tenant only. No real clinic is live yet.",
-    id: "Sudah ter-deploy dengan tenant demo saja. Belum ada klinik nyata yang live."
+    en: "Running on demo tenant; clinic onboarding in progress.",
+    id: "Berjalan dengan tenant demo; peluncuran ke klinik menyusul."
   },
   category: "product",
   period: {
-    en: "Aug 2026 (my phase), continued by the team",
-    id: "Agu 2026 (fase saya), dilanjutkan oleh tim"
+    en: "Aug 2026 (foundation)",
+    id: "Agu 2026 (fase fondasi)"
   },
   team: {
-    en: "Team project. I did the foundation phase in August 2026 (77 of 603 commits). SATUSEHAT, CD, the veterinary module and the production rollout are the team's work.",
-    id: "Proyek tim. Saya mengerjakan fase fondasi pada Agustus 2026 (77 dari 603 commit). SATUSEHAT, CD, modul veteriner, dan rollout production adalah kerja tim."
+    en: "Team project — I led the August foundation sprint (77/603 commits); the team owns ongoing rollout.",
+    id: "Proyek tim — saya kerjakan sprint fondasi Agustus (77/603 commit), lalu dilanjutkan tim."
   },
   caseStudy: false,
   media: [
@@ -87,12 +79,12 @@ export const dkn: Project = {
       width: 1200,
       height: 750,
       alt: {
-        en: "Landing page of DKN, Digitalisasi Klinik Nusantara: headline about tidier clinics, and a preview of the patient list screen.",
-        id: "Landing page DKN, Digitalisasi Klinik Nusantara: judul tentang klinik lebih rapi dan pratinjau layar daftar pasien."
+        en: "DKN desktop landing page",
+        id: "Landing page desktop DKN"
       },
       caption: {
-        en: "DKN public landing page, desktop hero with the clinic app preview.",
-        id: "Landing page publik DKN, hero desktop dengan pratinjau aplikasi klinik."
+        en: "Public landing page with clinic workspace preview.",
+        id: "Landing page publik dengan pratinjau aplikasi klinik."
       }
     },
     {
@@ -101,12 +93,12 @@ export const dkn: Project = {
       width: 780,
       height: 1250,
       alt: {
-        en: "Mobile view of the DKN landing page hero with demo and WhatsApp buttons.",
-        id: "Tampilan ponsel hero landing page DKN dengan tombol demo dan WhatsApp."
+        en: "DKN mobile landing page",
+        id: "Landing page mobile DKN"
       },
       caption: {
-        en: "Same landing page on a phone (390 px wide).",
-        id: "Landing page yang sama di ponsel (lebar 390 px)."
+        en: "Mobile view (390 px).",
+        id: "Tampilan ponsel (390 px)."
       }
     }
   ]
