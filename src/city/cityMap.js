@@ -1,4 +1,4 @@
-// Project map UI: pins, tooltip, chips, selection flow (camera fly, mascot reaction, case modal).
+// Project map UI: pins, tooltip, chips, selection flow (parabolic mascot leap, landing ripple, camera fly, case modal).
 // The Three.js scene is imported lazily; the poster + pins work without it (low tier).
 import cityMap from '../data/cityMap.json';
 
@@ -6,7 +6,7 @@ const LED = { live: 'emerald', development: 'amber', frozen: 'slate' };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const $ = (id) => document.getElementById(id);
 
-export function initCityMap({ projects, t, loc, openCase, react, getDeviceTier, probeDeviceTier, getRenderQuality }) {
+export function initCityMap({ projects, t, loc, openCase, react, leapInto, leapBack, getDeviceTier, probeDeviceTier, getRenderQuality }) {
   const shell = $('rig-shell');
   const viewport = $('rig-viewport');
   const host = $('rig-canvas-host');
@@ -23,12 +23,13 @@ export function initCityMap({ projects, t, loc, openCase, react, getDeviceTier, 
 
   const bySlug = new Map(projects.map((p) => [p.slug, p]));
   const mobileMq = window.matchMedia('(max-width: 720px)');
-const slugs = Object.keys(cityMap.desktop.pins).filter((s) => bySlug.has(s));
+  const slugs = Object.keys(cityMap.desktop.pins).filter((s) => bySlug.has(s));
   const pinPos = new Map();
   let city = null;
   let cityPromise = null;
   let live = false;
   let active = null;
+  let lastLeapedSlug = null;
   let busy = false;
   const hot = { chip: null, canvas: null, pin: null };
 
@@ -46,7 +47,7 @@ const slugs = Object.keys(cityMap.desktop.pins).filter((s) => bySlug.has(s));
     b.type = 'button';
     b.className = 'city-pin';
     b.dataset.project = slug;
-    b.tabIndex = -1; // keyboard users use the chips below
+    b.tabIndex = -1;
     b.setAttribute('aria-label', pinLabel(p));
     b.innerHTML = `<span class="city-pin__label"><i class="city-pin__dot station-led-${LED[p.status] || 'cobalt'}" aria-hidden="true"></i>${p.name.replace(' Research', '').replace(' PAI Kapuas', '')}</span><span class="city-pin__hit" aria-hidden="true"></span>`;
     layer.appendChild(b);
@@ -94,6 +95,26 @@ const slugs = Object.keys(cityMap.desktop.pins).filter((s) => bySlug.has(s));
     positionTip();
   }).observe(viewport);
 
+  function getClientPoint(slug) {
+    const pos = pinPos.get(slug);
+    if (!pos) return null;
+    const rect = viewport.getBoundingClientRect();
+    const x = Math.min(Math.max(pos.x, 22), rect.width - 22);
+    const y = Math.min(Math.max(pos.y, 22), rect.height - 22);
+    return { x: rect.left + x, y: rect.top + y, localX: x, localY: y };
+  }
+
+  function spawnLandingRipple(slug) {
+    const pt = getClientPoint(slug);
+    if (!pt) return;
+    const ripple = document.createElement('span');
+    ripple.className = 'city-landing-ripple';
+    ripple.style.left = `${pt.localX.toFixed(1)}px`;
+    ripple.style.top = `${pt.localY.toFixed(1)}px`;
+    viewport.appendChild(ripple);
+    window.setTimeout(() => ripple.remove(), 680);
+  }
+
   // ---------------------------------------------------------------- highlight + tooltip
   let tipSlug = null;
   function positionTip() {
@@ -128,33 +149,59 @@ const slugs = Object.keys(cityMap.desktop.pins).filter((s) => bySlug.has(s));
   }
   let busyModal = false;
 
-  // ---------------------------------------------------------------- selection
+  // ---------------------------------------------------------------- selection (parabolic leap + camera fly + ripple)
   async function select(slug) {
     if (busy || !bySlug.has(slug)) return;
     busy = true;
     active = slug;
+    lastLeapedSlug = slug;
     refresh();
-    react?.(slug); // the guide mascot reacts while the camera flies
+
+    const targetPt = getClientPoint(slug);
+    const onLand = () => {
+      spawnLandingRipple(slug);
+      city?.pulseLanding?.(slug);
+    };
+
+    const tasks = [];
+    if (leapInto) {
+      tasks.push(leapInto(slug, targetPt, onLand));
+    } else {
+      react?.(slug);
+      onLand();
+    }
+
+    if (city) {
+      tasks.push(Promise.race([city.focusProject(slug), wait(820)]));
+    } else if (getDeviceTier() !== 'low') {
+      loadCity();
+    }
+
     try {
-      if (city) {
-        await Promise.race([city.focusProject(slug), wait(1100)]);
-      } else if (getDeviceTier() !== 'low') {
-        loadCity();
-      }
+      await Promise.all(tasks);
+      await wait(110); // brief beat to feel the landing impact before modal rises
     } finally {
       busy = false;
     }
+
     busyModal = true;
     refresh();
     openCase(slug);
   }
+
   function onModalClosed() {
+    const returnSlug = lastLeapedSlug || active;
     busyModal = false;
     active = null;
+    lastLeapedSlug = null;
     refresh();
+    const fromPt = returnSlug ? getClientPoint(returnSlug) : null;
     city?.returnView();
+    if (leapBack) {
+      leapBack(fromPt);
+    }
   }
-  /** Modal shown from elsewhere (prev/next, hash): keep the map in sync. */
+
   function onCaseShown(slug) {
     if (active === slug) return;
     active = slug;
@@ -248,27 +295,26 @@ const slugs = Object.keys(cityMap.desktop.pins).filter((s) => bySlug.has(s));
     });
     Promise.all([afterLoad, nearViewport]).then(start);
   }
-  schedule();
   loadBtn?.addEventListener('click', loadCity);
+  schedule();
 
-  const moodLabel = $('rig-mood-label');
+  // ---------------------------------------------------------------- controls + i18n
   function updateMood(mode = shell.dataset.mood || 'day') {
-    const ops = mode === 'ops';
-    moodBtn?.setAttribute('aria-pressed', String(ops));
-    shell.dataset.mood = ops ? 'ops' : 'day';
-    if (moodLabel) moodLabel.textContent = ops ? t('rig.modeDay') : t('rig.modeOps');
+    if (!moodBtn) return;
+    const isOps = mode === 'ops';
+    moodBtn.setAttribute('aria-pressed', String(isOps));
+    const lbl = $('rig-mood-label');
+    if (lbl) lbl.textContent = isOps ? t('rig.modeDay') : t('rig.modeOps');
   }
   moodBtn?.addEventListener('click', () => withCity((c) => c.toggleMood()));
-  resetBtn?.addEventListener('click', () => { active = null; hot.chip = hot.pin = hot.canvas = null; refresh(); city?.resetView(); });
+  resetBtn?.addEventListener('click', () => { active = null; refresh(); withCity((c) => c.resetView()); });
+  updateMood();
 
-  return {
-    select,
-    onModalClosed,
-    onCaseShown,
-    updateMood,
-    refreshText() {
-      for (const [slug, b] of pins) b.setAttribute('aria-label', pinLabel(bySlug.get(slug)));
-      refresh();
-    },
-  };
+  function refreshI18n() {
+    updateMood();
+    for (const [slug, b] of pins) b.setAttribute('aria-label', pinLabel(bySlug.get(slug)));
+    if (tipSlug && !tip.hidden) showTip(tipSlug);
+  }
+
+  return { onModalClosed, onCaseShown, updateMood: refreshI18n };
 }

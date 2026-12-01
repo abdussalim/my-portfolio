@@ -1,36 +1,95 @@
-/* Mascot presence on the site: hero greeter, scroll companion, contact greeter, modal presenter, 404.
-   Every mascot box has reserved dimensions, so nothing here can shift layout. */
+/* Mascot presence on the site: grounded hero gatekeeper with parabolic leap-into-city, scroll companion, contact greeter, modal presenter, 404. */
 
-/* ---------------------------------------------------------------- hero (static HTML, visible on first paint) */
+/* ---------------------------------------------------------------- hero (grounded at the city gate) */
 .hero-grid { position: relative; }
-.hero-heading { margin-bottom: 0.9rem; }
+.hero-heading { margin-bottom: 0.75rem; }
 .hero-wrap { display: none; }
 
-.hero-mascot {
-  --mascot-h: clamp(400px, 33vw, 490px);
-  grid-column: 2;
-  align-self: end;
-  z-index: 2;
-  width: 100%;
+.hero-stage-col {
+  position: relative;
+  min-width: 0;
 }
+
+.hero-mascot {
+  --mascot-h: clamp(320px, 25.5vw, 390px);
+  z-index: 6;
+  width: calc(var(--mascot-h) * 0.342);
+  transition: opacity 0.12s ease;
+}
+
+/* Ground contact shadow under shoes so the character sits physically in the layout */
+.hero-mascot::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -4px;
+  width: 78%;
+  height: 14px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(17, 22, 29, 0.24) 0%, rgba(17, 22, 29, 0.08) 54%, transparent 76%);
+  pointer-events: none;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.hero-mascot.is-crouching .mascot__bob {
+  transform: scale(1.07, 0.87) translateY(6%);
+  transition: transform 0.11s cubic-bezier(0.3, 0.8, 0.4, 1);
+}
+.hero-mascot.is-crouching::after {
+  transform: translateX(-50%) scaleX(1.15);
+}
+
+.hero-mascot.is-leaping {
+  opacity: 0;
+  pointer-events: none;
+}
+.hero-mascot.is-leaping::after {
+  opacity: 0;
+}
+
 .hero-mascot .mascot__img { height: var(--mascot-h); width: auto; max-width: none; }
 .hero-mascot .mascot__flip { pointer-events: auto; cursor: pointer; display: inline-block; }
-.hero-mascot .mascot__bubble { max-width: 190px; font-size: 0.78rem; }
-.hero-mascot .mascot__emote { left: 70%; bottom: calc(var(--mascot-h) - 30px); }
+.hero-mascot .mascot__bubble {
+  left: 36%;
+  transform: translateX(-12%);
+  max-width: 196px;
+  font-size: 0.78rem;
+}
+.hero-mascot .mascot__bubble::after {
+  left: 22%;
+}
+.hero-mascot .mascot__emote { left: 72%; bottom: calc(var(--mascot-h) - 26px); }
 
+/* Desktop: 2 balanced columns; hero mascot stands grounded right at the left gate of the city frame with zero chip overlap */
 @media (min-width: 1025px) {
   .hero-grid {
-    grid-template-columns: minmax(0, 0.84fr) clamp(132px, 11.5vw, 168px) minmax(0, 1.1fr);
-    gap: 1.25rem;
+    grid-template-columns: minmax(0, 0.86fr) minmax(0, 1.26fr);
+    gap: 1.75rem;
+    align-items: center;
   }
-  .hero-heading { font-size: clamp(2.1rem, 3vw, 2.8rem); }
+  .hero-stage-col {
+    padding-left: clamp(7.2rem, 9.6vw, 8.6rem);
+  }
+  .hero-mascot {
+    position: absolute;
+    left: 0;
+    bottom: 8px;
+  }
+  .hero-heading {
+    font-size: clamp(2.1rem, 3.05vw, 2.85rem);
+  }
 }
 
-/* Tablet and phone: the character stands on the right of the headline, cropped by the end of the headline block. */
+/* Tablet and phone: character stands on the right of the headline, cropped cleanly by the headline block. */
 @media (max-width: 1024px) {
   .hero-grid {
-    --hm-w: clamp(112px, 17vw, 150px);
-    --hm-vis: clamp(208px, 34vw, 300px);
+    --hm-w: clamp(106px, 16vw, 144px);
+    --hm-vis: clamp(196px, 32vw, 286px);
+  }
+  .hero-stage-col {
+    position: static;
+    padding-left: 0;
   }
   .hero-wrap {
     display: block;
@@ -41,18 +100,17 @@
   .hero-mascot {
     --mascot-h: var(--hm-vis);
     position: absolute;
-    top: 3.3rem;
+    top: 2.8rem;
     right: 0;
-    grid-column: auto;
     width: var(--hm-w);
     height: var(--hm-vis);
     overflow: hidden;
     pointer-events: none;
   }
+  .hero-mascot::after { display: none; }
   .hero-mascot .mascot__img { width: var(--hm-w); height: auto; }
   .hero-mascot .mascot__emote { top: 2px; right: 2px; left: auto; bottom: auto; transform: scale(0.4); }
   .hero-mascot .mascot__emote.is-on { transform: scale(1); }
-  /* Speech stays in the page for screen readers, but a phone hero has no room for a visible bubble. */
   .hero-mascot .mascot__bubble {
     display: block;
     position: absolute;
@@ -67,8 +125,58 @@
   .hero-mascot .mascot__bubble[hidden] { display: none; }
 }
 @media (max-width: 720px) {
-  .hero-heading { font-size: clamp(1.7rem, 7.6vw, 2rem); }
+  .hero-heading { font-size: clamp(1.7rem, 7.2vw, 2.05rem); }
   .hero-mascot .mascot__img { height: auto; }
+}
+
+/* ---------------------------------------------------------------- parabolic leap sprite + landing ripple */
+.mascot-leaper {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 65;
+  pointer-events: none;
+  transform-origin: 50% 62%;
+  will-change: transform, opacity;
+  filter: drop-shadow(0 12px 16px rgba(17, 22, 29, 0.22));
+}
+.mascot-leaper img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.city-landing-ripple {
+  position: absolute;
+  z-index: 8;
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  border-radius: 50%;
+  border: 2.5px solid var(--accent-cobalt, #1d4ed8);
+  background: rgba(29, 78, 216, 0.16);
+  pointer-events: none;
+  animation: city-land-burst 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.city-landing-ripple::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  border: 1.5px solid var(--accent-amber, #d97706);
+  animation: city-land-ring 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes city-land-burst {
+  0% { transform: scale(0.45); opacity: 1; }
+  100% { transform: scale(3.4); opacity: 0; }
+}
+
+@keyframes city-land-ring {
+  0% { transform: scale(0.7); opacity: 0.9; }
+  100% { transform: scale(2.4); opacity: 0; }
 }
 
 /* ---------------------------------------------------------------- contact greeter (peeks over the card) */
@@ -205,7 +313,6 @@ body.lightbox-open .companion {
 }
 .companion.is-hop .companion__body { animation: mascot-hop 0.6s cubic-bezier(0.3, 0.7, 0.4, 1); }
 
-/* Phones: a round 48 px face at the bottom-right; tap toggles the bubble. */
 @media (max-width: 720px) {
   .companion {
     right: max(12px, env(safe-area-inset-right));
@@ -274,7 +381,6 @@ body.lightbox-open .companion {
   from { opacity: 0; transform: translateX(28px); }
   to { opacity: 1; transform: none; }
 }
-/* Compact presenter: any time there is no 3D stage to stand beside, and on phones. */
 .case-stage.is-solo { flex-direction: column; align-items: stretch; gap: 0.6rem; }
 .case-stage.is-solo .case-3d { flex: none; width: 100%; }
 .case-stage.is-solo .case-presenter {
@@ -354,7 +460,9 @@ body.lightbox-open .companion {
   .case-presenter__bubble,
   .contact-mascot .mascot__bubble,
   .companion__bubble,
-  .nf-mascot .mascot__bob { animation: none !important; }
+  .nf-mascot .mascot__bob,
+  .city-landing-ripple,
+  .city-landing-ripple::after { animation: none !important; }
 }
 html[data-tier='low'] .companion,
 html[data-tier='low'] .companion *,

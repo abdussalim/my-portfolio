@@ -1,6 +1,5 @@
 export const CONTACT_EMAIL = 'abdussalimsan@gmail.com';
 
-
 export const ORIGINS_PROJECTS = [
   {
     id: 'bahinak',
@@ -12,8 +11,8 @@ export const ORIGINS_PROJECTS = [
     tags: ['Sensors', 'IoT', 'Web Dashboard'],
     kicker: { en: 'IoT Air Quality System', id: 'Sistem Kualitas Udara IoT' },
     desc: {
-      en: 'Hardware air-quality sensor array wired to a real-time web monitoring dashboard built during university.',
-      id: 'Rangkaian sensor kualitas udara terhubung ke dashboard pemantauan web real-time yang dibuat saat kuliah.',
+      en: 'Air-quality sensor array wired to a live web monitoring dashboard built during university.',
+      id: 'Rangkaian sensor kualitas udara yang terhubung ke dashboard web langsung, dibangun saat kuliah.',
     },
     alt: {
       en: 'Bahinak Project air quality IoT poster',
@@ -30,8 +29,8 @@ export const ORIGINS_PROJECTS = [
     tags: ['ESP8266', 'Relay', 'Adafruit IO'],
     kicker: { en: 'Voice-Controlled Relay', id: 'Kontrol Relay Berbasis Suara' },
     desc: {
-      en: 'Motorcycle ignition triggered via Google Assistant using NodeMCU ESP8266, dual relay module, IFTTT, and Adafruit IO.',
-      id: 'Menyalakan sepeda motor melalui Google Assistant menggunakan NodeMCU ESP8266, modul relay, IFTTT, dan Adafruit IO.',
+      en: 'Motorcycle ignition triggered through Google Assistant using NodeMCU ESP8266, a dual relay, IFTTT, and Adafruit IO.',
+      id: 'Starter motor lewat Google Assistant menggunakan NodeMCU ESP8266, modul relay ganda, IFTTT, dan Adafruit IO.',
     },
     alt: {
       en: 'Voice controlled motorcycle NodeMCU relay architecture diagram',
@@ -48,8 +47,8 @@ export const ORIGINS_PROJECTS = [
     tags: ['QR Scanner', 'Prototype'],
     kicker: { en: 'Campus Utility Prototype', id: 'Prototipe Utilitas Kampus' },
     desc: {
-      en: 'Lightweight QR code scanner for instant goods inspection and price lookup.',
-      id: 'Pemindai kode QR ringan untuk cek detail dan harga barang secara cepat.',
+      en: 'QR scanner for quick goods lookup and price checks.',
+      id: 'Pemindai QR untuk cek detail dan harga barang secara cepat.',
     },
     alt: {
       en: 'QR Code Goods Scanner prototype',
@@ -65,27 +64,27 @@ export const translations = {
     'nav.contact': 'Contact',
     'nav.role': 'SRE · Fullstack',
 
-    'hero.badge': 'SRE at PT Instrumeta · AWS Certified',
-    'hero.title': 'Reliability engineering & fullstack systems built for production.',
+    'hero.badge': 'JAKARTA · 6.21°S 106.85°E · AWS SAA',
+    'hero.title': 'I run production infrastructure and build the web apps on top.',
     'hero.lead':
-      'I build web applications and keep CI/CD, Proxmox & Kubernetes infrastructure, and real-world systems running cleanly, grounded in physics, IoT, and digital mapping.',
-    'mascot.greeting': "Hi, I'm Salim. Pick a project to explore.",
-    'mascot.go': "Let's go to {name}!",
-    'mascot.works': 'Pick any build to see how it works.',
-    'mascot.experience': 'This is where the work happened.',
-    'mascot.contact': 'Have a project in mind? Say hi.',
-    'mascot.tip': 'Tap a project on the map to open it.',
+      'SRE and fullstack engineer across Proxmox, Kubernetes, CI/CD, Go, and TypeScript — rooted in physics, IoT, and field mapping.',
+    'mascot.greeting': 'Salim here. Pick a plot on the island to jump in.',
+    'mascot.go': 'Jumping to {name}!',
+    'mascot.works': 'Pick any build to see the architecture and evidence.',
+    'mascot.experience': 'Four teams across heavy-equipment tech, EdTech, Finance Ministry, and field survey.',
+    'mascot.contact': 'Need an engineer? Drop a line.',
+    'mascot.tip': 'Tap any building on the map to open its case study.',
     'mascot.close': 'Hide the guide',
-    'mascot.role': 'My part here: {role}.',
+    'mascot.role': 'My part: {role}.',
     'hero.ctaWorks': 'Inspect works',
-    'hero.ctaContact': 'Contact me',
+    'hero.ctaContact': 'Contact',
     'hero.metric1Label': 'systems & case studies',
     'hero.metric2Label': 'CI/CD template commits',
-    'hero.metric3Label': 'education apps in production',
+    'hero.metric3Label': 'education apps in prod',
 
-    'rig.kicker': 'Project map · 9 builds',
+    'rig.kicker': 'PROJECT MAP · 9 BUILDS',
     'rig.coords': 'WEBGL · 9 PLOTS',
-    'rig.hint': 'Drag to orbit · Tap a building to open it',
+    'rig.hint': 'Drag to orbit · Tap a building to jump in',
     'rig.canvasLabel': 'Interactive 3D map of 9 projects on a low-poly contour island. Use the project buttons below the map to open each one.',
     'rig.chips': 'Projects on the map',
     'rig.open': 'Open case study',
@@ -93,10 +92,10 @@ export const translations = {
     'rig.modeOps': 'Ops Night',
     'rig.reset': 'Reset',
     'rig.load3d': 'Load 3D view',
-    'rig.fallback': '3D is unavailable in this browser. Use the pins or the project buttons to open each build.',
+    'rig.fallback': '3D is unavailable in this browser. Use the pins or project buttons below to inspect each build.',
 
     'works.kicker': 'Selected works',
-    'works.title': '9 shipped systems, case studies, and IoT origins.',
+    'works.title': '9 systems, case studies, and early IoT builds.',
     'works.filterAll': 'All Works',
     'works.filterProduct': 'Product',
     'works.filterClient': 'Client & Personal',
@@ -144,25 +143,31 @@ export const translations = {
     'works.seeAll': 'See all work',
 
     'exp.kicker': 'Experience & stack',
-    'exp.title': 'Track record across government, EdTech, and field mapping.',
+    'exp.title': 'Four teams: heavy-equipment tech, EdTech, Finance Ministry, and field survey.',
 
-    'exp.role1.date': 'May 2025 to Present',
+    'exp.role0.date': 'Jul 2026 – Present',
+    'exp.role0.title': 'Infrastructure & Fullstack Engineer',
+    'exp.role0.org': 'PT Karya Mandiri Teknologi',
+    'exp.role0.desc':
+      'Built SobatPart from scratch: 2-node Kubernetes cluster, Argo CD GitOps, Go API, and SvelteKit marketplace with a 20-screen Ops back office.',
+
+    'exp.role1.date': 'May 2025 – Present',
     'exp.role1.title': 'Site Reliability Engineer',
     'exp.role1.org': 'PT Instrumeta Teknologi Nusantara',
     'exp.role1.desc':
-      'Operate and secure 7 production education applications, shipping reusable CI/CD pipelines across Proxmox, Docker, Kubernetes, Traefik, Kong, and Vault.',
+      'Own the Proxmox/Docker host, Traefik/Kong gateway, Vault secrets, and shared GitHub Actions templates (133/152 commits) across 7 EDUNUSA apps.',
 
-    'exp.role2.date': 'Feb 2023 to Feb 2026',
+    'exp.role2.date': 'Feb 2023 – Feb 2026',
     'exp.role2.title': 'Frontend Web Developer',
     'exp.role2.org': 'Kementerian Keuangan RI · via NashTa Group',
     'exp.role2.desc':
-      'Engineered and maintained React interfaces powering daily operational workflows for Indonesia’s Ministry of Finance.',
+      'Maintained 5 React apps on SINSW Gen II (insw.go.id), refactored the PPBJ and SKBPPN modules, and resolved 30+ incidents per month.',
 
-    'exp.role3.date': 'Jan 2021 to Sep 2021',
+    'exp.role3.date': 'Jan 2021 – Sep 2021',
     'exp.role3.title': 'Surveying Technician',
     'exp.role3.org': 'Dinas Pertanian Kabupaten Kapuas',
     'exp.role3.desc':
-      'Captured and processed geospatial field survey data for regional oil palm land mapping.',
+      'Collected and processed GPS field survey data to map regional oil palm parcels.',
 
     'stack.infra': 'Infrastructure & SRE',
     'stack.fullstack': 'Fullstack & Data',
@@ -170,12 +175,12 @@ export const translations = {
     'stack.learning': 'learning',
 
     'contact.kicker': 'Direct contact',
-    'contact.title': 'Hiring for SRE / Fullstack or shipping a system?',
+    'contact.title': 'Need an SRE or fullstack engineer?',
     'contact.lead':
-      'Reach out directly by email or leave a brief message. Every project and metric on this portfolio is something I can walk you through.',
+      'Email directly or send a short brief. Open to full-time engineering roles and hands-on system builds.',
     'contact.copyEmail': 'Copy email',
     'contact.copied': 'Email copied',
-    'contact.location': 'Indonesia · Remote-ready',
+    'contact.location': 'Jakarta, Indonesia · Remote-ready',
 
     'form.name': 'Name',
     'form.namePlaceholder': 'Your name',
@@ -185,10 +190,10 @@ export const translations = {
     'form.messagePlaceholder': 'Role, system scope, or project brief...',
     'form.submit': 'Send message',
     'form.sending': 'Sending…',
-    'form.success': 'Message sent. I will get back to you shortly.',
+    'form.success': 'Message sent. I will reply shortly.',
     'form.error': 'Delivery failed. Email directly at abdussalimsan@gmail.com.',
 
-    'footer.note': 'Built with Vite & Three.js · Abdus Salim',
+    'footer.note': 'Abdus Salim · Jakarta',
     'footer.originsLink': 'Standalone Origins archive',
   },
 
@@ -198,27 +203,27 @@ export const translations = {
     'nav.contact': 'Kontak',
     'nav.role': 'SRE · Fullstack',
 
-    'hero.badge': 'SRE di PT Instrumeta · Tersertifikasi AWS',
-    'hero.title': 'Reliability engineering & sistem fullstack siap produksi.',
+    'hero.badge': 'JAKARTA · 6.21°S 106.85°E · AWS SAA',
+    'hero.title': 'Saya menjalankan infrastruktur produksi dan membangun aplikasi web di atasnya.',
     'hero.lead':
-      'Membangun aplikasi web sekaligus menjaga CI/CD, infrastruktur Proxmox & Kubernetes, dan sistem produksi tetap stabil, berakar dari fisika, IoT, dan pemetaan digital.',
-    'mascot.greeting': 'Halo, saya Salim. Pilih project untuk dijelajahi.',
-    'mascot.go': 'Ayo ke {name}!',
-    'mascot.works': 'Pilih satu karya untuk lihat cara kerjanya.',
-    'mascot.experience': 'Di sinilah kerjanya berlangsung.',
-    'mascot.contact': 'Punya project? Sapa saya.',
-    'mascot.tip': 'Ketuk project di peta untuk membukanya.',
+      'SRE dan fullstack engineer di Proxmox, Kubernetes, CI/CD, Go, dan TypeScript — dengan latar belakang fisika, IoT, dan pemetaan lapangan.',
+    'mascot.greeting': 'Halo, Salim di sini. Pilih gedung di peta untuk masuk.',
+    'mascot.go': 'Meluncur ke {name}!',
+    'mascot.works': 'Pilih satu karya untuk melihat arsitektur dan buktinya.',
+    'mascot.experience': 'Empat tempat kerja: alat berat, EdTech, Kemenkeu, dan survei lapangan.',
+    'mascot.contact': 'Butuh engineer? Kirim pesan saja.',
+    'mascot.tip': 'Ketuk gedung di peta untuk membuka studi kasusnya.',
     'mascot.close': 'Sembunyikan pemandu',
-    'mascot.role': 'Peran saya di sini: {role}.',
+    'mascot.role': 'Peran saya: {role}.',
     'hero.ctaWorks': 'Lihat karya',
-    'hero.ctaContact': 'Hubungi saya',
+    'hero.ctaContact': 'Kontak',
     'hero.metric1Label': 'sistem & studi kasus',
     'hero.metric2Label': 'commit template CI/CD',
-    'hero.metric3Label': 'aplikasi pendidikan produksi',
+    'hero.metric3Label': 'aplikasi edukasi di produksi',
 
-    'rig.kicker': 'Peta project · 9 karya',
+    'rig.kicker': 'PETA PROJECT · 9 KARYA',
     'rig.coords': 'WEBGL · 9 PLOT',
-    'rig.hint': 'Geser untuk memutar · Ketuk bangunan untuk membuka',
+    'rig.hint': 'Geser untuk memutar · Ketuk gedung untuk masuk',
     'rig.canvasLabel': 'Peta 3D interaktif 9 project di pulau kontur low-poly. Gunakan tombol project di bawah peta untuk membuka masing-masing.',
     'rig.chips': 'Project di peta',
     'rig.open': 'Buka studi kasus',
@@ -226,7 +231,7 @@ export const translations = {
     'rig.modeOps': 'Mode Ops',
     'rig.reset': 'Reset',
     'rig.load3d': 'Muat tampilan 3D',
-    'rig.fallback': '3D tidak tersedia di browser ini. Gunakan pin atau tombol project untuk membuka tiap karya.',
+    'rig.fallback': '3D tidak tersedia di browser ini. Gunakan pin atau tombol project di bawah untuk membuka tiap karya.',
 
     'works.kicker': 'Karya pilihan',
     'works.title': '9 sistem, studi kasus, dan arsip hardware IoT.',
@@ -277,25 +282,31 @@ export const translations = {
     'works.seeAll': 'Lihat semua karya',
 
     'exp.kicker': 'Pengalaman & stack',
-    'exp.title': 'Rekam jejak di pemerintahan, EdTech, dan survei lapangan.',
+    'exp.title': 'Empat tempat kerja: suku cadang alat berat, EdTech, Kemenkeu, dan survei lapangan.',
 
-    'exp.role1.date': 'Mei 2025 sampai Sekarang',
+    'exp.role0.date': 'Jul 2026 – Sekarang',
+    'exp.role0.title': 'Infrastructure & Fullstack Engineer',
+    'exp.role0.org': 'PT Karya Mandiri Teknologi',
+    'exp.role0.desc':
+      'Membangun platform SobatPart dari nol: cluster Kubernetes 2-node, Argo CD GitOps, API Go, dan marketplace SvelteKit lengkap dengan 20 layar back office Ops.',
+
+    'exp.role1.date': 'Mei 2025 – Sekarang',
     'exp.role1.title': 'Site Reliability Engineer',
     'exp.role1.org': 'PT Instrumeta Teknologi Nusantara',
     'exp.role1.desc':
-      'Menjaga keandalan dan keamanan 7 aplikasi pendidikan produksi dengan template CI/CD reusable di atas Proxmox, Docker, Kubernetes, Traefik, Kong, dan Vault.',
+      'Mengelola host Proxmox/Docker, gateway Traefik/Kong, kredensial Vault, dan template GitHub Actions bersama (133/152 commit) untuk 7 aplikasi EDUNUSA.',
 
-    'exp.role2.date': 'Feb 2023 to Feb 2026',
+    'exp.role2.date': 'Feb 2023 – Feb 2026',
     'exp.role2.title': 'Frontend Web Developer',
     'exp.role2.org': 'Kementerian Keuangan RI · via NashTa Group',
     'exp.role2.desc':
-      'Membangun dan memelihara antarmuka React untuk mendukung alur kerja operasional harian di lingkungan Kementerian Keuangan.',
+      'Merawat 5 aplikasi React di SINSW Gen II (insw.go.id), merapikan ulang modul PPBJ dan SKBPPN, serta menyelesaikan 30+ insiden per bulan.',
 
-    'exp.role3.date': 'Jan 2021 to Sep 2021',
+    'exp.role3.date': 'Jan 2021 – Sep 2021',
     'exp.role3.title': 'Surveying Technician',
     'exp.role3.org': 'Dinas Pertanian Kabupaten Kapuas',
     'exp.role3.desc':
-      'Mengumpulkan dan mengolah data survei geospasial lapangan untuk pemetaan kawasan perkebunan sawit.',
+      'Mengambil dan mengolah data survei GPS lapangan untuk pemetaan petak kebun sawit daerah.',
 
     'stack.infra': 'Infrastruktur & SRE',
     'stack.fullstack': 'Fullstack & Data',
@@ -303,12 +314,12 @@ export const translations = {
     'stack.learning': 'dipelajari',
 
     'contact.kicker': 'Kontak langsung',
-    'contact.title': 'Sedang mencari SRE / Fullstack atau butuh bangun sistem?',
+    'contact.title': 'Butuh SRE atau fullstack engineer?',
     'contact.lead':
-      'Kirim email langsung atau tinggalkan pesan singkat. Setiap proyek dan angka di portofolio ini siap saya jelaskan detail teknisnya.',
+      'Kirim email langsung atau pesan singkat. Terbuka untuk peran engineering full-time maupun pengerjaan sistem.',
     'contact.copyEmail': 'Salin email',
     'contact.copied': 'Email tersalin',
-    'contact.location': 'Indonesia · Siap Remote',
+    'contact.location': 'Jakarta, Indonesia · Siap Remote',
 
     'form.name': 'Nama',
     'form.namePlaceholder': 'Nama Anda',
@@ -321,7 +332,7 @@ export const translations = {
     'form.success': 'Pesan terkirim. Saya akan segera membalas.',
     'form.error': 'Gagal mengirim. Email langsung ke abdussalimsan@gmail.com.',
 
-    'footer.note': 'Dibangun dengan Vite & Three.js · Abdus Salim',
+    'footer.note': 'Abdus Salim · Jakarta',
     'footer.originsLink': 'Arsip Origins terpisah',
   },
 };

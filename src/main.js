@@ -3,7 +3,6 @@ import { projects } from './content/projects.ts';
 import {
   CONTACT_EMAIL,
   ORIGINS_PROJECTS,
-  STATION_TARGETS,
   translations,
 } from './data/content.js';
 import './mascot/mascot.css';
@@ -616,13 +615,20 @@ const syncHashModal = () => {
 syncHashModal();
 window.addEventListener('hashchange', syncHashModal);
 
-// Mascot presence (hero greeter, scroll companion, contact greeter, map guide): loaded after window load + idle so it never competes with the LCP poster.
-{
-  const start = () =>
-    import('./mascot/presence.js').then(({ initPresence }) => {
+// Mascot presence (hero greeter + parabolic leap, scroll companion, contact greeter): loaded after window load + idle, or immediately on first map selection.
+let presencePromise = null;
+const ensurePresence = () => {
+  if (presence) return Promise.resolve(presence);
+  if (!presencePromise) {
+    presencePromise = import('./mascot/presence.js').then(({ initPresence }) => {
       presence = initPresence({ projects, t });
+      return presence;
     });
-  const go = () => ('requestIdleCallback' in window ? window.requestIdleCallback(start, { timeout: 2500 }) : window.setTimeout(start, 800));
+  }
+  return presencePromise;
+};
+{
+  const go = () => ('requestIdleCallback' in window ? window.requestIdleCallback(ensurePresence, { timeout: 2200 }) : window.setTimeout(ensurePresence, 600));
   if (document.readyState === 'complete') go();
   else window.addEventListener('load', go, { once: true });
 }
@@ -634,6 +640,11 @@ cityMap = initCityMap({
   loc,
   openCase: (slug) => renderCaseStudyModal(slug),
   react: (slug) => presence?.react(slug),
+  leapInto: async (slug, targetPt, onLand) => {
+    const p = await ensurePresence();
+    return p?.leapInto(slug, targetPt, onLand);
+  },
+  leapBack: (fromPt) => presence?.leapBack(fromPt),
   getDeviceTier,
   probeDeviceTier,
   getRenderQuality,

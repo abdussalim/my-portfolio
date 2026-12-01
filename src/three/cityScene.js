@@ -955,6 +955,12 @@ export async function initCityScene(container, options = {}) {
       plots.forEach((p) => { p.target = p.slug === slug ? 1 : 0; });
       dirty = true;
     },
+    pulseLanding(slug) {
+      const p = bySlug(slug);
+      if (!p || reducedMotion) return;
+      p.bounce = 1;
+      dirty = true;
+    },
     setMood(mode) {
       moodTarget = mode === 'ops' ? 1 : 0;
       onModeChange(mode === 'ops' ? 'ops' : 'day');
@@ -1055,6 +1061,25 @@ export async function initCityScene(container, options = {}) {
         p.ring.material.opacity = p.hl * 0.9;
         p.ring.visible = p.hl > 0.01;
         dirty = anchorsDirty = true;
+      }
+      if (p.bounce && p.bounce > 0.005) {
+        p.bounce = Math.max(0, p.bounce - dt * 2.8);
+        const w = Math.sin((1 - p.bounce) * Math.PI * 2.5) * p.bounce;
+        const sxz = 1 + w * 0.14;
+        const sy = 1 - w * 0.16;
+        p.group.scale.set(sxz, sy, sxz);
+        p.ring.visible = true;
+        const rScale = 1 + (1 - p.bounce) * 0.55;
+        p.ring.scale.set(rScale, rScale, 1);
+        p.ring.material.opacity = Math.max(p.hl * 0.9, p.bounce * 0.95);
+        if (p.bounce <= 0.005) {
+          p.bounce = 0;
+          p.group.scale.set(1, 1, 1);
+          p.ring.scale.set(1, 1, 1);
+          p.ring.material.opacity = p.hl * 0.9;
+          p.ring.visible = p.hl > 0.01;
+        }
+        dirty = true;
       }
     }
 
