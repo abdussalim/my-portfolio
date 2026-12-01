@@ -60,8 +60,10 @@ function escapeHtml(value = '') {
     .replace(/'/g, '&#39;');
 }
 
-/** The modal presenter's line: the first sentence of the project's existing summary (no new claims). */
+/** The modal presenter's line: the project's existing role (the summary sits right below, so don't echo it); falls back to the summary's first sentence. */
 function presenterLine(project) {
+  const role = project.role && loc(project.role);
+  if (role) return t('mascot.role').replace('{role}', role);
   const text = loc(project.summary);
   const m = text.match(/^.+?[.!?](?=\s|$)/);
   return m ? m[0] : text;
