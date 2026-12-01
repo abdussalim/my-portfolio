@@ -6,12 +6,12 @@ export const istanaBlock: Project = {
   url: "https://istanablock.com",
   year: "2026",
   image: {
-    src: "/work/istana-block/calculator-2d-layout.webp",
-    width: 1280,
-    height: 720,
+    src: "/work/istana-block/site-home-desktop.webp",
+    width: 1440,
+    height: 900,
     alt: {
-      en: "Top-down 2D paving layout with piece counts and cut edges",
-      id: "Denah 2D lahan terisi Grass Block lengkap dengan hitungan keping"
+      en: "Live Istana Block Purwakarta homepage with paving press photo and quick product search",
+      id: "Beranda live Istana Block Purwakarta dengan foto mesin paving dan pencarian cepat"
     }
   },
   tags: {
@@ -160,6 +160,20 @@ export const istanaBlock: Project = {
       caption: {
         en: "Paving Designer demo (23s): plot 4 corners on Esri satellite imagery → 2D Grass Block layout → 3D view.",
         id: "Demo Paving Designer (23 dtk): tandai 4 sudut di citra satelit Esri → denah 2D Grass Block → tampilan 3D."
+      }
+    },
+    {
+      kind: "image",
+      src: "/work/istana-block/site-calculator-live.webp",
+      width: 1440,
+      height: 900,
+      alt: {
+        en: "Live Istana Block Paving Calculator with fixed and dynamic satellite modes",
+        id: "Kalkulator pola paving live Istana Block dengan mode lahan tetap dan dinamis"
+      },
+      caption: {
+        en: "Live Paving Calculator (istanablock.com/kalkulator) with 2D & 3D pattern preview.",
+        id: "Kalkulator paving live (istanablock.com/kalkulator) lengkap dengan pratinjau 2D & 3D."
       }
     },
     {

@@ -6,12 +6,12 @@ export const sobatpart: Project = {
   url: "https://sobatpart.com",
   year: "2026",
   image: {
-    src: "/work/sobatpart/mkt-cari-cocok-unit.webp",
+    src: "/work/sobatpart/mkt-home-desktop.webp",
     width: 1440,
-    height: 700,
+    height: 900,
     alt: {
-      en: "SobatPart marketplace search filtered by heavy-equipment unit",
-      id: "Hasil pencarian SobatPart dengan filter cocok unit alat berat"
+      en: "Live SobatPart marketplace homepage with heavy-equipment excavator hero and part search",
+      id: "Beranda live marketplace SobatPart dengan ilustrasi excavator dan pencarian nomor part"
     }
   },
   tags: {
@@ -177,6 +177,48 @@ export const sobatpart: Project = {
         id: "Tur layar (20 dtk, data uji): cari cocok unit, detail produk, checkout, opname stok, dan kurasi vendor."
       },
       duration: 19.8
+    },
+    {
+      kind: "image",
+      src: "/work/sobatpart/mkt-home-desktop.webp",
+      width: 1440,
+      height: 900,
+      alt: {
+        en: "Live SobatPart homepage with industrial excavator banner and OEM part search",
+        id: "Beranda live SobatPart dengan hero excavator dan pencarian nomor OEM"
+      },
+      caption: {
+        en: "Live sobatpart.com homepage: OEM part search and category browsing.",
+        id: "Beranda live sobatpart.com: pencarian nomor OEM dan kategori part."
+      }
+    },
+    {
+      kind: "image",
+      src: "/work/sobatpart/mkt-catalog-desktop.webp",
+      width: 1440,
+      height: 900,
+      alt: {
+        en: "Live SobatPart catalog filtered by Filter category",
+        id: "Katalog live SobatPart dengan filter kategori Filter"
+      },
+      caption: {
+        en: "Live catalog with brand/category filters and part number listings.",
+        id: "Katalog live lengkap dengan filter merek, kategori, dan nomor part."
+      }
+    },
+    {
+      kind: "image",
+      src: "/work/sobatpart/mkt-home-mobile.webp",
+      width: 390,
+      height: 844,
+      alt: {
+        en: "Live SobatPart mobile homepage with bottom navigation",
+        id: "Beranda mobile live SobatPart dengan navigasi bawah"
+      },
+      caption: {
+        en: "Mobile storefront with bottom tab navigation (390 px).",
+        id: "Tampilan mobile marketplace dengan tab navigasi bawah (390 px)."
+      }
     },
     {
       kind: "image",

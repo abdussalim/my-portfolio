@@ -236,15 +236,15 @@ export const asapify: Project = {
     {
       kind: "image",
       src: "/work/asapify/map-mobile.webp",
-      width: 780,
-      height: 1688,
+      width: 390,
+      height: 844,
       alt: {
-        en: "ASAPify mobile map view with bottom sheet",
-        id: "Tampilan peta ASAPify di ponsel dengan bottom sheet"
+        en: "Live ASAPify mobile map view with bottom navigation and day player",
+        id: "Tampilan peta mobile live ASAPify dengan navigasi bawah dan pemutar hari"
       },
       caption: {
-        en: "Mobile-first map with swipeable status sheet (390 px).",
-        id: "Tampilan ponsel dengan lembar status di bawah peta (390 px)."
+        en: "Live mobile map with day player and swipeable status bar (390 px).",
+        id: "Peta mobile live dengan pemutar hari dan bar status di bawah (390 px)."
       }
     }
   ]

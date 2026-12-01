@@ -173,6 +173,20 @@ export const mgmp: Project = {
     },
     {
       kind: "image",
+      src: "/work/mgmp/desktop-login.webp",
+      width: 1440,
+      height: 900,
+      alt: {
+        en: "Live MGMP PAI Kapuas login screen with PWA install button",
+        id: "Halaman login live MGMP PAI Kapuas dengan tombol pasang PWA"
+      },
+      caption: {
+        en: "Live app.mgmppai-kapuas.my.id portal login with one-tap PWA install.",
+        id: "Halaman masuk live app.mgmppai-kapuas.my.id lengkap dengan tombol pasang PWA."
+      }
+    },
+    {
+      kind: "image",
       src: "/work/mgmp/desktop-dashboard.webp",
       width: 1440,
       height: 900,

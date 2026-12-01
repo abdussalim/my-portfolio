@@ -6,10 +6,13 @@ export const instrumeta: Project = {
   url: "https://instrumeta.id",
   year: "2025",
   image: {
-    src: "/img/portfolio/instrumeta-card.webp",
-    width: 1920,
-    height: 686,
-    alt: { en: "Instrumeta brand wordmark", id: "Logo dan wordmark Instrumeta" },
+    src: "/work/instrumeta/site-about-desktop.webp",
+    width: 1440,
+    height: 900,
+    alt: {
+      en: "Live Instrumeta website showing the geometric i-mark construction grid and company mission",
+      id: "Website live Instrumeta menampilkan grid geometris logo i-mark dan profil perusahaan"
+    },
   },
   tags: { en: ["Company site", "SRE"], id: ["Situs perusahaan", "SRE"] },
   summary: {
@@ -36,5 +39,35 @@ export const instrumeta: Project = {
     en: "Live on instrumeta.id and shipping through the same zero-fuss pipeline as the rest of our stack.",
     id: "Aktif di instrumeta.id dan ikut rilis lewat pipeline yang sama dengan layanan lainnya.",
   },
+  media: [
+    {
+      kind: "image",
+      src: "/work/instrumeta/site-about-desktop.webp",
+      width: 1440,
+      height: 900,
+      alt: {
+        en: "Live instrumeta.id About section with golden geometric logo grid",
+        id: "Bagian Tentang Kami live instrumeta.id dengan grid geometris logo emas"
+      },
+      caption: {
+        en: "Live instrumeta.id editorial intro with scroll-reveal typography.",
+        id: "Tampilan live instrumeta.id dengan tipografi scroll-reveal dan grid logo."
+      }
+    },
+    {
+      kind: "image",
+      src: "/work/instrumeta/site-services-desktop.webp",
+      width: 1440,
+      height: 900,
+      alt: {
+        en: "Live instrumeta.id Products and Services section",
+        id: "Bagian Produk & Layanan live instrumeta.id"
+      },
+      caption: {
+        en: "Products & Services section covering web, mobile, hardware, and robotics.",
+        id: "Bagian Produk & Layanan mencakup web, mobile, hardware, dan robotik."
+      }
+    }
+  ],
   schemaType: "WebSite",
 };

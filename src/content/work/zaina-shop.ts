@@ -6,12 +6,12 @@ export const zainaShop: Project = {
   url: "https://zaina-shop.pages.dev",
   year: "2026",
   image: {
-    src: "/work/zaina-shop/monitor-desktop.webp",
+    src: "/work/zaina-shop/storefront-desktop.webp",
     width: 1440,
     height: 900,
     alt: {
-      en: "Zaina Shop desktop monitor dashboard with two camera feeds",
-      id: "Halaman Monitor Zaina Shop di desktop dengan dua panel kamera"
+      en: "Live Toko Zaina public storefront catalog with search, category filters, and WhatsApp CTA",
+      id: "Etalase katalog publik live Toko Zaina lengkap dengan pencarian, filter kategori, dan tombol WhatsApp"
     }
   },
   tags: {
@@ -155,16 +155,44 @@ export const zainaShop: Project = {
     },
     {
       kind: "image",
-      src: "/work/zaina-shop/storefront-wa-sheet.webp",
-      width: 780,
-      height: 1688,
+      src: "/work/zaina-shop/storefront-desktop.webp",
+      width: 1440,
+      height: 900,
       alt: {
-        en: "Public storefront product sheet with WhatsApp inquiry button",
-        id: "Lembar produk etalase publik dengan tombol pesan WhatsApp"
+        en: "Live Toko Zaina public catalog on desktop",
+        id: "Etalase katalog publik live Toko Zaina di desktop"
       },
       caption: {
-        en: "Public storefront sheet with per-unit prices and pre-filled WhatsApp order.",
-        id: "Etalase publik dengan harga per satuan dan tombol pesan WhatsApp."
+        en: "Live storefront (zaina-shop.pages.dev): search, categories, and direct WhatsApp inquiry.",
+        id: "Etalase live (zaina-shop.pages.dev): pencarian barang, kategori, dan tanya stok lewat WhatsApp."
+      }
+    },
+    {
+      kind: "image",
+      src: "/work/zaina-shop/storefront-mobile.webp",
+      width: 390,
+      height: 844,
+      alt: {
+        en: "Live Toko Zaina mobile PWA storefront with install prompt",
+        id: "Etalase PWA mobile live Toko Zaina dengan banner pasang aplikasi"
+      },
+      caption: {
+        en: "Installable mobile PWA storefront (390 px).",
+        id: "Etalase PWA mobile yang bisa dipasang langsung di HP (390 px)."
+      }
+    },
+    {
+      kind: "image",
+      src: "/work/zaina-shop/storefront-wa-sheet.webp",
+      width: 390,
+      height: 844,
+      alt: {
+        en: "Public storefront product sheet with unit selector and WhatsApp inquiry button",
+        id: "Lembar detail produk etalase publik dengan pilihan satuan dan tombol pesan WhatsApp"
+      },
+      caption: {
+        en: "Live product sheet with piece/dozen pricing and pre-filled WhatsApp order.",
+        id: "Detail produk live dengan harga per buah/lusin dan tombol pesan WhatsApp."
       }
     },
     {

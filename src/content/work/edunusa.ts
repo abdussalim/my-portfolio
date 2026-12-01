@@ -3,15 +3,21 @@ import type { Project } from "../projects";
 export const edunusa: Project = {
   slug: "edunusa",
   name: "EDUNUSA",
-  url: "https://sso.edunusa.co.id",
+  url: "https://edunusa.co.id",
+  links: [
+    {
+      label: { en: "SSO Portal", id: "Portal SSO" },
+      href: "https://sso.edunusa.co.id"
+    }
+  ],
   year: "2025",
   image: {
     src: "/work/edunusa/landing-desktop-hero.webp",
     width: 1440,
     height: 900,
     alt: {
-      en: "EDUNUSA public landing page desktop hero",
-      id: "Hero landing page publik EDUNUSA di desktop"
+      en: "EDUNUSA live interactive digital book cover featuring the 3D Esa mascot",
+      id: "Sampul buku digital interaktif live EDUNUSA dengan maskot 3D Esa"
     }
   },
   tags: {
@@ -242,12 +248,12 @@ export const edunusa: Project = {
       width: 1440,
       height: 900,
       alt: {
-        en: "EDUNUSA desktop landing page hero",
-        id: "Hero desktop landing page EDUNUSA"
+        en: "EDUNUSA live interactive digital book cover with 3D Esa mascot",
+        id: "Sampul buku digital interaktif live EDUNUSA dengan maskot 3D Esa"
       },
       caption: {
-        en: "Public Next.js landing page with paper-flip book navigation.",
-        id: "Landing page publik Next.js dengan tata letak buku flip."
+        en: "Live edunusa.co.id cover: interactive hardcover book with 3D Esa mascot.",
+        id: "Sampul live edunusa.co.id: buku digital interaktif dengan maskot 3D Esa."
       }
     },
     {
@@ -256,26 +262,40 @@ export const edunusa: Project = {
       width: 1440,
       height: 900,
       alt: {
-        en: "EDUNUSA landing page products section",
-        id: "Bagian produk landing page EDUNUSA"
+        en: "EDUNUSA book-binder products spread highlighting the SSO hub",
+        id: "Halaman produk bertab binder EDUNUSA menampilkan portal SSO"
       },
       caption: {
-        en: "Products section highlighting the SSO portal suite.",
-        id: "Bagian produk yang menampilkan portal SSO EDUNUSA."
+        en: "Inside the book: tabbed navigation and the SSO product showcase.",
+        id: "Isi buku interaktif: navigasi tab binder dan etalase produk SSO."
+      }
+    },
+    {
+      kind: "image",
+      src: "/work/edunusa/sso-login-desktop.webp",
+      width: 1440,
+      height: 900,
+      alt: {
+        en: "Live EDUNUSA SSO portal login screen",
+        id: "Halaman login live Portal SSO EDUNUSA"
+      },
+      caption: {
+        en: "Live SSO portal (sso.edunusa.co.id) — single sign-on across school modules.",
+        id: "Portal SSO live (sso.edunusa.co.id) — satu login untuk semua modul sekolah."
       }
     },
     {
       kind: "image",
       src: "/work/edunusa/landing-mobile-hero.webp",
-      width: 780,
-      height: 1688,
+      width: 390,
+      height: 844,
       alt: {
-        en: "EDUNUSA landing page mobile view",
-        id: "Tampilan ponsel landing page EDUNUSA"
+        en: "EDUNUSA digital book cover on mobile",
+        id: "Sampul buku digital EDUNUSA di ponsel"
       },
       caption: {
-        en: "Mobile hero layout (390 px).",
-        id: "Tampilan landing page di ponsel (390 px)."
+        en: "Mobile book cover with 3D Esa mascot (390 px).",
+        id: "Sampul buku digital dengan maskot 3D Esa di ponsel (390 px)."
       }
     }
   ]
