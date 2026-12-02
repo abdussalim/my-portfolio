@@ -621,9 +621,13 @@ textarea {
   width: 100%;
   aspect-ratio: 1280 / 896;
   max-height: 520px;
-  background: var(--bg-recessed);
+  background: linear-gradient(180deg, #5ab5ff 0%, #a8ddff 55%, #e5f5ff 100%);
   overflow: hidden;
   container-type: size;
+}
+
+.rig-shell[data-mood='ops'] .rig-viewport {
+  background: linear-gradient(180deg, #09112a 0%, #19285c 62%, #362c6e 100%);
 }
 
 .rig-canvas-host {
@@ -845,16 +849,16 @@ textarea {
   display: none;
   align-items: center;
   gap: 0.3rem;
-  padding: 0.16rem 0.45rem;
+  padding: 0.18rem 0.48rem;
   border-radius: 6px;
-  background: rgba(255, 255, 255, 0.94);
-  border: 1px solid var(--border-hairline);
-  box-shadow: 0 2px 8px rgba(17, 22, 29, 0.12);
+  background: rgba(255, 253, 247, 0.96);
+  border: 1.5px solid rgba(30, 41, 66, 0.26);
+  box-shadow: 0 2px 0 rgba(30, 41, 66, 0.14), 0 4px 10px rgba(17, 22, 29, 0.12);
   font-family: var(--font-mono);
   font-size: 0.64rem;
-  font-weight: 600;
+  font-weight: 700;
   line-height: 1.2;
-  color: var(--ink-primary);
+  color: #1e2942;
   white-space: nowrap;
 }
 

@@ -71,7 +71,7 @@ export const translations = {
     'mascot.greeting': "Hey, I'm Salim. Click any building on the map to look inside.",
     'mascot.go': 'Heading to {name}!',
     'mascot.works': 'Click any card to see the system flow and screens.',
-    'mascot.experience': 'From field mapping and the Finance Ministry to EdTech and heavy equipment.',
+    'mascot.experience': 'From field mapping and the Finance Ministry to EdTech, heavy equipment, and precast manufacturing.',
     'mascot.contact': 'Hiring or building something? Say hi.',
     'mascot.tip': 'Tap any building to jump straight into its system flow.',
     'mascot.close': 'Hide guide',
@@ -152,6 +152,12 @@ export const translations = {
     'exp.kicker': 'Experience',
     'exp.title': 'From field surveys to production servers.',
 
+    'exp.roleIb.date': 'Oct 2026 – Present',
+    'exp.roleIb.title': 'Fullstack & Cloud Engineer',
+    'exp.roleIb.org': 'PT Istana Block Purwakarta',
+    'exp.roleIb.desc':
+      'Rebuilt the factory site from WordPress to Next.js on Cloudflare Workers, alongside a 2D/3D Paving Designer and internal ops & finance apps.',
+
     'exp.role0.date': 'Jul 2026 – Present',
     'exp.role0.title': 'Infrastructure & Fullstack Engineer',
     'exp.role0.org': 'PT Karya Mandiri Teknologi',
@@ -217,7 +223,7 @@ export const translations = {
     'mascot.greeting': 'Halo! Klik gedung mana saja di peta buat intip proyeknya.',
     'mascot.go': 'Meluncur ke {name}!',
     'mascot.works': 'Klik kartu mana saja buat lihat alur sistem dan tampilannya.',
-    'mascot.experience': 'Dari survei lapangan, Kemenkeu, EdTech, sampai platform alat berat.',
+    'mascot.experience': 'Dari survei lapangan, Kemenkeu, EdTech, alat berat, sampai pabrik precast.',
     'mascot.contact': 'Lagi cari engineer atau mau diskusi proyek? Ngobrol yuk.',
     'mascot.tip': 'Ketuk gedung di peta buat langsung lihat alur sistemnya.',
     'mascot.close': 'Tutup pemandu',
@@ -297,6 +303,12 @@ export const translations = {
 
     'exp.kicker': 'Pengalaman',
     'exp.title': 'Dari survei lapangan sampai server produksi.',
+
+    'exp.roleIb.date': 'Okt 2026 – Sekarang',
+    'exp.roleIb.title': 'Fullstack & Cloud Engineer',
+    'exp.roleIb.org': 'PT Istana Block Purwakarta',
+    'exp.roleIb.desc':
+      'Bangun ulang website pabrik dari WordPress ke Next.js di Cloudflare Workers, lengkap dengan Paving Designer 2D/3D serta aplikasi operasional dan keuangan staf.',
 
     'exp.role0.date': 'Jul 2026 – Sekarang',
     'exp.role0.title': 'Infrastructure & Fullstack Engineer',
