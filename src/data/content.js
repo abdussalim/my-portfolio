@@ -6,7 +6,7 @@ export const ORIGINS_PROJECTS = [
     code: 'IOT · 01',
     name: 'Bahinak Project',
     image: '/img/projects/bahinak-instagram.webp',
-    mediaClass: 'work-media-poster media-bg-bahinak',
+    mediaClass: 'work-media-cover',
     url: 'https://www.instagram.com/p/B3psNzPhYep/?img_index=2',
     tags: ['Sensors', 'IoT', 'Web Dashboard'],
     kicker: { en: 'IoT Air Quality Monitor', id: 'Pemantau Udara IoT' },
@@ -15,8 +15,8 @@ export const ORIGINS_PROJECTS = [
       id: 'Rangkaian sensor kualitas udara yang langsung kirim data ke dashboard web, proyek masa kuliah.',
     },
     alt: {
-      en: 'Bahinak Project air quality IoT poster',
-      id: 'Poster sistem kualitas udara IoT Bahinak Project',
+      en: 'Isometric illustration of Bahinak Project air quality sensor PCB streaming telemetry to a web dashboard',
+      id: 'Ilustrasi isometrik rangkaian sensor kualitas udara Bahinak Project yang mengirim data ke dashboard web',
     },
   },
   {
@@ -24,7 +24,7 @@ export const ORIGINS_PROJECTS = [
     code: 'IOT · 02',
     name: "Google's Motobike",
     image: '/img/projects/motorcycle-assistant.webp',
-    mediaClass: 'work-media-contain media-bg-white',
+    mediaClass: 'work-media-cover',
     url: 'https://drive.google.com/file/d/1ZbSLP3XSisBeTnsXE7NtFlgtudwacsfF/view',
     tags: ['ESP8266', 'Relay', 'Adafruit IO'],
     kicker: { en: 'Voice-Triggered Ignition', id: 'Starter Motor via Suara' },
@@ -33,8 +33,8 @@ export const ORIGINS_PROJECTS = [
       id: 'Nyalakan motor lewat perintah suara Google Assistant pakai NodeMCU ESP8266, modul relay, IFTTT, dan Adafruit IO.',
     },
     alt: {
-      en: 'Voice controlled motorcycle NodeMCU relay architecture diagram',
-      id: 'Skema kontrol motor via suara dengan NodeMCU dan relay',
+      en: 'Isometric illustration of voice assistant triggering a NodeMCU ESP8266 and dual relay to start a motorcycle',
+      id: 'Ilustrasi isometrik perintah suara memicu NodeMCU ESP8266 dan modul relay untuk menyalakan motor',
     },
   },
   {
@@ -51,8 +51,8 @@ export const ORIGINS_PROJECTS = [
       id: 'Pemindai QR sederhana untuk cek detail dan harga barang dengan cepat.',
     },
     alt: {
-      en: 'QR Code Goods Scanner prototype',
-      id: 'Prototipe QR Code Goods Scanner',
+      en: 'Isometric illustration of a smartphone scanning a QR code on a goods package to show specs and price',
+      id: 'Ilustrasi isometrik smartphone memindai kode QR pada paket barang untuk menampilkan detail dan harga',
     },
   },
 ];
