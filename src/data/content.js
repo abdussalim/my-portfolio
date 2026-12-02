@@ -142,10 +142,8 @@ export const translations = {
     'modal.zoomHint': 'Click diagram to view full size',
     'modal.evidence': 'Screens & demo',
     'modal.stack': 'Stack',
-    'modal.links': 'Links',
     'modal.prev': 'Previous',
     'modal.next': 'Next',
-    'modal.close': 'Close',
     'modal.openPage': 'Full page',
     'works.seeAll': 'Browse full archive',
 
@@ -294,10 +292,8 @@ export const translations = {
     'modal.zoomHint': 'Klik diagram untuk lihat ukuran penuh',
     'modal.evidence': 'Tampilan & demo',
     'modal.stack': 'Teknologi',
-    'modal.links': 'Tautan',
     'modal.prev': 'Sebelumnya',
     'modal.next': 'Berikutnya',
-    'modal.close': 'Tutup',
     'modal.openPage': 'Halaman penuh',
     'works.seeAll': 'Lihat arsip lengkap',
 

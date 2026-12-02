@@ -81,7 +81,6 @@ function getStatusBadgeHtml(status) {
 }
 
 function getMediaFrameClass(src) {
-  if (src.includes('instrumeta-card')) return 'work-media-contain media-bg-warm';
   if (src.includes('my-publication-card')) return 'work-media-contain media-bg-white';
   return 'work-media-cover';
 }
