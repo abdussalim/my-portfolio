@@ -83,15 +83,15 @@ export const dkn: Project = {
         id: "Landing page desktop DKN"
       },
       caption: {
-        en: "Public landing page with clinic workspace preview.",
-        id: "Landing page publik dengan pratinjau aplikasi klinik."
+        en: "Live public landing page (dkn.instrumeta.id) with clinic workspace preview.",
+        id: "Landing page publik live (dkn.instrumeta.id) dengan pratinjau aplikasi klinik."
       }
     },
     {
       kind: "image",
       src: "/work/dkn/dkn-landing-mobile.webp",
-      width: 780,
-      height: 1250,
+      width: 390,
+      height: 844,
       alt: {
         en: "DKN mobile landing page",
         id: "Landing page mobile DKN"

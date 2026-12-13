@@ -13,10 +13,14 @@ import { getDeviceTier, getRenderQuality, probeDeviceTier } from './perf/deviceT
 
 getDeviceTier(); // sets <html data-tier> from the cheap signals right away; refined after the WebGL probe
 
+const VALID_FILTERS = new Set(['all', 'product', 'client', 'research', 'origins']);
+const initialFilterParam = new URLSearchParams(window.location.search).get('filter');
 let currentLang = localStorage.getItem('portfolio-language') === 'id' ? 'id' : 'en';
 let currentMood = 'day';
-let currentFilter = 'all';
+let currentFilter = VALID_FILTERS.has(initialFilterParam) ? initialFilterParam : 'all';
 let activeCaseSlug = null;
+let lastModalTrigger = null;
+let lastLightboxTrigger = null;
 let cityMap = null;
 let showcaseHandle = null;
 let showcaseToken = 0;
@@ -94,10 +98,14 @@ function renderProjectCard(project, isFeatured) {
   const hasRichCase = project.caseStudy !== false;
   const ctaLabel = hasRichCase ? t('works.caseStudy') : t('works.overview');
 
+  const imgW = project.image.width || 1440;
+  const imgH = project.image.height || 900;
+
   return `
     <article class="work-card ${isFeatured ? 'work-card-featured' : ''}" id="work-${escapeHtml(project.slug)}" data-project-slug="${escapeHtml(project.slug)}">
       <button class="work-media work-media-trigger ${mediaClass}" type="button" data-open-case="${escapeHtml(project.slug)}" aria-label="${escapeHtml(ctaLabel)}: ${escapeHtml(project.name)}">
-        <img src="${escapeHtml(project.image.src)}" alt="${escapeHtml(loc(project.image.alt))}" loading="${isFeatured ? 'eager' : 'lazy'}" decoding="async">
+        <img src="${escapeHtml(project.image.src)}" width="${imgW}" height="${imgH}" alt="${escapeHtml(loc(project.image.alt))}" loading="${isFeatured ? 'eager' : 'lazy'}" decoding="async">
+        <span class="work-media-cue" aria-hidden="true">${escapeHtml(ctaLabel)} →</span>
       </button>
       <div class="work-body">
         <div class="work-meta-row">
@@ -147,7 +155,7 @@ function renderProjectCard(project, isFeatured) {
 }
 
 function renderOriginCard(item) {
-  const mediaInner = `<img src="${escapeHtml(item.image)}" alt="${escapeHtml(loc(item.alt))}" loading="lazy" decoding="async">`;
+  const mediaInner = `<img src="${escapeHtml(item.image)}" width="1280" height="800" alt="${escapeHtml(loc(item.alt))}" loading="lazy" decoding="async">`;
   const mediaMarkup = item.url
     ? `<a class="work-media ${item.mediaClass}" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer">${mediaInner}</a>`
     : `<div class="work-media ${item.mediaClass}">${mediaInner}</div>`;
@@ -398,10 +406,12 @@ function renderCaseStudyModal(slug) {
               }
               if (item.kind === 'image') {
                 const cap = loc(item.caption) || loc(item.alt);
+                const mw = item.width || 1440;
+                const mh = item.height || 900;
                 return `
                   <figure class="case-media-card">
                     <button class="case-zoom-trigger" type="button" data-zoom-src="${escapeHtml(item.src)}" data-zoom-caption="${escapeHtml(cap)}">
-                      <img src="${escapeHtml(item.src)}" alt="${escapeHtml(loc(item.alt))}" loading="lazy" decoding="async">
+                      <img src="${escapeHtml(item.src)}" width="${mw}" height="${mh}" alt="${escapeHtml(loc(item.alt))}" loading="lazy" decoding="async">
                     </button>
                     <figcaption>${escapeHtml(cap)}</figcaption>
                   </figure>`;
@@ -505,9 +515,16 @@ function renderCaseStudyModal(slug) {
     </section>
   `;
 
+  const wasClosed = caseModal.hidden;
+  if (wasClosed && document.activeElement instanceof HTMLElement) {
+    lastModalTrigger = document.activeElement;
+  }
   caseSheet.scrollTop = 0;
   caseModal.hidden = false;
   document.body.classList.add('modal-open');
+  if (wasClosed) {
+    document.getElementById('case-close-btn')?.focus({ preventScroll: true });
+  }
   // Auto-mount 3D immediately only for projects without a workflow diagram; diagram projects mount 3D lazily when the user taps the 3D tab.
   if (!hasDiagram && canShow3d) mountModalShowcase(slug);
 
@@ -523,7 +540,7 @@ function renderCaseStudyModal(slug) {
   }
 
   if (window.location.hash !== `#case/${slug}`) {
-    window.history.replaceState(null, '', `#case/${slug}`);
+    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#case/${slug}`);
   }
 }
 
@@ -536,25 +553,37 @@ function closeCaseModal() {
   caseBody.querySelectorAll('video').forEach((v) => v.pause());
   cityMap?.onModalClosed();
   if (window.location.hash.startsWith('#case/')) {
-    window.history.replaceState(null, '', '#works');
+    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#works`);
   }
+  if (lastModalTrigger && lastModalTrigger.isConnected) {
+    lastModalTrigger.focus({ preventScroll: true });
+  }
+  lastModalTrigger = null;
 }
 
 function openLightbox(src, caption, isDark = false) {
   if (!lightbox || !lightboxImg) return;
+  if (lightbox.hidden && document.activeElement instanceof HTMLElement) {
+    lastLightboxTrigger = document.activeElement;
+  }
   lightboxImg.src = src;
   lightboxImg.alt = caption || '';
   lightbox.classList.toggle('is-dark-media', Boolean(isDark));
   if (lightboxCaption) lightboxCaption.textContent = caption || '';
   lightbox.hidden = false;
   document.body.classList.add('lightbox-open');
+  lightbox.querySelector('.lightbox-close')?.focus({ preventScroll: true });
 }
 
 function closeLightbox() {
-  if (!lightbox) return;
+  if (!lightbox || lightbox.hidden) return;
   lightbox.hidden = true;
   document.body.classList.remove('lightbox-open');
   if (lightboxImg) lightboxImg.src = '';
+  if (lastLightboxTrigger && lastLightboxTrigger.isConnected) {
+    lastLightboxTrigger.focus({ preventScroll: true });
+  }
+  lastLightboxTrigger = null;
 }
 
 function updateMoodButtonText() {
@@ -597,19 +626,39 @@ function applyLanguage(lang) {
   }
 }
 
-function setWorkFilter(filterName) {
+function setWorkFilter(filterName, syncUrl = true) {
+  if (!VALID_FILTERS.has(filterName)) return;
   currentFilter = filterName;
   filterButtons.forEach((btn) => {
     const active = btn.dataset.workFilter === filterName;
     btn.classList.toggle('is-active', active);
     btn.setAttribute('aria-selected', String(active));
+    btn.tabIndex = active ? 0 : -1;
   });
+  if (syncUrl) {
+    const url = new URL(window.location.href);
+    if (filterName === 'all') url.searchParams.delete('filter');
+    else url.searchParams.set('filter', filterName);
+    window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+  }
   renderWorksGrid();
 }
 
-// Initialize language, grid & year
+// Initialize language, filter state, grid & year
 // The static HTML is already the English copy, so only a stored Indonesian preference needs a first pass.
 if (currentLang !== 'en') applyLanguage(currentLang);
+if (currentFilter !== 'all') {
+  filterButtons.forEach((btn) => {
+    const active = btn.dataset.workFilter === currentFilter;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-selected', String(active));
+    btn.tabIndex = active ? 0 : -1;
+  });
+} else {
+  filterButtons.forEach((btn) => {
+    btn.tabIndex = btn.dataset.workFilter === 'all' ? 0 : -1;
+  });
+}
 
 // The works grid is below the fold: build it when it is about to scroll into view (or on first use) instead of at startup.
 if (worksMount) {
@@ -648,10 +697,55 @@ navItems.forEach((link) => {
   });
 });
 
-// Works filter buttons
-filterButtons.forEach((btn) => {
+// Works filter buttons + WAI-ARIA tablist Arrow/Home/End keyboard navigation
+const filterList = Array.from(filterButtons);
+filterList.forEach((btn, idx) => {
   btn.addEventListener('click', () => setWorkFilter(btn.dataset.workFilter));
+  btn.addEventListener('keydown', (e) => {
+    let next = -1;
+    if (e.key === 'ArrowRight') next = (idx + 1) % filterList.length;
+    else if (e.key === 'ArrowLeft') next = (idx - 1 + filterList.length) % filterList.length;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = filterList.length - 1;
+    if (next !== -1) {
+      e.preventDefault();
+      filterList[next].focus();
+      setWorkFilter(filterList[next].dataset.workFilter);
+    }
+  });
 });
+
+// Sticky header scroll elevation & active-section scroll-spy
+const siteHeader = document.getElementById('site-header');
+const updateHeaderScroll = () => {
+  siteHeader?.classList.toggle('is-scrolled', window.scrollY > 12);
+};
+updateHeaderScroll();
+window.addEventListener('scroll', updateHeaderScroll, { passive: true });
+
+if ('IntersectionObserver' in window && navItems.length) {
+  const sectionMap = new Map();
+  navItems.forEach((link) => {
+    const id = link.getAttribute('href')?.replace(/^#/, '');
+    const target = id ? document.getElementById(id) : null;
+    if (target) sectionMap.set(target, link);
+  });
+  const spy = new IntersectionObserver(
+    (entries) => {
+      const visible = entries.filter((e) => e.isIntersecting).sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
+      if (!visible) return;
+      const activeLink = sectionMap.get(visible.target);
+      navItems.forEach((lnk) => {
+        const on = lnk === activeLink;
+        lnk.classList.toggle('is-active', on);
+        if (on) lnk.setAttribute('aria-current', 'location');
+        else lnk.removeAttribute('aria-current');
+      });
+    },
+    { rootMargin: '-32% 0px -54% 0px', threshold: [0, 0.2, 0.5] }
+  );
+  sectionMap.forEach((_lnk, el) => spy.observe(el));
+}
 
 // Delegated clicks for opening Case Study modal & Lightbox zoom
 worksMount?.addEventListener('click', (event) => {

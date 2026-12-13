@@ -77,11 +77,12 @@ function el(d, tag, cls, key, pair, extra = '') {
 
 function header(d) {
   const nav = (href, key, fallback) => `<li><a class="nav-item" href="${href}"${d.text(key, { en: d.d.en[key], id: d.d.id[key] })[0]}>${esc(d.d.en[key] ?? fallback)}</a></li>`;
-  return `<header class="site-header" id="site-header">
+  return `<a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="site-header" id="site-header">
     <div class="shell header-inner">
       <a class="brand" href="/" aria-label="Abdus Salim home">
         <span class="brand-mark" aria-hidden="true"></span>
-        <span class="brand-name">Abdus Salim</span>
+        <span class="brand-name" translate="no">Abdus Salim</span>
         <span class="brand-role" data-i18n="nav.role">${esc(d.d.en['nav.role'])}</span>
       </a>
 
@@ -139,7 +140,7 @@ function page({ d, title, description, canonical, ogImage, ogImageAlt, jsonLd, b
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="${desc}">
-  <meta name="theme-color" content="#ECEFF2">
+  <meta name="theme-color" content="#EEF2F7">
   <title>${t}</title>
 
   <link rel="canonical" href="${canonical}">
@@ -377,7 +378,7 @@ function caseStudyPage(p) {
       </footer>`);
 
   const backKey = d.text('ui.back', L('work', 'back'));
-  const main = `<main id="top" class="cs-page">
+  const main = `<main id="main-content" tabindex="-1" class="cs-page">
     <article class="shell">
       <a class="cs-back" href="/work/"><span aria-hidden="true">←</span> <span${backKey[0]}>${backKey[1]}</span></a>
 
@@ -494,7 +495,7 @@ function indexPage() {
   d.set('meta.title', labels.en.workIndex.metaTitle, labels.id.workIndex.metaTitle);
 
   const backKey = d.text('ui.home', { en: 'Home', id: 'Beranda' });
-  const body = `<main id="top" class="cs-page">
+  const body = `<main id="main-content" tabindex="-1" class="cs-page">
     <section class="shell">
       <a class="cs-back" href="/"><span aria-hidden="true">←</span> <span${backKey[0]}>${backKey[1]}</span></a>
       <header class="wk-head">

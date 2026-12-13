@@ -198,12 +198,12 @@ export const sobatpart: Project = {
       width: 1440,
       height: 900,
       alt: {
-        en: "Live SobatPart catalog filtered by Filter category",
-        id: "Katalog live SobatPart dengan filter kategori Filter"
+        en: "Live SobatPart catalog showing standardized 4:3 brand product cards and category filters",
+        id: "Katalog live SobatPart menampilkan kartu produk 4:3 berstandar merek dan filter kategori"
       },
       caption: {
-        en: "Live catalog with brand/category filters and part number listings.",
-        id: "Katalog live lengkap dengan filter merek, kategori, dan nomor part."
+        en: "Live catalog with standardized 4:3 product cards, stock badges, and brand/category filters.",
+        id: "Katalog live dengan foto produk 4:3 berstandar merek, status stok, serta filter merek & kategori."
       }
     },
     {
@@ -238,14 +238,14 @@ export const sobatpart: Project = {
       kind: "image",
       src: "/work/sobatpart/mkt-produk-detail.webp",
       width: 1440,
-      height: 880,
+      height: 900,
       alt: {
-        en: "Product page with verified fit banner and alternate part numbers",
-        id: "Halaman produk dengan penanda cocok unit dan nomor part alternatif"
+        en: "Live SobatPart product detail page showing zoomable 4:3 SANY Radiator Fan photo, stock status, and description",
+        id: "Halaman detail produk live SobatPart dengan foto 4:3 Radiator Fan SANY yang bisa diperbesar, status stok, dan deskripsi"
       },
       caption: {
-        en: "Product detail with verified-fit indicator and alternative part numbers.",
-        id: "Detail produk lengkap dengan penanda cocok unit dan nomor alternatif."
+        en: "Live product detail with zoomable 4:3 multi-angle photo, stock status, and alternate part numbers.",
+        id: "Detail produk live lengkap dengan foto 4:3 multi-sudut yang bisa diperbesar, stok, dan nomor pengganti."
       }
     },
     {

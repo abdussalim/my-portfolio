@@ -59,6 +59,7 @@ export const ORIGINS_PROJECTS = [
 
 export const translations = {
   en: {
+    'nav.skip': 'Skip to main content',
     'nav.works': 'Works',
     'nav.experience': 'Experience',
     'nav.contact': 'Contact',
@@ -194,11 +195,11 @@ export const translations = {
     'contact.location': 'Jakarta, Indonesia · Remote-ready',
 
     'form.name': 'Name',
-    'form.namePlaceholder': 'Your name',
+    'form.namePlaceholder': 'Your name…',
     'form.email': 'Email',
     'form.emailPlaceholder': 'you@company.com',
     'form.message': 'Message',
-    'form.messagePlaceholder': 'Tell me about the role or project...',
+    'form.messagePlaceholder': 'Tell me about the role or project…',
     'form.submit': 'Send message',
     'form.sending': 'Sending…',
     'form.success': 'Sent! I will reply soon.',
@@ -209,6 +210,7 @@ export const translations = {
   },
 
   id: {
+    'nav.skip': 'Langsung ke konten utama',
     'nav.works': 'Karya',
     'nav.experience': 'Pengalaman',
     'nav.contact': 'Kontak',
@@ -344,11 +346,11 @@ export const translations = {
     'contact.location': 'Jakarta, Indonesia · Siap Remote',
 
     'form.name': 'Nama',
-    'form.namePlaceholder': 'Nama Anda',
+    'form.namePlaceholder': 'Nama Anda…',
     'form.email': 'Email',
     'form.emailPlaceholder': 'nama@perusahaan.com',
     'form.message': 'Pesan',
-    'form.messagePlaceholder': 'Ceritakan sedikit soal posisi atau proyeknya...',
+    'form.messagePlaceholder': 'Ceritakan sedikit soal posisi atau proyeknya…',
     'form.submit': 'Kirim pesan',
     'form.sending': 'Mengirim…',
     'form.success': 'Terkirim! Nanti saya balas secepatnya.',
