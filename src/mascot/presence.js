@@ -30,9 +30,14 @@ export function initPresence({ projects, t }) {
   let activeLeaper = null;
   let leapToken = 0;
 
+  const observers = [];
+  let greetTimer = 0;
+  let heroFlipClick = null;
+
   if (hero) {
     const greet = () => { hero.m.hop(); hero.m.say(t('mascot.greeting'), { duration: 4500 }); };
-    window.setTimeout(() => { hero.m.emote('!'); greet(); }, 700);
+    greetTimer = window.setTimeout(() => { hero.m.emote('!'); greet(); }, 700);
+    heroFlipClick = greet;
     hero.el.querySelector('.mascot__flip')?.addEventListener('click', greet);
   }
 
@@ -343,10 +348,12 @@ export function initPresence({ projects, t }) {
   if ('IntersectionObserver' in window) {
     const watch = (el, key, rootMargin) => {
       if (!el) return;
-      new IntersectionObserver((entries) => {
+      const obs = new IntersectionObserver((entries) => {
         vis[key] = entries[entries.length - 1].isIntersecting;
         update();
-      }, { rootMargin }).observe(el);
+      }, { rootMargin });
+      obs.observe(el);
+      observers.push(obs);
     };
     watch(hero?.el, 'hero', '-72px 0px 0px 0px');
     const contactBand = document.getElementById('contact');
@@ -362,17 +369,20 @@ export function initPresence({ projects, t }) {
       }
     }, { rootMargin: '-40% 0px -40% 0px' });
     SECTIONS.forEach((id) => { const s = document.getElementById(id); if (s) io.observe(s); });
+    observers.push(io);
 
-    if (contact) {
+    if (contact && contactBand) {
       let spoken = false;
-      new IntersectionObserver((entries) => {
+      const cObs = new IntersectionObserver((entries) => {
         if (spoken || !entries[entries.length - 1].isIntersecting) return;
         spoken = true;
         window.setTimeout(() => {
           contact.m.hop();
           contact.m.say(t('mascot.contact'), { duration: 6000 });
         }, 500);
-      }, { threshold: 0.35 }).observe(contactBand);
+      }, { threshold: 0.35 });
+      cObs.observe(contactBand);
+      observers.push(cObs);
     }
   }
 
@@ -396,5 +406,19 @@ export function initPresence({ projects, t }) {
     else if (companionOn) compMascot?.turn({ ms: 1400 });
   }
 
-  return { react, leapInto, leapBack, look, refreshText };
+  function destroy() {
+    clearTimeout(greetTimer);
+    clearTimeout(bubbleTimer);
+    Object.values(sayTimers).forEach((id) => clearTimeout(id));
+    observers.forEach((o) => o.disconnect());
+    if (hero && heroFlipClick) hero.el.querySelector('.mascot__flip')?.removeEventListener('click', heroFlipClick);
+    mobileMq.removeEventListener('change', ensureHalfBody);
+    clearLeaper();
+    compMascot?.destroy?.();
+    comp?.remove();
+    comp = null;
+    compMascot = null;
+  }
+
+  return { react, leapInto, leapBack, look, refreshText, destroy };
 }

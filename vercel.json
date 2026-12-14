@@ -1,7 +1,7 @@
 {
-  "framework": "vite",
+  "framework": "nextjs",
   "buildCommand": "npm run build",
-  "outputDirectory": "dist",
+  "outputDirectory": "out",
   "headers": [
     {
       "source": "/fonts/(.*)",

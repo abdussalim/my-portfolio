@@ -89,11 +89,12 @@ export function initCityMap({ projects, t, loc, openCase, react, leapInto, leapB
   }
   staticPositions();
   placePins();
-  new ResizeObserver(() => {
+  const ro = new ResizeObserver(() => {
     if (!live) staticPositions();
     placePins();
     positionTip();
-  }).observe(viewport);
+  });
+  ro.observe(viewport);
 
   function getClientPoint(slug) {
     const pos = pinPos.get(slug);
@@ -210,19 +211,22 @@ export function initCityMap({ projects, t, loc, openCase, react, leapInto, leapB
     city?.focusProject(slug);
   }
 
+  const ac = new AbortController();
+  const { signal } = ac;
+
   // ---------------------------------------------------------------- chips (roving tabindex toolbar)
   chips.forEach((c, i) => {
     c.tabIndex = i === 0 ? 0 : -1;
     const slug = c.dataset.project;
-    c.addEventListener('click', () => select(slug));
+    c.addEventListener('click', () => select(slug), { signal });
     c.addEventListener('focus', () => {
       chips.forEach((o) => { o.tabIndex = o === c ? 0 : -1; });
       hot.chip = slug;
       refresh();
-    });
-    c.addEventListener('blur', () => { if (hot.chip === slug) { hot.chip = null; refresh(); } });
-    c.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') { hot.chip = slug; refresh(); } });
-    c.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse' && document.activeElement !== c && hot.chip === slug) { hot.chip = null; refresh(); } });
+    }, { signal });
+    c.addEventListener('blur', () => { if (hot.chip === slug) { hot.chip = null; refresh(); } }, { signal });
+    c.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') { hot.chip = slug; refresh(); } }, { signal });
+    c.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse' && document.activeElement !== c && hot.chip === slug) { hot.chip = null; refresh(); } }, { signal });
     c.addEventListener('keydown', (e) => {
       const k = e.key;
       let n = -1;
@@ -234,7 +238,7 @@ export function initCityMap({ projects, t, loc, openCase, react, leapInto, leapB
       e.preventDefault();
       chips[n].focus();
       chips[n].scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    });
+    }, { signal });
   });
 
   // ---------------------------------------------------------------- lazy 3D (P1 deferral model)
@@ -274,26 +278,42 @@ export function initCityMap({ projects, t, loc, openCase, react, leapInto, leapB
   }
   const withCity = (fn) => (city ? fn(city) : loadCity().then((c) => c && fn(c)));
 
+  let destroyed = false;
+  let scheduledCleanup = () => {};
+
   function schedule() {
-    const showLoadButton = () => { if (loadBtn && !cityPromise) loadBtn.hidden = false; };
+    const showLoadButton = () => { if (loadBtn && !cityPromise && !destroyed) loadBtn.hidden = false; };
     if (getDeviceTier() === 'low') { showLoadButton(); return; }
     const start = () => {
+      if (destroyed) return;
       if (probeDeviceTier() === 'low') showLoadButton();
       else loadCity();
     };
-    ['pointerenter', 'pointerdown', 'focusin'].forEach((type) => shell.addEventListener(type, start, { once: true, passive: true }));
-    ['scroll', 'wheel', 'pointermove', 'pointerdown', 'keydown', 'touchstart'].forEach((type) => window.addEventListener(type, start, { once: true, passive: true }));
+    const shellEvs = ['pointerenter', 'pointerdown', 'focusin'];
+    const winEvs = ['scroll', 'wheel', 'pointermove', 'pointerdown', 'keydown', 'touchstart'];
+    shellEvs.forEach((type) => shell.addEventListener(type, start, { once: true, passive: true }));
+    winEvs.forEach((type) => window.addEventListener(type, start, { once: true, passive: true }));
+    let idleTimer = 0;
+    let io = null;
     const afterLoad = new Promise((resolve) => {
-      const idle = () => window.setTimeout(() => ('requestIdleCallback' in window ? window.requestIdleCallback(resolve, { timeout: 3000 }) : resolve()), 10000);
+      const idle = () => {
+        idleTimer = window.setTimeout(() => ('requestIdleCallback' in window ? window.requestIdleCallback(resolve, { timeout: 3000 }) : resolve()), 10000);
+      };
       if (document.readyState === 'complete') idle();
       else window.addEventListener('load', idle, { once: true });
     });
     const nearViewport = new Promise((resolve) => {
       if (!('IntersectionObserver' in window)) return resolve();
-      const io = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) { io.disconnect(); resolve(); } }, { rootMargin: '0px 0px 600px 0px' });
+      io = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) { io.disconnect(); resolve(); } }, { rootMargin: '0px 0px 600px 0px' });
       io.observe(shell);
     });
     Promise.all([afterLoad, nearViewport]).then(start);
+    scheduledCleanup = () => {
+      window.clearTimeout(idleTimer);
+      io?.disconnect();
+      shellEvs.forEach((type) => shell.removeEventListener(type, start));
+      winEvs.forEach((type) => window.removeEventListener(type, start));
+    };
   }
   loadBtn?.addEventListener('click', loadCity);
   schedule();
@@ -306,8 +326,10 @@ export function initCityMap({ projects, t, loc, openCase, react, leapInto, leapB
     const lbl = $('rig-mood-label');
     if (lbl) lbl.textContent = isOps ? t('rig.modeDay') : t('rig.modeOps');
   }
-  moodBtn?.addEventListener('click', () => withCity((c) => c.toggleMood()));
-  resetBtn?.addEventListener('click', () => { active = null; refresh(); withCity((c) => c.resetView()); });
+  const onMoodClick = () => withCity((c) => c.toggleMood());
+  const onResetClick = () => { active = null; refresh(); withCity((c) => c.resetView()); };
+  moodBtn?.addEventListener('click', onMoodClick);
+  resetBtn?.addEventListener('click', onResetClick);
   updateMood();
 
   function refreshI18n() {
@@ -316,5 +338,19 @@ export function initCityMap({ projects, t, loc, openCase, react, leapInto, leapB
     if (tipSlug && !tip.hidden) showTip(tipSlug);
   }
 
-  return { onModalClosed, onCaseShown, updateMood: refreshI18n };
+  function destroy() {
+    destroyed = true;
+    ac.abort();
+    scheduledCleanup();
+    ro.disconnect();
+    loadBtn?.removeEventListener('click', loadCity);
+    moodBtn?.removeEventListener('click', onMoodClick);
+    resetBtn?.removeEventListener('click', onResetClick);
+    layer.remove();
+    city?.destroy?.();
+    city = null;
+    shell.classList.remove('is-live', 'is-loading');
+  }
+
+  return { onModalClosed, onCaseShown, updateMood: refreshI18n, destroy };
 }

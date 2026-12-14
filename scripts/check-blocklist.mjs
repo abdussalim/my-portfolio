@@ -4,7 +4,7 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 
 const ROOT = process.cwd();
-const roots = ["public", "src", "work", ...process.argv.slice(2)];
+const roots = ["public", "src", ...process.argv.slice(2)];
 
 const OWN_EMAIL = "abdussalimsan@gmail.com";
 
