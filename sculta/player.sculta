@@ -1,0 +1,66 @@
+# player — the site owner as an original chibi, toy-like village hero (black blazer, black tee, side-swept fringe)
+# Front faces -Y, feet on z=0, total height ~1.7, head ~1/3 of it. Six animatable parts, each pivoted at its joint.
+# Left/right are the character's own: left = +X, right = -X.
+
+
+_hipz = 0.58
+_neckz = 1.06
+_shz = 0.97
+_shx = 0.30
+
+# ---------------- body (blazer + tee + hips), pivot at the hips
+_torso = box(0.46, 0.30, 0.50, z0=0.53) | bevel(vertical, 0.08, segs=2) | mat("blazer", color=(0.10,0.10,0.12), roughness=0.75)
+_shoulders = cyl(0.10, 0.50, segs=14, axis=x, at=(0, 0, 0.95)) | mat("blazer", color=(0.10,0.10,0.12), roughness=0.75)
+_hips = box(0.40, 0.26, 0.12, z0=0.50) | bevel(vertical, 0.06) | mat("trousers", color=(0.09,0.09,0.11), roughness=0.8)
+_tee_v = extrude2d([(-0.10, 1.04), (0.10, 1.04), (0, 0.76)], -0.012, 0.012) | rot(90, 0, 0) | move(0, -0.148, 0) | mat("tee", color=(0.05,0.05,0.06), roughness=0.85)
+_lapel_l = extrude2d([(0.10, 1.045), (0.16, 1.0), (0.012, 0.75), (0, 0.765)], -0.012, 0.012) | rot(90, 0, 0) | move(0, -0.158, 0) | mat("lapel", color=(0.16,0.16,0.19), roughness=0.6)
+_lapel_r = extrude2d([(-0.10, 1.045), (-0.16, 1.0), (-0.012, 0.75), (0, 0.765)], -0.012, 0.012) | rot(90, 0, 0) | move(0, -0.158, 0) | mat("lapel", color=(0.16,0.16,0.19), roughness=0.6)
+_collar = cyl(0.085, 0.05, segs=16, z0=1.02) | mat("tee", color=(0.05,0.05,0.06), roughness=0.85)
+_button = cyl(0.018, 0.02, segs=10, axis=y, at=(0, -0.155, 0.70)) | mat("lapel", color=(0.16,0.16,0.19), roughness=0.6)
+_pockets = union([box(0.11, 0.03, 0.03, at=(0.12, -0.145, 0.64)), box(0.11, 0.03, 0.03, at=(-0.12, -0.145, 0.64))]) | mat("lapel", color=(0.16,0.16,0.19), roughness=0.6)
+player_body = union([_torso, _shoulders, _hips, _tee_v, _lapel_l, _lapel_r, _collar, _button, _pockets]) | pivot((0, 0, _hipz))
+
+# ---------------- legs (trouser leg + shoe), pivot at the hip joints
+def leg(sx) = union([
+  cyl(0.095, 0.52, segs=14, z0=0.08, at=(sx * 0.105, 0, 0)) | mat("trousers", color=(0.09,0.09,0.11), roughness=0.8),
+  sphere(0.095, segs=14, rings=8, at=(sx * 0.105, 0, 0.60)) | mat("trousers", color=(0.09,0.09,0.11), roughness=0.8),
+  box(0.15, 0.25, 0.10, z0=0, at=(sx * 0.105, -0.04, 0)) | bevel(vertical, 0.06, segs=2) | mat("shoe", color=(0.04,0.04,0.05), roughness=0.4)
+])
+player_leg_l = leg(1) | pivot((0.105, 0, _hipz))
+player_leg_r = leg(-1) | pivot((-0.105, 0, _hipz))
+
+# ---------------- arms (sleeve + hand), pivot at the shoulders; built hanging from the origin, tilted out, moved
+def arm(sx) = union([
+  cyl(0.072, 0.40, segs=14, z0=-0.42) | mat("blazer", color=(0.10,0.10,0.12), roughness=0.75),
+  sphere(0.078, segs=14, rings=8) | mat("blazer", color=(0.10,0.10,0.12), roughness=0.75),
+  cyl(0.074, 0.03, segs=14, z0=-0.43) | mat("tee", color=(0.05,0.05,0.06), roughness=0.85),
+  sphere(0.068, segs=12, rings=8, at=(0, 0, -0.48)) | scale(1, 0.85, 1.05) | mat("skin", color=(0.98,0.84,0.72), roughness=0.7)
+]) | rot(0, sx * -5, 0) | move(sx * _shx, 0, _shz)
+player_arm_l = arm(1) | pivot((_shx, 0, _shz))
+player_arm_r = arm(-1) | pivot((-_shx, 0, _shz))
+
+# ---------------- head (head, face, hair), pivot at the neck
+_hc = 1.36
+_neck = cyl(0.06, 0.16, segs=12, z0=1.0) | mat("skin", color=(0.98,0.84,0.72), roughness=0.7)
+_skull = sphere(1, segs=20, rings=14) | scale(0.26, 0.24, 0.27) | move(0, 0, _hc) | mat("skin", color=(0.98,0.84,0.72), roughness=0.7)
+_ears = union([sphere(0.045, segs=10, rings=6, at=(0.255, 0.01, 1.32)), sphere(0.045, segs=10, rings=6, at=(-0.255, 0.01, 1.32))]) | mat("skin", color=(0.98,0.84,0.72), roughness=0.7)
+_eyes = union([box(0.056, 0.04, 0.095, at=(0.085, -0.212, 1.33)) | bevel(vertical, 0.015), box(0.056, 0.04, 0.095, at=(-0.085, -0.212, 1.33)) | bevel(vertical, 0.015)]) | mat("eye", color=(0.06,0.06,0.09), roughness=0.3)
+_shine = union([box(0.018, 0.02, 0.022, at=(0.097, -0.232, 1.357)), box(0.018, 0.02, 0.022, at=(-0.073, -0.232, 1.357))]) | mat("eye_white", color=(1,1,1), roughness=0.3)
+_brows = union([box(0.07, 0.03, 0.016, at=(0.09, -0.218, 1.415)), box(0.07, 0.03, 0.016, at=(-0.09, -0.218, 1.415))]) | mat("hair", color=(0.07,0.07,0.09), roughness=0.55)
+_blush = union([box(0.045, 0.02, 0.016, at=(0.135, -0.19, 1.27)), box(0.045, 0.02, 0.016, at=(-0.135, -0.19, 1.27))]) | mat("blush", color=(0.98,0.62,0.58), roughness=0.8)
+# hair cap with a diagonal, side-swept hairline (lower on the character's right, -X)
+_window = box(0.8, 0.5, 0.6) | rot(0, -14, 0) | move(0, -0.30, 1.145)
+_cap = sphere(1, segs=24, rings=16) | scale(0.29, 0.275, 0.30) | move(0, 0.025, 1.40)
+  | cut(_window)
+  | cut(box(0.8, 0.8, 0.3, at=(0, 0, 1.06)))
+  | cut(box(0.8, 0.3, 0.2, at=(0, -0.15, 1.18)))
+  | mat("hair", color=(0.07,0.07,0.09), roughness=0.55)
+# soft chunky fringe locks swept toward -X, tips hanging just below the hairline
+def lock(x0, z0, y0, sx, sz, roll, tilt=-28) = sphere(1, segs=10, rings=8) | scale(sx, 0.045, sz) | rot(tilt, 0, 0) | rot(0, roll, 0) | move(x0, y0, z0)
+_fringe = union([lock(0.15, 1.52, -0.19, 0.065, 0.10, -20), lock(0.05, 1.52, -0.21, 0.075, 0.12, -26), lock(-0.06, 1.50, -0.215, 0.075, 0.13, -30), lock(-0.17, 1.47, -0.195, 0.06, 0.12, -36, -22)]) | mat("hair", color=(0.07,0.07,0.09), roughness=0.55)
+def burn(sx) = sphere(1, segs=10, rings=8) | scale(0.035, 0.05, 0.085) | rot(0, sx * 8, 0) | move(sx * 0.255, -0.05, 1.37)
+_tufts = union([burn(1), burn(-1)]) | mat("hair", color=(0.07,0.07,0.09), roughness=0.55)
+def crown(x0, y0, z0, roll, back) = sphere(1, segs=10, rings=8) | scale(0.06, 0.04, 0.11) | rot(back, 0, 0) | rot(0, roll, 0) | move(x0, y0, z0)
+_crown = union([crown(0.03, 0.06, 1.66, 15, 50), crown(-0.07, 0.10, 1.64, -20, 60)]) | mat("hair", color=(0.07,0.07,0.09), roughness=0.55)
+_mouth = box(0.035, 0.02, 0.01, at=(0, -0.222, 1.225)) | mat("mouth", color=(0.62,0.34,0.30), roughness=0.7)
+player_head = union([_neck, _skull, _ears, _eyes, _shine, _brows, _blush, _mouth, _cap, _fringe, _tufts, _crown]) | pivot((0, 0, _neckz))

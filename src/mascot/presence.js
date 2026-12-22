@@ -355,10 +355,12 @@ export function initPresence({ projects, t }) {
       obs.observe(el);
       observers.push(obs);
     };
-    watch(hero?.el, 'hero', '-72px 0px 0px 0px');
+    // The 3D village counts as the hero: its player character is the mascot, so the 2D companion stays away there.
+    const heroZone = hero?.el ?? document.getElementById('village');
+    watch(heroZone, 'hero', '-72px 0px 0px 0px');
     const contactBand = document.getElementById('contact');
     watch(contact && contactBand, 'contact', '-72px 0px -35% 0px');
-    if (!hero) { vis.hero = false; update(); }
+    if (!heroZone) { vis.hero = false; update(); }
 
     const io = new IntersectionObserver((entries) => {
       for (const e of entries) {

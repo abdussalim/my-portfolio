@@ -1,0 +1,576 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { type Project, projects } from '@/content/projects';
+import { site } from '@/content/site';
+import { getDeviceTier, probeDeviceTier } from '@/perf/deviceTier.js';
+import { useLanguage } from './LanguageProvider';
+
+// Same slugs as HOUSES in src/village/layout.js, in the site's own order.
+const ON_MAP = new Set([
+  'edunusa',
+  'sobatpart',
+  'istana-block',
+  'asapify',
+  'mgmp',
+  'zaina-shop',
+  'instrumeta',
+  'heliyon-research',
+  'dkn',
+]);
+const mapProjects = projects.filter((p) => ON_MAP.has(p.slug));
+
+// Skill groups, same ids as SKILLS[].group in layout.js. Skill names come from the site's own lists.
+const SKILL_GROUPS = [
+  {
+    id: 'origins',
+    models: ['skill-microcontroller', 'skill-survey'],
+    tags: ['Physics', 'IoT', 'Microcontrollers', 'Sensors', 'GPS field survey', 'Spatial data'],
+  },
+  {
+    id: 'servers',
+    models: ['skill-server-rack', 'skill-containers'],
+    tags: ['Proxmox', 'Docker', 'Kubernetes', 'Argo CD', 'Cloudflare', 'AWS', 'GCP'],
+  },
+  {
+    id: 'delivery',
+    models: ['skill-pipeline', 'skill-vault'],
+    tags: ['GitHub Actions', 'Traefik', 'Kong', 'HashiCorp Vault', 'Terraform'],
+  },
+  {
+    id: 'apps',
+    models: ['skill-laptop', 'skill-database'],
+    tags: [
+      'React',
+      'Next.js',
+      'SvelteKit',
+      'TypeScript',
+      'Go',
+      'NestJS',
+      'PostgreSQL',
+      'Prometheus / Grafana',
+    ],
+  },
+] as const;
+const ROLES = ['roleIb', 'role0', 'role1', 'role2', 'role3'] as const;
+
+type Mode = 'pending' | 'loading' | 'live' | 'poster';
+type WorldApi = {
+  ready: Promise<void>;
+  setNight: (v: boolean) => void;
+  setLabels: (l: Record<string, string>) => void;
+  goTo: (id: string) => boolean;
+  interact: () => void;
+  close: () => void;
+  destroy: () => void;
+};
+
+/** Renderer settings per device tier. Phones keep the full 3D village: no shadows or bloom, pixel ratio capped. */
+function worldQuality(tier: string, forced: boolean) {
+  if (tier === 'high')
+    return { maxPixelRatio: 2, shadows: true, antialias: true, bloom: true, outlines: true, lowRes: false };
+  if (tier === 'mid')
+    return {
+      maxPixelRatio: 1.5,
+      shadows: false,
+      antialias: true,
+      bloom: false,
+      outlines: true,
+      lowRes: true,
+    };
+  return {
+    maxPixelRatio: forced ? 1 : 1.25,
+    shadows: false,
+    antialias: false,
+    bloom: false,
+    outlines: false,
+    lowRes: true,
+  };
+}
+
+function scrollToId(id: string) {
+  document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+export function VillageWorld({ openCase }: { openCase: (slug: string) => void }) {
+  const { lang, t, loc } = useLanguage();
+  const rootRef = useRef<HTMLElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const overlayRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const apiRef = useRef<WorldApi | null>(null);
+  const [mode, setMode] = useState<Mode>('pending');
+  const [progress, setProgress] = useState(0);
+  const [night, setNight] = useState(false);
+  const [want3d, setWant3d] = useState(false);
+  const [near, setNear] = useState<string | null>(null);
+  const [panel, setPanel] = useState<string | null>(null);
+  const [menu, setMenu] = useState(false);
+  const [moved, setMoved] = useState(false);
+
+  const labelText = useCallback(() => {
+    const out: Record<string, string> = {
+      about: t('village.about'),
+      experience: t('exp.kicker'),
+      contact: t('contact.kicker'),
+    };
+    for (const p of mapProjects) out[`project:${p.slug}`] = p.name;
+    for (const g of SKILL_GROUPS) out[`skills:${g.id}`] = t(`skills.${g.id}.short`);
+    return out;
+  }, [t]);
+  const labelRef = useRef(labelText);
+  labelRef.current = labelText;
+
+  // Mount the 3D village after the page has loaded. Low-tier devices get the board list unless they ask for 3D.
+  useEffect(() => {
+    const root = rootRef.current;
+    const canvas = canvasRef.current;
+    const overlay = overlayRef.current;
+    if (!root || !canvas || !overlay) return;
+    getDeviceTier();
+    let disposed = false;
+    let idle = 0;
+
+    const mount = () => {
+      if (disposed) return;
+      const tier = probeDeviceTier();
+      if (tier === 'low' && !want3d) {
+        setMode('poster');
+        return;
+      }
+      setMode('loading');
+      import('@/village/world.js')
+        .then(({ initVillage }) => {
+          if (disposed) return;
+          const api = initVillage({
+            canvas,
+            root,
+            overlay,
+            quality: worldQuality(tier, want3d),
+            reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+            labels: labelRef.current(),
+            onNear: (it: { id: string } | null) => setNear(it?.id ?? null),
+            onOpen: (id: string) => setPanel(id),
+            onProgress: setProgress,
+            onReady: () => setMode('live'),
+          }) as WorldApi;
+          apiRef.current = api;
+          if (window.location.search.includes('debug')) (window as unknown as { __village: WorldApi }).__village = api;
+          api.ready.catch((err: unknown) => {
+            console.warn('village: 3D unavailable, showing the board list', err);
+            setMode('poster');
+          });
+        })
+        .catch((err) => {
+          console.warn('village: 3D unavailable, showing the board list', err);
+          setMode('poster');
+        });
+    };
+
+    const schedule = () => {
+      if (typeof window.requestIdleCallback === 'function')
+        idle = window.requestIdleCallback(mount, { timeout: 1500 });
+      else idle = window.setTimeout(mount, 300);
+    };
+    if (document.readyState === 'complete') schedule();
+    else window.addEventListener('load', schedule, { once: true });
+
+    return () => {
+      disposed = true;
+      window.removeEventListener('load', schedule);
+      if (typeof window.cancelIdleCallback === 'function') window.cancelIdleCallback(idle);
+      window.clearTimeout(idle);
+      apiRef.current?.destroy();
+      apiRef.current = null;
+    };
+  }, [want3d]);
+
+  useEffect(() => {
+    apiRef.current?.setNight(night);
+  }, [night]);
+
+  useEffect(() => {
+    void lang;
+    apiRef.current?.setLabels(labelText());
+  }, [lang, labelText]);
+
+  useEffect(() => {
+    if (near) setMoved(true);
+  }, [near]);
+
+  // Focus the panel when it opens; Escape closes panel or menu.
+  useEffect(() => {
+    if (panel) panelRef.current?.focus({ preventScroll: true });
+  }, [panel]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (menu) setMenu(false);
+      else if (panel) closePanel();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  const closePanel = () => {
+    setPanel(null);
+    apiRef.current?.close();
+  };
+  const go = (id: string) => {
+    setMenu(false);
+    setMoved(true);
+    if (!apiRef.current?.goTo(id)) setPanel(id);
+  };
+
+  const menuEntries: { id: string; label: string }[] = [
+    { id: 'about', label: t('village.about') },
+    ...mapProjects.map((p) => ({ id: `project:${p.slug}`, label: p.name })),
+    ...SKILL_GROUPS.map((g) => ({ id: `skills:${g.id}`, label: t(`skills.${g.id}.short`) })),
+    { id: 'experience', label: t('exp.kicker') },
+    { id: 'contact', label: t('contact.kicker') },
+  ];
+  const nameOf = (id: string) => menuEntries.find((m) => m.id === id)?.label ?? '';
+
+  return (
+    <section
+      ref={rootRef}
+      className={`village is-${mode}${night ? ' is-night' : ''}`}
+      id="village"
+      aria-label={t('village.label')}
+    >
+      <canvas ref={canvasRef} className="village-canvas" role="img" aria-label={t('village.canvas')} />
+      <div ref={overlayRef} className="village-overlay" />
+
+      {/* Intro card: the page's heading, readable before and without the 3D */}
+      <div className={`village-intro${moved || panel ? ' is-tucked' : ''}`}>
+        <p className="hero-dateline">
+          <span className="status-dot" aria-hidden="true" />
+          <span>{t('hero.badge')}</span>
+        </p>
+        <h1 className="hero-heading">{t('hero.title')}</h1>
+        <p className="hero-lead">{t('hero.lead')}</p>
+        <div className="hero-actions">
+          <button className="btn btn-primary" type="button" onClick={() => go('about')}>
+            {t('village.start')}
+          </button>
+          <button className="btn btn-secondary" type="button" onClick={() => setMenu(true)}>
+            {t('village.menu')}
+          </button>
+        </div>
+        <p className="village-hint">{t(mode === 'poster' ? 'village.hintList' : 'village.hint')}</p>
+      </div>
+
+      <div className="village-tools">
+        <button
+          className="village-chip"
+          type="button"
+          onClick={() => setMenu((v) => !v)}
+          aria-expanded={menu}
+          aria-controls="village-menu"
+        >
+          {t('village.menu')}
+        </button>
+        {mode === 'live' && (
+          <button
+            className="village-chip"
+            type="button"
+            aria-pressed={night}
+            onClick={() => setNight((v) => !v)}
+          >
+            <span className="village-chip-dot" aria-hidden="true" />
+            {night ? t('tour.day') : t('tour.night')}
+          </button>
+        )}
+        {mode === 'poster' && (
+          <button className="village-chip" type="button" onClick={() => setWant3d(true)}>
+            {t('rig.load3d')}
+          </button>
+        )}
+      </div>
+
+      {mode === 'loading' && (
+        <p className="village-loading" role="status">
+          {t('village.loading')} {Math.round(progress * 100)}%
+        </p>
+      )}
+
+      {near && !panel && mode === 'live' && (
+        <button className="village-prompt" type="button" onClick={() => apiRef.current?.interact()}>
+          <span>{t('village.read')}</span> <strong>{nameOf(near)}</strong>
+          <kbd>E</kbd>
+        </button>
+      )}
+
+      {menu && (
+        <div className="village-menu" id="village-menu" role="dialog" aria-label={t('village.menu')}>
+          <div className="village-menu-head">
+            <strong>{t('village.menuTitle')}</strong>
+            <button
+              className="village-close"
+              type="button"
+              onClick={() => setMenu(false)}
+              aria-label={t('village.close')}
+            >
+              ×
+            </button>
+          </div>
+          <ul>
+            {menuEntries.map((m) => (
+              <li key={m.id}>
+                <button type="button" onClick={() => go(m.id)}>
+                  {m.label}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <button
+            className="village-classic"
+            type="button"
+            onClick={() => {
+              setMenu(false);
+              scrollToId('works');
+            }}
+          >
+            {t('village.classic')}
+          </button>
+        </div>
+      )}
+
+      {panel && (
+        <div
+          className="village-panel"
+          role="dialog"
+          aria-modal="false"
+          aria-label={nameOf(panel)}
+          tabIndex={-1}
+          ref={panelRef}
+        >
+          <button
+            className="village-close"
+            type="button"
+            onClick={closePanel}
+            aria-label={t('village.close')}
+          >
+            ×
+          </button>
+          <PanelBody
+            id={panel}
+            t={t}
+            loc={loc}
+            openCase={openCase}
+            onLeave={(target) => {
+              closePanel();
+              scrollToId(target);
+            }}
+            poster={mode === 'poster'}
+          />
+        </div>
+      )}
+    </section>
+  );
+}
+
+type Loc = ReturnType<typeof useLanguage>['loc'];
+
+function PanelBody({
+  id,
+  t,
+  loc,
+  openCase,
+  onLeave,
+  poster,
+}: {
+  id: string;
+  t: (k: string) => string;
+  loc: Loc;
+  openCase: (slug: string) => void;
+  onLeave: (sectionId: string) => void;
+  poster: boolean;
+}) {
+  if (id === 'about') {
+    return (
+      <>
+        <p className="tour-kicker">{t('village.about')}</p>
+        <h2 className="tour-title">{t('village.aboutTitle')}</h2>
+        <p className="tour-text">{t('hero.lead')}</p>
+        <dl className="tour-metrics">
+          <div>
+            <dd>9</dd>
+            <dt>{t('hero.metric1Label')}</dt>
+          </div>
+          <div>
+            <dd>133/152</dd>
+            <dt>{t('hero.metric2Label')}</dt>
+          </div>
+          <div>
+            <dd>7</dd>
+            <dt>{t('hero.metric3Label')}</dt>
+          </div>
+        </dl>
+        <p className="tour-text village-tip">{t('village.aboutTip')}</p>
+        <div className="tour-actions">
+          <button className="btn btn-primary" type="button" onClick={() => onLeave('works')}>
+            {t('hero.ctaWorks')}
+          </button>
+          <button className="btn btn-secondary" type="button" onClick={() => onLeave('contact')}>
+            {t('hero.ctaContact')}
+          </button>
+        </div>
+      </>
+    );
+  }
+  if (id.startsWith('project:')) {
+    const p = projects.find((x) => x.slug === id.slice(8));
+    return p ? <ProjectBody p={p} t={t} loc={loc} openCase={openCase} poster={poster} /> : null;
+  }
+  if (id.startsWith('skills:')) {
+    const g = SKILL_GROUPS.find((x) => x.id === id.slice(7));
+    if (!g) return null;
+    return (
+      <>
+        {poster && (
+          <div className="tour-render tour-render-pair">
+            {g.models.map((m) => (
+              <img
+                key={m}
+                src={`/models/${m}.png`}
+                width={512}
+                height={512}
+                alt=""
+                loading="lazy"
+                decoding="async"
+              />
+            ))}
+          </div>
+        )}
+        <p className="tour-kicker">{t('skills.kicker')}</p>
+        <h2 className="tour-title">{t(`skills.${g.id}.title`)}</h2>
+        <p className="tour-text">{t(`skills.${g.id}.text`)}</p>
+        <ul className="tour-stack">
+          {g.tags.map((s) => (
+            <li key={s}>{s}</li>
+          ))}
+        </ul>
+      </>
+    );
+  }
+  if (id === 'experience') {
+    return (
+      <>
+        <p className="tour-kicker">{t('exp.kicker')}</p>
+        <h2 className="tour-title">{t('exp.title')}</h2>
+        <ol className="village-timeline">
+          {ROLES.map((r) => (
+            <li key={r}>
+              <strong>{t(`exp.${r}.title`)}</strong>
+              <span>
+                {t(`exp.${r}.org`)} · {t(`exp.${r}.date`)}
+              </span>
+              <p>{t(`exp.${r}.desc`)}</p>
+            </li>
+          ))}
+        </ol>
+        <div className="tour-actions">
+          <button className="btn btn-secondary" type="button" onClick={() => onLeave('experience')}>
+            {t('village.fullExperience')}
+          </button>
+        </div>
+      </>
+    );
+  }
+  if (id === 'contact') {
+    return (
+      <>
+        <p className="tour-kicker">{t('contact.kicker')}</p>
+        <h2 className="tour-title">{t('contact.title')}</h2>
+        <p className="tour-text">{t('contact.lead')}</p>
+        <p className="tour-text">
+          <a href={`mailto:${site.email}`}>{site.email}</a>
+        </p>
+        <ul className="tour-stack">
+          {site.socials.map((s) => (
+            <li key={s.label}>
+              <a href={s.href} target="_blank" rel="noopener noreferrer">
+                {s.label} <span aria-hidden="true">↗</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+        <div className="tour-actions">
+          <button className="btn btn-primary" type="button" onClick={() => onLeave('contact')}>
+            {t('village.writeMessage')}
+          </button>
+        </div>
+      </>
+    );
+  }
+  return null;
+}
+
+function ProjectBody({
+  p,
+  t,
+  loc,
+  openCase,
+  poster,
+}: {
+  p: Project;
+  t: (k: string) => string;
+  loc: Loc;
+  openCase: (slug: string) => void;
+  poster: boolean;
+}) {
+  return (
+    <>
+      {poster && (
+        <div className="tour-render">
+          <img
+            src={`/models/${p.slug}.png`}
+            width={512}
+            height={512}
+            alt=""
+            loading="lazy"
+            decoding="async"
+          />
+        </div>
+      )}
+      <div className="tour-meta">
+        {p.status && (
+          <span className={`status-badge status-badge-${p.status}`}>
+            <span className="status-badge-dot" aria-hidden="true" />
+            {t(`status.${p.status}`) || p.status}
+          </span>
+        )}
+        <span className="tour-year">{p.year}</span>
+      </div>
+      <h2 className="tour-title">{p.name}</h2>
+      <p className="tour-role">{loc(p.role)}</p>
+      <p className="tour-text">{loc(p.summary)}</p>
+      {p.metrics && p.metrics.length > 0 && (
+        <dl className="tour-metrics">
+          {p.metrics.slice(0, 3).map((m) => (
+            <div key={m.value}>
+              <dd>{m.value}</dd>
+              <dt>{loc(m.label)}</dt>
+            </div>
+          ))}
+        </dl>
+      )}
+      <ul className="tour-stack" aria-label={`${p.name} stack`}>
+        {p.stack.slice(0, 6).map((s) => (
+          <li key={s}>{s}</li>
+        ))}
+      </ul>
+      <div className="tour-actions">
+        <button className="btn btn-primary" type="button" onClick={() => openCase(p.slug)}>
+          {p.caseStudy === false ? t('works.overview') : t('works.caseStudy')}
+        </button>
+        {p.url && (
+          <a className="btn btn-secondary" href={p.url} target="_blank" rel="noopener noreferrer">
+            {t('works.openLive')} <span aria-hidden="true">↗</span>
+          </a>
+        )}
+      </div>
+    </>
+  );
+}

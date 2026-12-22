@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 import { LanguageProvider } from '@/components/LanguageProvider';
 import '@/styles/main.css';
-import '@/styles/tour.css';
+import '@/styles/village.css';
 import '@/mascot/mascot.css';
 import '@/mascot/presence.css';
 

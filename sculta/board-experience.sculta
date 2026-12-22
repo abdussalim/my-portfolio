@@ -1,0 +1,22 @@
+# board-experience — career timeline crossroads signpost (5 arrow planks, newest on top)
+# Front faces -Y. Sign area centre (middle plank) at z = 1.30. No text: dark bars stand in for writing.
+base_stone = box(0.32, 0.32, 0.12, z0=0) | bevel(vertical, 0.04) | mat("stone", color=(0.91,0.89,0.85), roughness=0.9)
+rocks = icosphere(0.07, subdiv=0, at=[(0.22, -0.16, 0.03), (-0.24, -0.1, 0.02), (0.18, 0.2, 0.02)]) | mat("rock", color=(0.65,0.71,0.79), roughness=0.95)
+grass = icosphere(0.06, subdiv=1, at=[(-0.2, -0.2, 0.03), (0.26, 0.04, 0.03), (-0.17, 0.2, 0.03)]) | scale(1, 1, 1) | mat("leaf2", color=(0.37,0.79,0.43), roughness=0.9)
+post = box(0.12, 0.12, 1.86, z0=0.1) | bevel(vertical, 0.02) | mat("woodDark", color=(0.43,0.28,0.19), roughness=0.8)
+post_cap = extrude2d([(-0.09, 0), (0.09, 0), (0, 0.1)], -0.09, 0.09) | rot(90, 0, 0) | move(0, 0, 1.95) | intersect(extrude2d([(-0.09, 0), (0.09, 0), (0, 0.1)], -0.09, 0.09) | rot(90, 0, 0) | rot(0, 0, 90) | move(0, 0, 1.95)) | mat("roof_tile", color=(0.24,0.30,0.42), roughness=0.6)
+post_band = box(0.14, 0.14, 0.04, z0=1.92) | mat("slate", color=(0.11,0.15,0.22), roughness=0.6)
+
+# arrow planks: d = +1 points right, -1 points left; a = yaw so they splay like a crossroads sign
+def arrow(d, a, z, L) = extrude2d([(-0.07 * d, -0.075), ((L - 0.09) * d, -0.075), (L * d, 0), ((L - 0.09) * d, 0.075), (-0.07 * d, 0.075)], -0.02, 0.02) | rot(90, 0, 0) | move(0, -0.085, 0) | rot(0, 0, a) | move(0, 0, z)
+def bars(d, a, z, L) = union([box(L * 0.5, 0.006, 0.024, at=((L * 0.36) * d, -0.106, 0.025)), box(L * 0.32, 0.006, 0.018, at=((L * 0.27) * d, -0.106, -0.025))]) | rot(0, 0, a) | move(0, 0, z)
+_signs = [(-1, 14, 1.66, 0.52), (1, -16, 1.48, 0.5), (-1, -10, 1.30, 0.5), (1, 12, 1.12, 0.52), (-1, 18, 0.94, 0.48)]
+planks = union([arrow(-1, 14, 1.66, 0.52) | mat("wood", color=(0.78,0.56,0.33), roughness=0.8), arrow(1, -16, 1.48, 0.5) | mat("woodLight", color=(0.90,0.72,0.48), roughness=0.8), arrow(-1, -10, 1.30, 0.5) | mat("wood", color=(0.78,0.56,0.33), roughness=0.8), arrow(1, 12, 1.12, 0.52) | mat("woodLight", color=(0.90,0.72,0.48), roughness=0.8), arrow(-1, 18, 0.94, 0.48) | mat("wood", color=(0.78,0.56,0.33), roughness=0.8)])
+sign_writing = union([bars(d, a, z, L) for (d, a, z, L) in _signs]) | mat("ink", color=(0.18,0.23,0.33), roughness=0.7)
+# coloured end tabs (timeline dots) on each plank's tip
+sign_tabs = union([cyl(0.028, 0.012, segs=12, axis=y, at=((L - 0.12) * d, -0.106, 0)) | rot(0, 0, a) | move(0, 0, z) for (d, a, z, L) in _signs]) | mat("cobalt", color=(0.17,0.39,0.94), roughness=0.5)
+
+# hanging lantern on a side arm (right, under the top plank's open side)
+lantern_arm = union([box(0.36, 0.04, 0.04, at=(0.2, 0, 1.86)), box(0.012, 0.012, 0.06, at=(0.34, 0, 1.82))]) | mat("slate", color=(0.11,0.15,0.22), roughness=0.6)
+lantern_frame = union([cyl(0.07, 0.025, segs=8, at=(0.34, 0, 0), z0=1.765), cone(0.08, 0.02, 0.05, segs=8) | move(0, 0, 1.79) | move(0.34, 0, 0), cyl(0.06, 0.02, segs=8, at=(0.34, 0, 0), z0=1.63)] + [box(0.012, 0.012, 0.13, at=(0.34 + 0.058 * cos(pi / 8 + k * pi / 2), 0.058 * sin(pi / 8 + k * pi / 2), 1.7)) for k in range(4)]) | mat("slate", color=(0.11,0.15,0.22), roughness=0.6)
+glow_lantern = cyl(0.05, 0.12, segs=8, at=(0.34, 0, 0), z0=1.645) | mat("glow_lantern", color=(1.0,0.86,0.55), emissive=(1.0,0.78,0.45), emissive_strength=2.0, roughness=0.4)

@@ -9,6 +9,8 @@
 export const GROUND_RADIUS = 16;
 export const PLAZA_RADIUS = 2.8;
 export const SPAWN = { x: 0, z: 3.2 };
+/** Set to '/models/player.vrm' once a VRoid (VRM) export of the character is added to public/models. */
+export const PLAYER_VRM = null;
 
 const deg = (d) => (d * Math.PI) / 180;
 const polar = (r, a) => ({ x: +(Math.cos(deg(a)) * r).toFixed(3), z: +(Math.sin(deg(a)) * r).toFixed(3) });

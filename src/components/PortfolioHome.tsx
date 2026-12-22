@@ -5,10 +5,10 @@ import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useRef, use
 import { type Project, projects } from '@/content/projects';
 import { CONTACT_EMAIL, ORIGINS_PROJECTS } from '@/data/content.js';
 import { CaseStudyModal } from './CaseStudyModal';
-import { IslandTour } from './IslandTour';
 import { useLanguage } from './LanguageProvider';
 import { SiteFooter } from './SiteFooter';
 import { SiteHeader } from './SiteHeader';
+import { VillageWorld } from './VillageWorld';
 
 type FilterName = 'all' | 'product' | 'client' | 'research' | 'origins';
 const FILTER_ORDER: FilterName[] = ['all', 'product', 'client', 'research', 'origins'];
@@ -312,8 +312,8 @@ export function PortfolioHome() {
       <SiteHeader variant="home" />
 
       <main id="main-content" tabIndex={-1}>
-        {/* HERO: FULL-SCREEN ISLAND TOUR (SCULTA LANDMARKS) */}
-        <IslandTour openCase={openCase} />
+        {/* HERO: WALKABLE 3D VILLAGE (SCULTA MODELS); EVERY BOARD OPENS A SECTION AS HTML */}
+        <VillageWorld openCase={openCase} />
 
         {/* WORKS: ALL 9 SYSTEMS + ORIGINS + INTERACTIVE CASE STUDY INSPECTOR */}
         <section className="band works-band" id="works" aria-labelledby="works-heading">
