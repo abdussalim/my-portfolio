@@ -106,44 +106,162 @@ trees.forEach((t, i) => {
   t.kind = i % 5 === 2 || (rr < 9 && i % 3 === 0) ? 1 : i % 4 === 1 && rr > 12 ? 2 : 0;
 });
 
-// ---------------------------------------------------------------- edging stones
-const STONE_RING = PLAZA_RADIUS - 0.05;
-const stoneCount = 44;
-const stones = [];
-for (let i = 0; i < stoneCount; i++) {
-  const a = (360 / stoneCount) * i + 2;
-  const p = polar(STONE_RING, a);
-  stones.push({ ...p, rz: -a }); // low curb (top 0.07), walkable, also across path mouths
+
+// ---------------------------------------------------------------- look
+// Painted anime countryside: soft rounded shapes, smooth normals (the toon shader bands them),
+// warm sunny palette. Visual only; collisions come from the obstacle list below.
+const vrand = rng(77031); // separate stream so the scatter above (and the obstacles) never move
+const C = {
+  grass: '(0.42,0.72,0.36)',
+  grassMid: '(0.49,0.76,0.39)',
+  grassWarm: '(0.56,0.80,0.42)',
+  tuft: '(0.36,0.64,0.31)',
+  dirt: '(0.86,0.74,0.56)',
+  stone: '(0.78,0.75,0.70)',
+  stoneDark: '(0.70,0.67,0.62)',
+  paving: '(0.88,0.85,0.78)',
+  inlay: '(0.80,0.76,0.69)',
+  cliff: '(0.84,0.69,0.54)',
+  rock: '(0.63,0.56,0.51)',
+  trunk: '(0.47,0.33,0.24)',
+  trunkSakura: '(0.42,0.30,0.28)',
+  wood: '(0.47,0.33,0.24)',
+  roof: '(0.26,0.29,0.36)',
+  soil: '(0.46,0.33,0.25)',
+};
+const M = (name, col, rough = 0.9) => `mat("${name}", color=${col}, roughness=${rough})`;
+const S = (deg) => `smooth(angle=${deg})`;
+
+// ---------------------------------------------------------------- pebbles (plaza curb + path edges)
+const pebbles = [];
+const PEB_RING = PLAZA_RADIUS + 0.02;
+for (let i = 0; i < 20; i++) {
+  const a = (360 / 20) * i + 4 + (vrand() - 0.5) * 5;
+  pebbles.push({ ...polar(PEB_RING, a), rz: Math.round(-a + (vrand() - 0.5) * 30), k: i % 2 });
 }
+const pebbleOk = (p) =>
+  LANTERNS.every((l) => dist(p, l) > 0.4) &&
+  SKILLS.every((s) => dist(p, s) > s.pad + 0.15) &&
+  PATHS.every((q) => segDist(p, q.from, q.to) > q.width / 2 + 0.05);
+PATHS.forEach((p, i) => {
+  const dx = p.to.x - p.from.x;
+  const dz = p.to.z - p.from.z;
+  const len = Math.hypot(dx, dz);
+  const nx = -dz / len;
+  const nz = dx / len;
+  const off = p.width / 2 + 0.13;
+  const marks = p.width > 1
+    ? [[0.12, -1], [0.3, 1], [0.42, -1], [0.66, 1], [0.76, -1], [0.97, 1]]
+    : [[0.62, i % 2 ? 1 : -1]];
+  for (const [t, side] of marks) {
+    const q = { x: p.from.x + dx * t + nx * off * side, z: p.from.z + dz * t + nz * off * side };
+    if (pebbleOk(q)) pebbles.push({ ...q, rz: Math.round(vrand() * 180), k: pebbles.length % 2 });
+  }
+});
+
+// ---------------------------------------------------------------- bushes, flowers, grass tufts (not obstacles)
+const decor = [...trees.map((t) => ({ ...t, keep: 0.75 })), ...LANTERNS.map((l) => ({ ...l, keep: 0.45 })), ...BEDS.map((b) => ({ ...b, keep: 0.6 }))];
+const decorOk = (p, keep = 0.35) =>
+  dist(p, { x: 0, z: 0 }) > PLAZA_RADIUS + 0.3 &&
+  Math.hypot(p.x, p.z) < R - 0.8 &&
+  decor.every((d) => dist(p, d) > d.keep) &&
+  PATHS.every((q) => segDist(p, q.from, q.to) > q.width / 2 + keep) &&
+  SKILLS.every((s) => dist(p, s) > s.pad + 0.3) &&
+  HOUSES.every((h) => dist(p, h.board) > 1.0 && dist(p, h.house) > 1.55) &&
+  dist(p, workshopEnd) > 1.0;
+const bushes = [];
+HOUSES.forEach((h, i) => {
+  // beside and a little behind each house, alternating sides
+  const hr = Math.hypot(h.house.x, h.house.z);
+  const out = { x: h.house.x / hr, z: h.house.z / hr };
+  const tan = { x: -out.z, z: out.x };
+  const sides = i % 3 === 1 ? [1, -1] : [i % 2 ? 1 : -1];
+  for (const sd of sides) {
+    const p = { x: h.house.x + out.x * 0.7 + tan.x * 1.85 * sd, z: h.house.z + out.z * 0.7 + tan.z * 1.85 * sd };
+    if (decorOk(p, 0.4)) {
+      bushes.push({ ...p, s: 0.85 + vrand() * 0.35, rz: Math.round(vrand() * 360), k: bushes.length % 2 });
+      decor.push({ ...p, keep: 0.7 });
+    }
+  }
+});
+function sprinkle(count, rMin, rMax, keep, out, extra = {}) {
+  for (let k = 0; k < 3000 && out.length < count; k++) {
+    const p = polar(rMin + vrand() * (rMax - rMin), vrand() * 360);
+    if (!decorOk(p, 0.15)) continue;
+    out.push({ ...p, rz: Math.round(vrand() * 360), s: 0.8 + vrand() * 0.5, k: out.length % 2, ...extra });
+    decor.push({ ...p, keep });
+  }
+}
+const flowers = [];
+// flowers at the house pads' rims first, then a few in the meadow
+HOUSES.forEach((h, i) => {
+  const hr = Math.hypot(h.house.x, h.house.z);
+  const out = { x: h.house.x / hr, z: h.house.z / hr };
+  const tan = { x: -out.z, z: out.x };
+  const sd = i % 2 ? -1 : 1;
+  const p = { x: h.house.x - out.x * 1.05 + tan.x * 1.35 * sd, z: h.house.z - out.z * 1.05 + tan.z * 1.35 * sd };
+  if (decorOk(p, 0.15)) {
+    flowers.push({ ...p, rz: Math.round(vrand() * 360), s: 0.9 + vrand() * 0.3, k: i % 2 });
+    decor.push({ ...p, keep: 0.5 });
+  }
+});
+sprinkle(flowers.length + 1, 3.4, 13, 0.6, flowers);
+const tufts = [];
+sprinkle(16, 3.2, 14.5, 0.45, tufts);
 
 // ---------------------------------------------------------------- script
 const L = [];
 const push = (s) => L.push(s);
+const instLine = (proto, pts, name, h = 0) =>
+  `inst(${proto}, at=${list(pts, h)}, rot=[${pts.map((t) => `(0,0,${f(t.rz ?? 0)})`).join(', ')}], scale=[${pts.map((t) => `(${f(t.s ?? 1)},${f(t.s ?? 1)},${f(t.s ?? 1)})`).join(', ')}], name="${name}")`;
 push('# Village ground: generated by scripts/gen-village.mjs from src/village/layout.js. Do not edit by hand.');
 push('# SCULTA is Z-up; a three.js ground point (x, z) is SCULTA (x, -z).');
 push('');
-push('# --- floating island base');
+push('# --- floating island: rounded grass lip over a soft sandstone cliff');
 push(
-  `cliff = revolve([(0,-1.9),(${f(R * 0.7)},-1.9),(${f(R * 0.9)},-1.3),(${f(R * 0.975)},-0.55),(${f(R + 0.05)},-0.12),(0,-0.12)], segs=72) | mat("cliff", color=(0.87,0.70,0.52), roughness=0.95)`,
+  `grass = revolve([(0,0),(${f(R - 0.3)},0),(${f(R - 0.05)},-0.03),(${f(R + 0.07)},-0.1),(${f(R + 0.03)},-0.19),(${f(R - 0.12)},-0.23),(0,-0.23)], segs=56) | ${S(50)} | ${M('grass', C.grass)}`,
 );
 push(
-  `rock = revolve([(0,-3.8),(${f(R * 0.18)},-3.65),(${f(R * 0.45)},-3.0),(${f(R * 0.67)},-1.9),(0,-1.9)], segs=48) | mat("rock", color=(0.55,0.47,0.42), roughness=1.0)`,
+  `cliff = revolve([(0,-1.95),(${f(R * 0.66)},-1.95),(${f(R * 0.82)},-1.7),(${f(R * 0.92)},-1.25),(${f(R * 0.975)},-0.7),(${f(R + 0.02)},-0.3),(${f(R - 0.06)},-0.16),(0,-0.16)], segs=56) | ${S(45)} | ${M('cliff', C.cliff, 0.95)}`,
 );
-push(`grass = cyl(${f(R - 0.03)}, 0.12, segs=72, z0=-0.12) | mat("grass", color=(0.49,0.84,0.45), roughness=0.9)`);
 push(
-  `_chunk = icosphere(0.9, subdiv=1) | scale(1, 1, 1.6) | mat("rock", color=(0.55,0.47,0.42), roughness=1.0)`,
+  `rock = revolve([(0,-3.9),(${f(R * 0.12)},-3.82),(${f(R * 0.3)},-3.45),(${f(R * 0.48)},-2.85),(${f(R * 0.66)},-2.05),(0,-1.9)], segs=40) | ${S(50)} | ${M('rock', C.rock, 1.0)}`,
 );
+push(`_chunk = icosphere(0.9, subdiv=1) | scale(1, 1, 1.5) | ${S(70)} | ${M('rock', C.rock, 1.0)}`);
 push('inst(_chunk, at=[(6.5,4.0,-3.1), (-5.2,5.8,-2.9), (2.0,-7.4,-2.8), (-7.6,-2.6,-2.7)], scale=[(1,1,1),(0.8,0.8,0.7),(1.1,1.1,0.8),(0.7,0.7,0.6)], name="rock_chunks")');
 push('');
-push('# --- plaza');
-push(`plaza = cyl(${f(PLAZA_RADIUS)}, 0.06, segs=56, z0=-0.03) | mat("plaza_stone", color=(0.91,0.89,0.85), roughness=0.85)`);
-push('plaza_inlay = cyl(0.95, 0.02, segs=32, z0=0.025) | mat("plaza_inlay", color=(0.84,0.81,0.76), roughness=0.85)');
-push('_edge = cyl(0.17, 0.07, segs=6, z0=0.0) | scale(1.25, 0.8, 1) | mat("edge_stone", color=(0.65,0.62,0.6), roughness=0.9)');
+push('# --- meadow: two warmer greens toward the centre, soft wobbly edges');
+const blob = (cx, cz, r0, n, wob, seed) => {
+  const pr = rng(seed);
+  const ph = [pr() * 6.28, pr() * 6.28, pr() * 6.28];
+  const pts = [];
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    const r = r0 * (1 + wob * (0.55 * Math.sin(3 * a + ph[0]) + 0.3 * Math.sin(5 * a + ph[1]) + 0.15 * Math.sin(8 * a + ph[2])));
+    pts.push(`(${f(cx + Math.cos(a) * r)},${f(-(cz + Math.sin(a) * r))})`);
+  }
+  return `[${pts.join(',')}]`;
+};
+push(`meadow = extrude2d(${blob(0, 0, 11.6, 56, 0.06, 11)}, z0=-0.02, z1=0.006) | ${M('grass_mid', C.grassMid)}`);
+const patches = [
+  [-11.8, 6.5, 1.5], [12.6, -4.5, 1.3], [-6.5, -12.2, 1.4], [8.5, 11.2, 1.2],
+];
 push(
-  `inst(_edge, at=${list(stones)}, rot=[${stones.map((s) => `(0,0,${f(s.rz)})`).join(', ')}], name="plaza_edging")`,
+  `meadow_patches = union([\n  ${patches.map(([x, z, r], i) => `extrude2d(${blob(x, z, r, 14, 0.18, 40 + i)}, z0=-0.02, z1=0.006)`).join(',\n  ')}\n]) | ${M('grass_mid', C.grassMid)}`,
 );
+push(`meadow_centre = extrude2d(${blob(0, 0, 7.2, 48, 0.07, 23)}, z0=-0.015, z1=0.012) | ${M('grass_warm', C.grassWarm)}`);
 push('');
-push('# --- dirt paths (flat strips, top at 0.018) and pads');
+push('# --- plaza');
+push(`plaza = cyl(${f(PLAZA_RADIUS)}, 0.064, segs=56, z0=-0.03) | ${M('plaza_stone', C.paving, 0.85)}`);
+push(`plaza_inlay = cyl(0.95, 0.02, segs=40, z0=0.03) | ${M('plaza_inlay', C.inlay, 0.85)}`);
+push(`_pebble_a = sphere(0.15, segs=7, rings=3) | scale(1.35, 1, 0.42) | move(0,0,0.03) | ${S(80)} | ${M('pebble', C.stone)}`);
+push(`_pebble_b = sphere(0.11, segs=7, rings=3) | scale(1.2, 1, 0.5) | move(0,0,0.025) | ${S(80)} | ${M('pebble_dark', C.stoneDark)}`);
+for (const k of [0, 1]) {
+  const ps = pebbles.filter((p) => p.k === k);
+  push(instLine(k ? '_pebble_b' : '_pebble_a', ps, k ? 'pebbles_small' : 'pebbles'));
+}
+push('');
+push('# --- sandy dirt paths and pads');
 const strips = PATHS.map((p) => {
   // start a little inside the plaza so the joint hides under the plaza stones
   const dx = p.to.x - p.from.x;
@@ -155,72 +273,166 @@ const strips = PATHS.map((p) => {
   const cz = (a.z + p.to.z) / 2;
   // direction in SCULTA xy: (dx, -dz)
   const rz = (Math.atan2(-dz, dx) * 180) / Math.PI;
-  return `box(${f(L2)}, ${f(p.width)}, 0.048, z0=-0.03) | rot(0,0,${f(rz)}) | move(${f(cx)},${f(-cz)},0)`;
+  return `box(${f(L2)}, ${f(p.width)}, 0.05, z0=-0.03) | rot(0,0,${f(rz)}) | move(${f(cx)},${f(-cz)},0)`;
 });
-push(`paths = union([\n  ${strips.join(',\n  ')}\n]) | mat("dirt", color=(0.89,0.76,0.55), roughness=0.95)`);
-push('_house_pad = cyl(1.6, 0.05, segs=28, z0=-0.028) | mat("dirt", color=(0.89,0.76,0.55), roughness=0.95)');
+// round end where the workshop path stops
+strips.push(`cyl(${f(PATHS[PATHS.length - 1].width / 2)}, 0.05, segs=20, z0=-0.03, at=${P(workshopEnd)})`);
+push(`paths = union([\n  ${strips.join(',\n  ')}\n]) | ${M('dirt', C.dirt, 0.95)}`);
+push(`_house_pad = cyl(1.6, 0.056, segs=18, z0=-0.03) | ${M('dirt', C.dirt, 0.95)}`);
 push(`inst(_house_pad, at=${list(HOUSES.map((h) => h.house))}, name="house_pads")`);
-push('_board_pad = cyl(0.8, 0.056, segs=20, z0=-0.03) | mat("dirt", color=(0.89,0.76,0.55), roughness=0.95)');
+push(`_board_pad = cyl(0.8, 0.06, segs=16, z0=-0.03) | ${M('dirt', C.dirt, 0.95)}`);
 push(`inst(_board_pad, at=${list(HOUSES.map((h) => h.board))}, name="board_pads")`);
 const pad = SKILLS[0].pad;
 push(
-  `_skill_pad = cyl(${f(pad)}, 0.09, segs=24, z0=-0.03) | bevel(top_rim, 0.02) | mat("pad_stone", color=(0.80,0.78,0.74), roughness=0.85)`,
+  `_skill_pad = cyl(${f(pad)}, 0.09, segs=16, z0=-0.03) | bevel(top_rim, 0.035) | ${S(40)} | ${M('pad_stone', C.stone, 0.85)}`,
 );
 push(`inst(_skill_pad, at=${list(SKILLS)}, name="skill_pads")`);
 push('');
+// Props made of several pieces are placed as one instance set per piece (same transforms), so the
+// pieces never get boolean-merged: merging adds seam triangles for nothing.
+const multi = (name, pieces, pts) => {
+  for (const [sfx, expr] of pieces) {
+    push(`_${name}_${sfx} = ${expr}`);
+    push(instLine(`_${name}_${sfx}`, pts, sfx ? `${name}_${sfx}` : name));
+  }
+};
 push('# --- flower beds on the plaza rim (obstacles)');
-push('_bed = union([');
-push('  cyl(0.4, 0.2, segs=12, z0=0) | mat("bed_stone", color=(0.65,0.71,0.79), roughness=0.85),');
-push('  cyl(0.33, 0.06, segs=12, z0=0.18) | mat("soil", color=(0.43,0.28,0.19), roughness=1.0),');
-push('  icosphere(0.13, subdiv=0, at=(0.15,0.05,0.27)) | mat("flower_pink", color=(1.0,0.71,0.84), roughness=0.7),');
-push('  icosphere(0.12, subdiv=0, at=(-0.12,0.13,0.27)) | mat("flower_amber", color=(0.97,0.72,0.19), roughness=0.7),');
-push('  icosphere(0.12, subdiv=0, at=(-0.06,-0.16,0.27)) | mat("flower_red", color=(0.90,0.27,0.23), roughness=0.7),');
-push('  icosphere(0.14, subdiv=0, at=(0.0,0.0,0.3)) | mat("leaf2", color=(0.37,0.79,0.43), roughness=0.85)');
-push('])');
-push(`inst(_bed, at=${list(BEDS)}, name="flower_beds")`);
+multi('flower_beds', [
+  ['stone', `cyl(0.4, 0.2, segs=16, z0=0) | bevel(top_rim, 0.04) | ${S(40)} | ${M('bed_stone', C.stone, 0.85)}`],
+  ['leaves', `sphere(0.3, segs=9, rings=4) | scale(1.15,1.15,0.38) | move(0,0,0.2) | ${S(80)} | ${M('bush', C.tuft, 0.85)}`],
+  ['pink', `union([icosphere(0.075, subdiv=0, at=(0.16,0.05,0.3)), icosphere(0.065, subdiv=0, at=(-0.1,-0.17,0.29))]) | ${S(80)} | ${M('flower_pink', '(1.0,0.74,0.84)', 0.7)}`],
+  ['amber', `icosphere(0.07, subdiv=0, at=(-0.14,0.12,0.29)) | ${S(80)} | ${M('flower_amber', '(0.98,0.80,0.36)', 0.7)}`],
+  ['white', `union([icosphere(0.07, subdiv=0, at=(0.03,0.02,0.34)), icosphere(0.06, subdiv=0, at=(0.12,-0.14,0.28))]) | ${S(80)} | ${M('flower_white', '(1.0,0.97,0.92)', 0.7)}`],
+], BEDS);
 push('');
 push('# --- lantern posts (glow_ lights up at night; obstacles)');
-push('_lantern = union([');
-push('  cyl(0.13, 0.08, segs=6, z0=0) | mat("lantern_base", color=(0.65,0.62,0.6), roughness=0.9),');
-push('  box(0.08, 0.08, 1.0, z0=0.05) | mat("lantern_post", color=(0.43,0.28,0.19), roughness=0.9),');
-push('  box(0.2, 0.2, 0.24, z0=1.02) | mat("glow_lantern", color=(1.0,0.86,0.55), emissive=(1.0,0.78,0.45), emissive_strength=1.0, roughness=0.6),');
-push('  cone(0.2, 0.02, 0.14, segs=4) | rot(0,0,45) | move(0,0,1.33) | mat("lantern_roof", color=(0.18,0.23,0.33), roughness=0.7)');
-push('])');
-push(`inst(_lantern, at=${list(LANTERNS)}, name="lanterns")`);
+multi('lanterns', [
+  ['', `cyl(0.045, 0.98, segs=8, z0=0.04) | ${S(60)} | ${M('lantern_post', C.wood)}`],
+  ['base', `cyl(0.13, 0.07, segs=8, z0=0) | ${S(60)} | ${M('lantern_base', C.stoneDark)}`],
+  ['lamp', `cyl(0.11, 0.22, segs=8, z0=1.0) | ${S(50)} | mat("glow_lantern", color=(1.0,0.86,0.55), emissive=(1.0,0.78,0.45), emissive_strength=1.0, roughness=0.6)`],
+  ['roof', `revolve([(0,1.2),(0.2,1.225),(0.07,1.33),(0,1.39)], segs=8) | ${S(55)} | ${M('lantern_roof', C.roof, 0.7)}`],
+], LANTERNS);
 push('');
-push('# --- trees');
-const protos = [
-  [
-    '_tree_green = union([',
-    '  cyl(0.09, 0.62, segs=6, z0=0) | mat("trunk", color=(0.43,0.28,0.19), roughness=0.9),',
-    '  icosphere(0.55, subdiv=1, at=(0,0,0.95)) | mat("leaf", color=(0.25,0.64,0.36), roughness=0.85),',
-    '  icosphere(0.36, subdiv=1, at=(0.16,0.08,1.42)) | mat("leaf2", color=(0.37,0.79,0.43), roughness=0.85)',
-    '])',
-  ],
-  [
-    '_tree_sakura = union([',
-    '  cyl(0.085, 0.6, segs=6, z0=0) | mat("trunk", color=(0.43,0.28,0.19), roughness=0.9),',
-    '  icosphere(0.52, subdiv=1, at=(0,0,0.92)) | mat("sakura", color=(1.0,0.71,0.84), roughness=0.8),',
-    '  icosphere(0.34, subdiv=1, at=(-0.18,0.1,1.36)) | mat("sakura_light", color=(1.0,0.84,0.91), roughness=0.8)',
-    '])',
-  ],
-  [
-    '_tree_pine = union([',
-    '  cyl(0.08, 0.4, segs=6, z0=0) | mat("trunk", color=(0.43,0.28,0.19), roughness=0.9),',
-    '  cone(0.58, 0.05, 1.0, segs=7) | move(0,0,0.85) | mat("pine", color=(0.13,0.50,0.34), roughness=0.85),',
-    '  cone(0.4, 0.02, 0.75, segs=7) | move(0,0,1.45) | mat("pine", color=(0.13,0.50,0.34), roughness=0.85)',
-    '])',
-  ],
+push('# --- bushes, flower clusters, grass tufts');
+const bushProto = (n, seed, col, colLight) => {
+  const pr = rng(seed);
+  const lobes = [];
+  lobes.push(`icosphere(0.3, subdiv=2) | scale(1.15,1.05,0.75) | move(0,0,0.2) | ${M(`bush_${n}`, col, 0.85)}`);
+  for (let j = 0; j < 2; j++) {
+    const a = j * 160 + pr() * 40;
+    lobes.push(`icosphere(${f(0.2 + pr() * 0.05)}, subdiv=2) | scale(1,1,0.8) | move(${f(Math.cos(deg(a)) * 0.27)},${f(Math.sin(deg(a)) * 0.22)},0.16) | ${M(`bush_${n}`, col, 0.85)}`);
+  }
+  lobes.push(`icosphere(0.17, subdiv=2) | scale(1,1,0.8) | move(0.04,-0.02,0.36) | ${M(`bush_${n}_light`, colLight, 0.85)}`);
+  return `union([\n  ${lobes.join(',\n  ')}\n]) | decimate(ratio=0.1) | ${S(75)}`;
+};
+for (const k of [0, 1]) {
+  const bs = bushes.filter((b) => b.k === k);
+  const col = k ? ['(0.40,0.68,0.33)', '(0.56,0.80,0.42)'] : ['(0.36,0.64,0.32)', '(0.50,0.76,0.39)'];
+  if (bs.length) multi(`bushes_${k}`, [['', bushProto(k, 5 + k, ...col)]], bs);
+}
+const flowerCols = [['(1.0,0.76,0.86)', '(1.0,0.97,0.92)'], ['(0.98,0.84,0.40)', '(1.0,0.97,0.92)']];
+for (const k of [0, 1]) {
+  const fs = flowers.filter((b) => b.k === k);
+  if (!fs.length) continue;
+  const [c1, c2] = flowerCols[k];
+  multi(`flowers_${k}`, [
+    ['', `sphere(0.13, segs=8, rings=4) | scale(1.3,1.1,0.45) | ${S(80)} | ${M('flower_leaf', '(0.40,0.70,0.35)', 0.85)}`],
+    ['a', `union([icosphere(0.05, subdiv=0, at=(0.07,0.03,0.07)), icosphere(0.045, subdiv=0, at=(0.0,-0.075,0.06))]) | ${S(80)} | ${M(`flower_${k}a`, c1, 0.7)}`],
+    ['b', `icosphere(0.045, subdiv=0, at=(-0.08,0.04,0.06)) | ${S(80)} | ${M(`flower_${k}b`, c2, 0.7)}`],
+  ], fs);
+}
+multi('grass_tufts', [
+  ['', `cone(0.05, 0, 0.26, segs=3) | rot(12,0,0) | ${S(60)} | ${M('grass_tuft', C.tuft, 0.9)}`],
+  ['b', `cone(0.045, 0, 0.2, segs=3) | rot(-14,8,0) | move(0.06,0.04,0) | ${S(60)} | ${M('grass_tuft', C.tuft, 0.9)}`],
+  ['c', `cone(0.045, 0, 0.22, segs=3) | rot(-6,-16,0) | move(-0.06,0.03,0) | ${S(60)} | ${M('grass_tuft', C.tuft, 0.9)}`],
+], tufts);
+push('');
+push('# --- trees: cloud-like canopies of overlapping smooth lobes on slender curved trunks');
+/** curved, tapering trunk: hexagon sections drifting toward +x */
+const trunkLoft = (h, r0, r1, lean, name, col) => {
+  const secs = [0, 0.55, 1].map((u) => {
+    const r = r0 + (r1 - r0) * u;
+    const cx = lean * u * u;
+    const pts = [0, 60, 120, 180, 240, 300].map((a) => `(${f(cx + Math.cos(deg(a)) * r)},${f(Math.sin(deg(a)) * r)})`);
+    return `(${f(h * u)}, [${pts.join(',')}])`;
+  });
+  return `loft([${secs.join(', ')}], segs=8) | ${S(70)} | ${M(name, col)}`;
+};
+const canopy = (seed, cz, size, tones, flat = 0.8) => {
+  const pr = rng(seed);
+  const [main, dark, light] = tones;
+  const lobes = [`icosphere(${f(0.5 * size)}, subdiv=2) | scale(1,1,${f(flat)}) | move(0,0,${f(cz)}) | ${main}`];
+  const n = 3;
+  for (let j = 0; j < n; j++) {
+    const a = (360 / n) * j + pr() * 50;
+    const rr = (0.3 + pr() * 0.08) * size;
+    const tone = j === 1 ? dark : main;
+    lobes.push(
+      `icosphere(${f(rr)}, subdiv=2) | scale(1,1,${f(flat)}) | move(${f(Math.cos(deg(a)) * 0.36 * size)},${f(Math.sin(deg(a)) * 0.32 * size)},${f(cz + (pr() - 0.6) * 0.22 * size)}) | ${tone}`,
+    );
+  }
+  lobes.push(`icosphere(${f(0.31 * size)}, subdiv=2) | scale(1,1,${f(flat + 0.05)}) | move(${f(0.06 * size)},${f(-0.04 * size)},${f(cz + 0.38 * size)}) | ${light}`);
+  return lobes;
+};
+const leafTones = [
+  ['(0.42,0.72,0.36)', '(0.33,0.60,0.31)', '(0.56,0.80,0.42)'],
+  ['(0.38,0.66,0.33)', '(0.30,0.55,0.30)', '(0.50,0.76,0.39)'],
+  ['(0.48,0.76,0.38)', '(0.38,0.64,0.32)', '(0.62,0.83,0.45)'],
 ];
-const kindNames = ['trees_green', 'trees_sakura', 'trees_pine'];
-protos.forEach((proto, k) => {
-  const ts = trees.filter((t) => t.kind === k);
-  if (!ts.length) return;
-  L.push(...proto);
-  push(
-    `inst(_${kindNames[k].replace('trees_', 'tree_')}, at=${list(ts)}, rot=[${ts.map((t) => `(0,0,${t.rz})`).join(', ')}], scale=[${ts.map((t) => `(${f(t.s)},${f(t.s)},${f(t.s)})`).join(', ')}], name="${kindNames[k]}")`,
-  );
+const sakuraTones = [
+  ['(1.0,0.74,0.84)', '(0.93,0.62,0.74)', '(1.0,0.87,0.92)'],
+  ['(0.99,0.80,0.87)', '(0.95,0.68,0.78)', '(1.0,0.91,0.94)'],
+];
+const pineTones = ['(0.27,0.53,0.36)', '(0.32,0.60,0.38)'];
+const variants = []; // { kind, name, pieces }
+leafTones.forEach((t, v) => {
+  const mats = t.map((c, j) => M(`leaf_${v}_${j}`, c, 0.85));
+  variants.push({
+    kind: 0,
+    name: `trees_green_${v}`,
+    pieces: [
+      ['', `union([\n  ${canopy(100 + v, 1.02, 1.0 + v * 0.06, mats).join(',\n  ')}\n]) | decimate(ratio=0.12) | ${S(75)}`],
+      ['trunk', trunkLoft(0.78, 0.085, 0.05, 0.06 + v * 0.03, 'trunk', C.trunk)],
+    ],
+  });
 });
+sakuraTones.forEach((t, v) => {
+  const mats = t.map((c, j) => M(`sakura_${v}_${j}`, c, 0.8));
+  variants.push({
+    kind: 1,
+    name: `trees_sakura_${v}`,
+    pieces: [
+      ['', `union([\n  ${canopy(200 + v, 0.94, 1.05, mats, 0.72).join(',\n  ')}\n]) | decimate(ratio=0.12) | ${S(75)}`],
+      ['trunk', trunkLoft(0.72, 0.08, 0.045, 0.1, 'trunk_sakura', C.trunkSakura)],
+    ],
+  });
+});
+pineTones.forEach((c, v) => {
+  const k = 1 + v * 0.1;
+  // three stacked soft cones in one lathe profile, slightly drooping tier rims
+  const prof = [
+    [0, 0.32], [0.56, 0.44], [0.3, 0.72],
+    [0.44, 0.8], [0.2, 1.08],
+    [0.31, 1.15], [0.03, 1.64], [0, 1.66],
+  ].map(([r, z]) => `(${f(r * k)},${f(z * k)})`);
+  variants.push({
+    kind: 2,
+    name: `trees_pine_${v}`,
+    pieces: [
+      ['', `revolve([${prof.join(',')}], segs=11) | ${S(50)} | ${M(`pine_${v}`, c, 0.85)}`],
+      ['trunk', `cyl(0.075, 0.45, segs=7, z0=0) | ${S(60)} | ${M('trunk', C.trunk)}`],
+    ],
+  });
+});
+trees.forEach((t) => {
+  const opts = variants.filter((v) => v.kind === t.kind);
+  t.variant = opts[Math.floor(vrand() * opts.length)].name;
+});
+for (const v of variants) {
+  const ts = trees.filter((t) => t.variant === v.name);
+  if (!ts.length) continue;
+  multi(v.name, v.pieces, ts);
+}
 push('');
 
 writeFileSync(join(root, 'sculta/village.sculta'), L.join('\n'));
@@ -248,5 +460,5 @@ for (const o of obstacles) {
   }
 }
 console.log(
-  `village: ${trees.length} trees (${[0, 1, 2].map((k) => trees.filter((t) => t.kind === k).length).join('/')}), ${LANTERNS.length} lanterns, ${BEDS.length} beds, ${stones.length} edging stones, ${obstacles.length} obstacles, ${bad} on paths`,
+  `village: ${trees.length} trees (${[0, 1, 2].map((k) => trees.filter((t) => t.kind === k).length).join('/')}), ${LANTERNS.length} lanterns, ${BEDS.length} beds, ${pebbles.length} pebbles, ${bushes.length} bushes, ${flowers.length} flower clusters, ${tufts.length} tufts, ${obstacles.length} obstacles, ${bad} on paths`,
 );

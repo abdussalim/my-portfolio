@@ -1,8 +1,8 @@
 // Village player: the site owner's anime mascot walking around the village.
-// Tries a VRM model first (/models/player.vrm, procedural idle + walk), then the chibi SCULTA model
-// (/models/player.glb, built from sculta/player.sculta, six pivoted parts animated procedurally), and falls
-// back to the 2D cut-out sprites from /mascot/ drawn on a camera-facing plane (cylindrical billboard) with
-// pose switching.
+// Tries a VRM model first (/models/player.vrm, procedural idle + walk), then the anime SCULTA model
+// (/models/player.glb, built from sculta/player.sculta, pivoted parts animated procedurally, face drawn as a
+// canvas decal), and falls back to the 2D cut-out sprites from /mascot/ drawn on a camera-facing plane
+// (cylindrical billboard) with pose switching.
 // Axes as in layout.js: x east, z south (toward the default camera), y up. Units: metres.
 //
 // The three-quarter sprite faces the viewer's LEFT in the image, so it is mirrored (scale.x = -1) to walk
@@ -264,12 +264,17 @@ async function createVrmPlayer({ group, renderer, vrmUrl }) {
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// SCULTA player: chibi low-poly model from sculta/player.sculta. Six named nodes, each with its origin at
-// its joint (player_body at the hips, player_head at the neck, player_arm_l/r at the shoulders,
-// player_leg_l/r at the hip joints). The model faces +z with its feet on y = 0. Left/right are the
-// character's own (left = +x).
+// SCULTA player: the anime hero from sculta/player.sculta. Named nodes, each with its origin at its joint:
+// player_body (hips), player_head (neck), player_arm_l/r (shoulders), player_leg_l/r (hip joints), and,
+// in newer builds, player_fore_l/r (elbows) and player_shin_l/r (knees). The model faces +z with its feet
+// on y = 0. Left/right are the character's own (left = +x). The face is a canvas decal made here.
 
 const SCULTA_PARTS = ['player_body', 'player_head', 'player_arm_l', 'player_arm_r', 'player_leg_l', 'player_leg_r'];
+const SCULTA_OPTIONAL = ['player_fore_l', 'player_fore_r', 'player_shin_l', 'player_shin_r'];
+const SCULTA_WALK_STRIDE = 1.35; // metres per full cycle (two steps) at a walk
+const SCULTA_RUN_STRIDE = 2.1; // ... and at a run (WALK_SPEED in world.js is a jog of ~3.3 m/s)
+const SCULTA_LEG = 0.88; // hip-joint height: how far the hips drop when a straight leg swings out
+const BLINK_EVERY = 4; // seconds between blinks, on average
 
 /** First node (closest to the root) whose name starts with `name`; GLTFLoader may sanitise or suffix names. */
 function findPart(root, name) {
@@ -278,6 +283,273 @@ function findPart(root, name) {
     if (!found && o.name && o.name.startsWith(name)) found = o;
   });
   return found;
+}
+
+// Face decal area in the head node's local space (metres; +y up from the neck joint, +z out of the face).
+const FACE = { x0: -0.1, x1: 0.1, y0: 0.025, y1: 0.245 };
+const FACE_PX = 256;
+
+/**
+ * Draw the original anime face on a 256×256 canvas mapped onto FACE: big eyes with a dark upper lash line,
+ * a brown iris fading lighter toward the bottom, black pupil and two highlights; thin, slightly angled brows;
+ * a tiny nose line, a small closed mouth and a faint blush. `closed` draws the blink frame.
+ * @param {boolean} closed
+ * @returns {HTMLCanvasElement}
+ */
+function drawFace(closed) {
+  const canvas = document.createElement('canvas');
+  canvas.width = FACE_PX;
+  canvas.height = FACE_PX;
+  const ctx = canvas.getContext('2d');
+  const X = (m) => ((m - FACE.x0) / (FACE.x1 - FACE.x0)) * FACE_PX;
+  const Y = (m) => ((FACE.y1 - m) / (FACE.y1 - FACE.y0)) * FACE_PX;
+  const LASH = '#15121b';
+  const W = 56; // eye width in px (~0.044 m)
+  const H = 44; // eye height in px (~0.038 m)
+
+  // blush
+  for (const side of [-1, 1]) {
+    const bx = X(side * 0.06);
+    const by = Y(0.134);
+    const g = ctx.createRadialGradient(bx, by, 0, bx, by, 16);
+    g.addColorStop(0, 'rgba(240, 128, 118, 0.26)');
+    g.addColorStop(1, 'rgba(240, 128, 118, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(bx, by, 16, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // side: -1 = the eye on the canvas' left (his right eye), +1 = his left eye; the outer corner points to `side`
+  const eye = (side) => {
+    const cx = X(side * 0.043);
+    const cy = Y(0.168);
+    const p = (dx, dy) => [cx + side * dx * W, cy + dy * H];
+    const inner = p(-0.5, 0.1);
+    const outer = p(0.52, -0.06);
+    const upperPath = (c) => {
+      c.moveTo(...inner);
+      c.bezierCurveTo(...p(-0.36, -0.42), ...p(0.2, -0.62), ...outer);
+    };
+    if (closed) {
+      ctx.strokeStyle = LASH;
+      ctx.lineWidth = 4.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(...p(-0.5, 0.12));
+      ctx.quadraticCurveTo(...p(0.0, 0.42), ...p(0.52, 0.06));
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(...p(0.48, 0.07));
+      ctx.lineTo(...p(0.66, -0.08));
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      return;
+    }
+    // sclera
+    ctx.save();
+    ctx.beginPath();
+    upperPath(ctx);
+    ctx.bezierCurveTo(...p(0.42, 0.36), ...p(-0.1, 0.56), ...inner);
+    ctx.closePath();
+    ctx.fillStyle = '#fbfaf7';
+    ctx.fill();
+    ctx.clip();
+    // iris with a vertical gradient, ring, pupil
+    const ix = cx + side * 0.03 * W;
+    const iy = cy + 0.06 * H;
+    const irx = 0.27 * W;
+    const iry = 0.47 * H;
+    const g = ctx.createLinearGradient(0, iy - iry, 0, iy + iry);
+    g.addColorStop(0, '#1d120d');
+    g.addColorStop(0.5, '#4b3123');
+    g.addColorStop(1, '#94653f');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(ix, iy, irx, iry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#120a07';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.fillStyle = '#0a0605';
+    ctx.beginPath();
+    ctx.ellipse(ix, iy - 0.02 * H, 0.12 * W, 0.24 * H, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // shadow of the upper lid
+    ctx.fillStyle = 'rgba(70, 55, 80, 0.28)';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy - 0.55 * H, 0.7 * W, 0.32 * H, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // highlights
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(ix - side * 0.1 * W, iy - 0.2 * H, 0.085 * W, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(ix + side * 0.1 * W, iy + 0.24 * H, 0.04 * W, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    // upper lash line, thick in the middle, with a flick at the outer corner
+    ctx.strokeStyle = LASH;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 5.2;
+    ctx.beginPath();
+    upperPath(ctx);
+    ctx.stroke();
+    ctx.fillStyle = LASH;
+    ctx.beginPath();
+    ctx.moveTo(...p(0.3, -0.5));
+    ctx.lineTo(...p(0.68, -0.2));
+    ctx.lineTo(...p(0.5, -0.02));
+    ctx.closePath();
+    ctx.fill();
+    // lower lash, outer third only
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = '#3b2a2b';
+    ctx.beginPath();
+    ctx.moveTo(...p(0.5, 0.0));
+    ctx.quadraticCurveTo(...p(0.36, 0.4), ...p(0.06, 0.46));
+    ctx.stroke();
+    // lid crease
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = 'rgba(120, 78, 66, 0.55)';
+    ctx.beginPath();
+    ctx.moveTo(...p(-0.2, -0.66));
+    ctx.quadraticCurveTo(...p(0.2, -0.82), ...p(0.46, -0.48));
+    ctx.stroke();
+  };
+  eye(-1);
+  eye(1);
+
+  // brows: thin, the inner end a little lower (a calm, determined look)
+  ctx.fillStyle = '#1b1d27';
+  for (const side of [-1, 1]) {
+    const bx = (m) => X(side * m);
+    ctx.beginPath();
+    ctx.moveTo(bx(0.016), Y(0.199));
+    ctx.quadraticCurveTo(bx(0.045), Y(0.214), bx(0.072), Y(0.209));
+    ctx.lineTo(bx(0.07), Y(0.205));
+    ctx.quadraticCurveTo(bx(0.045), Y(0.207), bx(0.017), Y(0.194));
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // nose: one short shadow stroke
+  ctx.strokeStyle = '#c48d78';
+  ctx.lineCap = 'round';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(X(0.002), Y(0.134));
+  ctx.lineTo(X(0.006), Y(0.124));
+  ctx.lineTo(X(0.0), Y(0.121));
+  ctx.stroke();
+
+  // mouth: small, closed, a faint smile
+  ctx.strokeStyle = '#8c4a44';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.moveTo(X(-0.012), Y(0.0885));
+  ctx.quadraticCurveTo(X(0.0), Y(0.0845), X(0.012), Y(0.0895));
+  ctx.stroke();
+  return canvas;
+}
+
+/**
+ * Face decal: a grid over FACE, each vertex dropped onto the head's skin by a ray along -z (head space) and
+ * lifted 2.5 mm off it, so the drawn face hugs the narrow face shape. Unlit MeshBasicMaterial (the world
+ * leaves those alone), drawn after the opaque head with a polygon offset so it never z-fights.
+ * @param {THREE.Object3D} head the player_head node, world matrices up to date
+ */
+function makeFaceDecal(head, renderer) {
+  const skin = [];
+  const all = [];
+  head.traverse((o) => {
+    if (!o.isMesh) return;
+    all.push(o);
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    if (mats.some((m) => /skin/i.test(m?.name || ''))) skin.push(o);
+  });
+  const targets = skin.length ? skin : all;
+  const w = FACE.x1 - FACE.x0;
+  const h = FACE.y1 - FACE.y0;
+  const geo = new THREE.PlaneGeometry(w, h, 24, 24);
+  geo.translate((FACE.x0 + FACE.x1) / 2, (FACE.y0 + FACE.y1) / 2, 0);
+  const pos = geo.getAttribute('position');
+  const ray = new THREE.Raycaster();
+  const o = new THREE.Vector3();
+  const d = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    o.set(pos.getX(i), pos.getY(i), 0.5);
+    head.localToWorld(o);
+    d.set(0, 0, -1).transformDirection(head.matrixWorld);
+    ray.set(o, d);
+    ray.far = 1;
+    const hit = ray.intersectObjects(targets, false)[0];
+    if (hit) {
+      head.worldToLocal(hit.point);
+      pos.setZ(i, hit.point.z + 0.0025);
+    } else {
+      pos.setZ(i, 0); // off the face: tucked inside the head, and transparent there anyway
+    }
+  }
+  pos.needsUpdate = true;
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+
+  const maxAniso = renderer?.capabilities?.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 1;
+  const makeTex = (closed) => {
+    const tex = new THREE.CanvasTexture(drawFace(closed));
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = Math.min(4, maxAniso);
+    return tex;
+  };
+  const open = makeTex(false);
+  const shut = makeTex(true);
+  const mat = new THREE.MeshBasicMaterial({
+    map: open,
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.name = 'player-face';
+  mesh.renderOrder = 2;
+  mesh.castShadow = false;
+  mesh.receiveShadow = false;
+  mesh.raycast = () => {};
+  head.add(mesh);
+
+  let blinkIn = 1.5 + Math.random() * BLINK_EVERY;
+  let blinkT = -1;
+  let twice = false;
+  return {
+    update(dt) {
+      if (blinkT < 0) {
+        blinkIn -= dt;
+        if (blinkIn > 0) return;
+        blinkT = 0;
+        mat.map = shut;
+      }
+      blinkT += dt;
+      if (blinkT > 0.12) {
+        blinkT = -1;
+        mat.map = open;
+        // now and then a quick double blink
+        twice = !twice && Math.random() < 0.2;
+        blinkIn = twice ? 0.18 : BLINK_EVERY * (0.6 + Math.random() * 0.8);
+      }
+    },
+    dispose() {
+      head.remove(mesh);
+      geo.dispose();
+      mat.dispose();
+      open.dispose();
+      shut.dispose();
+    },
+  };
 }
 
 async function createScultaPlayer({ group, renderer, scultaUrl }) {
@@ -296,13 +568,23 @@ async function createScultaPlayer({ group, renderer, scultaUrl }) {
     p[name] = findPart(model, name);
     if (!p[name]) throw new Error(`player.glb has no ${name}`);
   }
+  for (const name of SCULTA_OPTIONAL) p[name] = findPart(model, name);
   const body = p.player_body;
   const head = p.player_head;
   const armL = p.player_arm_l;
   const armR = p.player_arm_r;
   const legL = p.player_leg_l;
   const legR = p.player_leg_r;
-  // Head and arms ride on the body so they follow its lean and breathing; attach() keeps world placement.
+  const foreL = p.player_fore_l;
+  const foreR = p.player_fore_r;
+  const shinL = p.player_shin_l;
+  const shinR = p.player_shin_r;
+  // Forearms ride on the upper arms, shins on the thighs; head and arms on the body so they follow its lean
+  // and breathing. attach() keeps the world placement.
+  if (foreL) armL.attach(foreL);
+  if (foreR) armR.attach(foreR);
+  if (shinL) legL.attach(shinL);
+  if (shinR) legR.attach(shinR);
   body.attach(head);
   body.attach(armL);
   body.attach(armR);
@@ -321,6 +603,14 @@ async function createScultaPlayer({ group, renderer, scultaUrl }) {
   const box = new THREE.Box3().setFromObject(model);
   if (Number.isFinite(box.min.y)) model.position.y -= box.min.y; // feet on y = 0
   group.add(holder);
+  group.updateMatrixWorld(true);
+
+  let face = null;
+  try {
+    face = makeFaceDecal(head, renderer);
+  } catch (err) {
+    console.warn('[village] player face decal failed:', err);
+  }
   if (renderer?.compile) {
     try {
       renderer.compile(holder, new THREE.PerspectiveCamera());
@@ -331,13 +621,14 @@ async function createScultaPlayer({ group, renderer, scultaUrl }) {
 
   // Rest poses to animate around.
   const rest = {};
-  for (const [k, o] of Object.entries({ body, head, armL, armR, legL, legR })) {
-    rest[k] = { pos: o.position.clone(), rot: o.rotation.clone(), scale: o.scale.clone() };
+  for (const [k, o] of Object.entries({ body, head, armL, armR, legL, legR, foreL, foreR, shinL, shinR })) {
+    if (o) rest[k] = { pos: o.position.clone(), rot: o.rotation.clone(), scale: o.scale.clone() };
   }
 
   let t = 0;
   let phase = 0;
-  let walk = 0; // 0 idle .. 1 full walk, smoothed
+  let walk = 0; // 0 idle .. 1 moving, smoothed
+  let run = 0; // 0 walk .. 1 run, smoothed
   let yaw = 0;
 
   return {
@@ -347,43 +638,61 @@ async function createScultaPlayer({ group, renderer, scultaUrl }) {
       const vx = velocity ? velocity.x : 0;
       const vz = velocity ? velocity.z : 0;
       const speed = Math.hypot(vx, vz) || 0;
-      const target = Math.min(1, speed / 2.6);
-      walk += (target - walk) * Math.min(1, dt * 8);
+      walk += (Math.min(1, speed / 1.2) - walk) * Math.min(1, dt * 8);
+      run += (Math.min(1, Math.max(0, (speed - 1.5) / 1.5)) - run) * Math.min(1, dt * 6);
       if (speed > MOVING_SPEED) {
-        phase += (dt * speed * Math.PI * 2) / STRIDE;
+        const stride = SCULTA_WALK_STRIDE + (SCULTA_RUN_STRIDE - SCULTA_WALK_STRIDE) * run;
+        phase += (dt * speed * Math.PI * 2) / stride;
         yaw = lerpAngle(yaw, yawFromDir(vx, vz), dt * 10);
       } else {
         phase += dt * walk * 4; // let the limbs settle instead of freezing mid-stride
       }
       holder.rotation.y = yaw;
 
-      // Walk: +x rotation swings a hanging limb backward (toward -z); amplitude grows with speed.
-      const amp = walk * (0.75 + 0.25 * Math.min(1, speed / 4));
-      const sw = Math.sin(phase) * amp;
-      const step = Math.abs(Math.sin(phase)); // 0 at foot contact, 1 mid-stride
-      legL.rotation.x = rest.legL.rot.x - sw * 0.55;
-      legR.rotation.x = rest.legR.rot.x + sw * 0.55;
-      armL.rotation.x = rest.armL.rot.x + sw * 0.5;
-      armR.rotation.x = rest.armR.rot.x - sw * 0.5;
-      // Arms hang slightly away from the body, a touch more when idle (breathing).
-      const breath = Math.sin(t * 2.1) * (1 - walk);
-      armL.rotation.z = rest.armL.rot.z + 0.04 + breath * 0.015;
-      armR.rotation.z = rest.armR.rot.z - 0.04 - breath * 0.015;
-
-      const bob = step * walk * BOB;
-      holder.position.y = bob;
-      body.rotation.x = rest.body.rot.x + walk * 0.08; // slight forward lean
-      body.rotation.y = rest.body.rot.y - sw * 0.06; // hips/shoulders counter-twist
-      body.scale.y = rest.body.scale.y * (1 + breath * 0.01);
-
-      // Head: counter-bob and counter-lean while walking, slow look-around sway when idle.
+      // +x rotation swings a hanging limb backward (toward -z). Left leg forward while sin(phase) > 0.
+      const s = Math.sin(phase);
       const idle = 1 - walk;
-      head.position.y = rest.head.pos.y - bob * 0.35;
-      head.rotation.x = rest.head.rot.x - walk * 0.06 + Math.sin(t * 0.9) * 0.02 * idle;
-      head.rotation.y = rest.head.rot.y + Math.sin(t * 0.55) * 0.14 * idle + sw * 0.05;
+      const breath = Math.sin(t * 2.1) * idle;
+      const legA = walk * (0.42 + 0.3 * run);
+      legL.rotation.x = rest.legL.rot.x - s * legA;
+      legR.rotation.x = rest.legR.rot.x + s * legA;
+      // knees fold while the leg swings through (most just after push-off), much deeper at a run
+      const kneeMax = 0.55 + 0.8 * run;
+      const swing = (ph) => Math.max(0, Math.cos(ph + 0.3)) ** 1.4;
+      if (shinL) shinL.rotation.x = rest.shinL.rot.x + walk * (0.06 + kneeMax * swing(phase));
+      if (shinR) shinR.rotation.x = rest.shinR.rot.x + walk * (0.06 + kneeMax * swing(phase + Math.PI));
+
+      // arms swing against the legs; elbows bend into a pumping run
+      const armA = walk * (0.32 + 0.38 * run);
+      armL.rotation.x = rest.armL.rot.x + s * armA;
+      armR.rotation.x = rest.armR.rot.x - s * armA;
+      armL.rotation.z = rest.armL.rot.z + 0.035 + breath * 0.012 + walk * run * 0.1;
+      armR.rotation.z = rest.armR.rot.z - 0.035 - breath * 0.012 - walk * run * 0.1;
+      const elbow = 0.12 + walk * (0.18 + 0.85 * run);
+      const pump = walk * (0.15 + 0.3 * run);
+      if (foreL) foreL.rotation.x = rest.foreL.rot.x - elbow - pump * Math.max(0, -s);
+      if (foreR) foreR.rotation.x = rest.foreR.rot.x - elbow - pump * Math.max(0, s);
+
+      // hips drop as a straight leg swings out (the natural walk bob); a run adds a little flight
+      holder.position.y =
+        -SCULTA_LEG * (1 - Math.cos(legA * s)) * (1 - 0.5 * run) + walk * run * 0.045 * Math.abs(s);
+
+      // lean into the move, counter-twist the torso, sway a touch at a walk; idle breathing and weight shift
+      const lean = walk * (0.05 + 0.15 * run);
+      body.rotation.x = rest.body.rot.x + lean + breath * 0.008;
+      body.rotation.y = rest.body.rot.y - s * walk * (0.07 + 0.05 * run);
+      body.rotation.z = rest.body.rot.z + s * walk * 0.025 * (1 - run) + Math.sin(t * 0.7) * 0.012 * idle;
+      body.scale.y = rest.body.scale.y * (1 + breath * 0.006);
+
+      // head: keeps looking ahead through the lean; slow look-around when idle
+      head.rotation.x = rest.head.rot.x - lean * 0.7 + Math.sin(t * 0.9) * 0.02 * idle;
+      head.rotation.y = rest.head.rot.y + Math.sin(t * 0.55) * 0.14 * idle + s * walk * 0.05;
       head.rotation.z = rest.head.rot.z + Math.sin(t * 0.4 + 1.3) * 0.035 * idle;
+
+      face?.update(dt);
     },
     dispose() {
+      face?.dispose();
       group.remove(holder);
       model.traverse((o) => {
         if (o.isMesh) {
@@ -520,14 +829,14 @@ function createPlaceholderPlayer({ group }) {
 
 /**
  * Create the village player. Uses `vrmUrl` when the file exists (HEAD answers 200), otherwise the SCULTA
- * chibi model at `scultaUrl` (same check), otherwise the 2D mascot sprites. Never throws: on any failure it
+ * anime model at `scultaUrl` (same check), otherwise the 2D mascot sprites. Never throws: on any failure it
  * falls back to the next body, ending with a plain capsule.
  * @param {object} opts
  * @param {THREE.Scene} opts.scene scene to add the player to
  * @param {THREE.WebGLRenderer} [opts.renderer] used for texture anisotropy and shader warm-up
  * @param {boolean} [opts.lowRes=false] use the 320 px sprites (phones, low-end devices)
  * @param {string} [opts.vrmUrl='/models/player.vrm']
- * @param {string} [opts.scultaUrl='/models/player.glb'] chibi GLB built from sculta/player.sculta
+ * @param {string} [opts.scultaUrl='/models/player.glb'] GLB built from sculta/player.sculta
  * @returns {Promise<Player>}
  */
 export async function createPlayer({

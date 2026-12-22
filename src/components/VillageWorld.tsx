@@ -61,6 +61,7 @@ type WorldApi = {
   setLabels: (l: Record<string, string>) => void;
   goTo: (id: string) => boolean;
   interact: () => void;
+  zoom: (f: number) => void;
   close: () => void;
   destroy: () => void;
 };
@@ -155,7 +156,8 @@ export function VillageWorld({ openCase }: { openCase: (slug: string) => void })
             onReady: () => setMode('live'),
           }) as WorldApi;
           apiRef.current = api;
-          if (window.location.search.includes('debug')) (window as unknown as { __village: WorldApi }).__village = api;
+          if (window.location.search.includes('debug'))
+            (window as unknown as { __village: WorldApi }).__village = api;
           api.ready.catch((err: unknown) => {
             console.warn('village: 3D unavailable, showing the board list', err);
             setMode('poster');
@@ -280,6 +282,26 @@ export function VillageWorld({ openCase }: { openCase: (slug: string) => void })
             <span className="village-chip-dot" aria-hidden="true" />
             {night ? t('tour.day') : t('tour.night')}
           </button>
+        )}
+        {mode === 'live' && (
+          <span className="village-zoom">
+            <button
+              className="village-chip"
+              type="button"
+              aria-label={t('village.zoomOut')}
+              onClick={() => apiRef.current?.zoom(1 / 0.8)}
+            >
+              −
+            </button>
+            <button
+              className="village-chip"
+              type="button"
+              aria-label={t('village.zoomIn')}
+              onClick={() => apiRef.current?.zoom(0.8)}
+            >
+              +
+            </button>
+          </span>
         )}
         {mode === 'poster' && (
           <button className="village-chip" type="button" onClick={() => setWant3d(true)}>

@@ -21,8 +21,16 @@ import trees from './trees.json';
 
 const PLAYER_R = 0.32;
 const WALK_SPEED = 3.3;
-const CAM_OFFSET = new THREE.Vector3(0, 7.6, 10.4);
-const CAM_OFFSET_NARROW = new THREE.Vector3(0, 10, 13);
+// Third-person camera behind the player: distance, height of the look point, default pitch (radians).
+const CAM_DIST = 4.6;
+const CAM_DIST_NARROW = 6.4;
+const CAM_DIST_MIN = 2.4;
+const CAM_DIST_MAX = 9;
+const CAM_LOOK_Y = 1.45;
+// over-the-shoulder: the look point and camera sit this far to the player's right
+const CAM_SHOULDER = 0.42;
+const PITCH_MIN = 0.08;
+const PITCH_MAX = 0.95;
 
 const MOOD = {
   dayTop: new THREE.Color('#58b0ff'),
@@ -77,21 +85,61 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 400);
 
+  const disposables = [];
   // ------------------------------------------------------------ sky, light, sea
-  const skyU = { top: { value: MOOD.dayTop.clone() }, bot: { value: MOOD.dayBot.clone() } };
+  const skyU = {
+    top: { value: MOOD.dayTop.clone() },
+    bot: { value: MOOD.dayBot.clone() },
+    cloud: { value: 1 },
+    time: { value: 0 },
+  };
   const sky = new THREE.Mesh(
     new THREE.SphereGeometry(180, 32, 16),
     new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
       uniforms: skyU,
-      vertexShader: 'varying float h;void main(){h=normalize(position).y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader:
-        'uniform vec3 top;uniform vec3 bot;varying float h;void main(){gl_FragColor=vec4(mix(bot,top,smoothstep(-.1,.6,h)),1.);}',
+      vertexShader: 'varying vec3 d;void main(){d=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      // painted gradient with a warm band at the horizon and flat, hard-edged anime clouds
+      fragmentShader: [
+        'uniform vec3 top;uniform vec3 bot;uniform float cloud;uniform float time;varying vec3 d;',
+        'float hs(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}',
+        'float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);',
+        'return mix(mix(hs(i),hs(i+vec2(1,0)),f.x),mix(hs(i+vec2(0,1)),hs(i+vec2(1,1)),f.x),f.y);}',
+        'float fb(vec2 p){float a=.5,s=0.;for(int k=0;k<4;k++){s+=a*vn(p);p*=2.03;a*=.5;}return s;}',
+        'void main(){float h=d.y;vec3 c=mix(bot,top,smoothstep(-.05,.55,h));',
+        'c=mix(c,c*vec3(1.08,1.0,0.9),(1.-smoothstep(0.,.18,abs(h-.04)))*cloud*.6);',
+        'if(h>.0&&cloud>.01){vec2 uv=d.xz/(h+.18)*1.6+vec2(time*.012,0.);float n=fb(uv);',
+        'float m=smoothstep(.56,.585,n)*smoothstep(.02,.22,h);',
+        'vec3 cc=mix(vec3(.83,.87,.98),vec3(1.),smoothstep(.6,.68,fb(uv+vec2(.05,.09))));',
+        'c=mix(c,cc,m*cloud);}',
+        'gl_FragColor=vec4(c,1.);}',
+      ].join('\n'),
     }),
   );
   scene.add(sky);
-  scene.fog = new THREE.Fog(MOOD.dayFog.clone(), 40, 120);
+  scene.fog = new THREE.Fog(MOOD.dayFog.clone(), 32, 115);
+
+  // distant mountains: flat, hazy silhouettes like a painted backdrop (fog fades them into the sky)
+  const mountains = (() => {
+    const g = new THREE.Group();
+    const mat = new THREE.MeshBasicMaterial({ color: '#7fa3cf' });
+    const far = new THREE.MeshBasicMaterial({ color: '#a9c3e2' });
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2 + (i % 3) * 0.13;
+      const back = i % 2 === 0;
+      const r = back ? 92 : 74;
+      const hgt = (back ? 26 : 16) + ((i * 37) % 11);
+      const m = new THREE.Mesh(new THREE.ConeGeometry(hgt * 1.25, hgt, 6, 1), back ? far : mat);
+      m.position.set(Math.cos(a) * r, hgt / 2 - 6, Math.sin(a) * r);
+      m.rotation.y = i;
+      g.add(m);
+      disposables.push(m.geometry);
+    }
+    disposables.push(mat, far);
+    scene.add(g);
+    return { g, mat, far };
+  })();
 
   const stars = (() => {
     const n = quality.lowRes ? 500 : 1200;
@@ -108,9 +156,10 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
     return p;
   })();
 
-  const hemi = new THREE.HemisphereLight('#e3f3ff', '#7a9a62', 1.25);
+  // ground colour of the sky light is a cool lilac, so shadowed sides read as painted anime shadows, not grey
+  const hemi = new THREE.HemisphereLight('#fff3e2', '#7c78b6', 1.05);
   scene.add(hemi);
-  const sun = new THREE.DirectionalLight(MOOD.sun.clone(), 2.4);
+  const sun = new THREE.DirectionalLight(MOOD.sun.clone(), 2.7);
   sun.position.set(-14, 24, 12);
   sun.castShadow = quality.shadows;
   sun.shadow.mapSize.set(2048, 2048);
@@ -128,14 +177,19 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
   scene.add(sea);
 
   // ------------------------------------------------------------ cel-shading
-  const gradient = new THREE.DataTexture(new Uint8Array([90, 90, 90, 255, 175, 175, 175, 255, 255, 255, 255, 255]), 3, 1);
+  // hard two-tone anime ramp with a thin bright band where the sun hits straight on
+  const gradient = new THREE.DataTexture(
+    new Uint8Array([110, 110, 110, 255, 110, 110, 110, 255, 228, 228, 228, 255, 228, 228, 228, 255, 255, 255, 255, 255]),
+    5,
+    1,
+  );
   gradient.minFilter = THREE.NearestFilter;
   gradient.magFilter = THREE.NearestFilter;
   gradient.needsUpdate = true;
 
   const outlineMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
-    uniforms: { color: { value: new THREE.Color('#1a1d2b') }, thick: { value: 0.0035 } },
+    uniforms: { color: { value: new THREE.Color('#1a1626') }, thick: { value: 0.0048 } },
     vertexShader:
       'uniform float thick;void main(){vec4 mv=modelViewMatrix*vec4(position,1.);vec3 n=normalize(normalMatrix*normal);' +
       'mv.xyz+=n*thick*clamp(-mv.z,1.,40.);gl_Position=projectionMatrix*mv;}',
@@ -143,7 +197,10 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
   });
 
   /** Outline hull for one geometry: smooth normals over welded positions, so flat-shaded edges leave no gaps. */
-  function addOutline(mesh) {
+  // the player gets a finer line, so spiky hair keeps its points
+  const outlineFine = outlineMat.clone();
+  outlineFine.uniforms.thick.value = 0.0028;
+  function addOutline(mesh, mat = outlineMat) {
     if (!quality.outlines) return;
     // plain float copy: decoded meshopt attributes can be interleaved or quantised, which mergeVertices can't take
     const src = mesh.geometry.getAttribute('position');
@@ -154,12 +211,35 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
     if (mesh.geometry.index) g.setIndex(Array.from(mesh.geometry.index.array));
     const welded = mergeVertices(g, 1e-3);
     welded.computeVertexNormals();
-    const hull = new THREE.Mesh(welded, outlineMat);
+    const hull = new THREE.Mesh(welded, mat);
     hull.userData.hull = true;
     hull.raycast = () => {};
     hull.matrixAutoUpdate = false;
     mesh.add(hull);
     disposables.push(welded);
+  }
+
+  /**
+   * Anime-style rim: a hard-edged light band on the silhouette, on top of the 3-step toon ramp.
+   * `emissiveFromColor` makes emissive follow the vertex colour (glowing windows, LEDs).
+   */
+  function patchToon(m, { emissiveFromColor = false } = {}) {
+    m.onBeforeCompile = (sh) => {
+      if (emissiveFromColor) {
+        sh.fragmentShader = sh.fragmentShader.replace(
+          'vec3 totalEmissiveRadiance = emissive;',
+          'vec3 totalEmissiveRadiance = emissive * vColor.rgb;',
+        );
+      }
+      sh.fragmentShader = sh.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        'float rimF = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);\n' +
+          'outgoingLight += vec3(1.0, 0.95, 0.86) * smoothstep(0.6, 0.66, rimF) * 0.2;\n' +
+          '#include <opaque_fragment>',
+      );
+    };
+    m.customProgramCacheKey = () => (emissiveFromColor ? 'toon-rim-glow' : 'toon-rim');
+    return m;
   }
 
   const toonMats = new Map();
@@ -171,14 +251,8 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
       // emissive follows the vertex colour, scaled by emissiveIntensity
       m.emissive.set('#ffffff');
       m.emissiveIntensity = 0;
-      m.onBeforeCompile = (sh) => {
-        sh.fragmentShader = sh.fragmentShader.replace(
-          'vec3 totalEmissiveRadiance = emissive;',
-          'vec3 totalEmissiveRadiance = emissive * vColor.rgb;',
-        );
-      };
-      m.customProgramCacheKey = () => 'toon-glow';
     }
+    patchToon(m, { emissiveFromColor: kind !== 'solid' });
     toonMats.set(kind, m);
     return m;
   }
@@ -220,13 +294,15 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
   const spinners = [];
   const bobbers = [];
   const rollers = [];
-  function liveToon(mesh) {
+  function liveToon(mesh, outline = outlineMat) {
     if (mesh.userData.hull || mesh.userData.toon) return;
     mesh.userData.toon = true;
     const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
     const next = mats.map((m) => {
       const kind = bucketFor(m);
-      const t = new THREE.MeshToonMaterial({ color: m.color, gradientMap: gradient, transparent: m.transparent, opacity: m.opacity });
+      const t = patchToon(
+        new THREE.MeshToonMaterial({ color: m.color, gradientMap: gradient, transparent: m.transparent, opacity: m.opacity }),
+      );
       if (kind !== 'solid') {
         t.emissive.copy(m.color);
         t.userData.kind = kind;
@@ -237,7 +313,7 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
     });
     mesh.material = Array.isArray(mesh.material) ? next : next[0];
     mesh.castShadow = quality.shadows;
-    addOutline(mesh);
+    addOutline(mesh, outline);
   }
   const liveGlow = [];
 
@@ -298,7 +374,6 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
   // ------------------------------------------------------------ load
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
-  const disposables = [];
   const placements = [
     { name: 'village', x: 0, z: 0, ry: 0 },
     ...HOUSES.map((h) => ({ name: h.slug, ...h.house })),
@@ -382,7 +457,7 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
     if (disposed) return;
     player.object3d.traverse((o) => {
       if (o.isMesh && player.kind !== 'sprite' && player.kind !== 'vrm' && o.material?.isMeshStandardMaterial) {
-        liveToon(o);
+        liveToon(o, outlineFine);
       }
     });
     player.object3d.position.set(SPAWN.x, 0, SPAWN.z);
@@ -557,8 +632,11 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
     skyU.bot.value.lerpColors(MOOD.dayBot, MOOD.nightBot, m);
     scene.fog.color.lerpColors(MOOD.dayFog, MOOD.nightFog, m);
     sun.color.lerpColors(MOOD.sun, MOOD.moon, m);
-    sun.intensity = lerp(2.4, 0.5, m);
-    hemi.intensity = lerp(1.25, 0.35, m);
+    sun.intensity = lerp(2.7, 0.5, m);
+    hemi.intensity = lerp(1.05, 0.35, m);
+    skyU.cloud.value = 1 - m * 0.85;
+    mountains.mat.color.set('#7fa3cf').lerp(MOOD.nightBot, m * 0.8);
+    mountains.far.color.set('#a9c3e2').lerp(MOOD.nightBot, m * 0.9);
     sea.material.color.lerpColors(MOOD.daySea, MOOD.nightSea, m);
     stars.material.opacity = m;
     if (bloom) bloom.strength = lerp(0.1, 0.9, m);
@@ -600,11 +678,136 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
       wantLook.set(focus.x, focus.focusY, focus.z);
       wantPos.set(focus.x + fx * d, focus.focusY + (focus.lift ?? 0.35), focus.z + fz * d);
     } else {
-      const off = narrow ? CAM_OFFSET_NARROW : CAM_OFFSET;
-      wantLook.set(p.x, 0.9, p.z);
-      wantPos.set(p.x + off.x, off.y, p.z + off.z);
+      const d = camDist * (narrow ? CAM_DIST_NARROW / CAM_DIST : 1);
+      // camera right vector for this yaw; the shoulder offset shrinks as the camera zooms out
+      const sh = CAM_SHOULDER * THREE.MathUtils.clamp(1.4 - d / 9, 0.35, 1);
+      const rx = Math.cos(yaw) * sh;
+      const rz = -Math.sin(yaw) * sh;
+      // on phones the intro card and chips cover the top, so aim higher and keep the player low in the frame
+      const ly = CAM_LOOK_Y + (narrow ? 0.9 : 0);
+      wantLook.set(p.x + rx, ly, p.z + rz);
+      wantPos.set(
+        wantLook.x + Math.sin(yaw) * Math.cos(pitch) * d,
+        ly + Math.sin(pitch) * d,
+        wantLook.z + Math.cos(yaw) * Math.cos(pitch) * d,
+      );
+      keepCameraOut();
     }
   }
+
+  /**
+   * Keep the camera out of houses, trees and props: walk the line from the look point to the camera and
+   * stop just before the first obstacle it would pass through (houses ~3.4 m tall, the rest ~2.4 m).
+   */
+  function keepCameraOut() {
+    const steps = 10;
+    let keep = 1;
+    for (let i = 1; i <= steps && keep === 1; i++) {
+      const t = i / steps;
+      const x = wantLook.x + (wantPos.x - wantLook.x) * t;
+      const y = wantLook.y + (wantPos.y - wantLook.y) * t;
+      const z = wantLook.z + (wantPos.z - wantLook.z) * t;
+      for (const o of obstacles) {
+        const r = o.r + 0.3;
+        const dx = x - o.x;
+        const dz = z - o.z;
+        if (dx * dx + dz * dz > r * r) continue;
+        if (y > (o.r > 0.9 ? 3.4 : 2.4)) continue;
+        keep = (i - 1) / steps;
+        break;
+      }
+    }
+    if (keep < 1) {
+      // never closer than ~1.7 m: past that point the camera climbs over the obstacle instead
+      const full = Math.hypot(wantPos.x - wantLook.x, wantPos.z - wantLook.z) || 1;
+      const k = Math.max(keep, Math.min(1, 1.7 / full));
+      wantPos.x = wantLook.x + (wantPos.x - wantLook.x) * k;
+      wantPos.z = wantLook.z + (wantPos.z - wantLook.z) * k;
+      wantPos.y = wantLook.y + (wantPos.y - wantLook.y) * k + (1 - keep) * 2.2;
+    }
+  }
+
+  // ------------------------------------------------------------ camera orbit: drag to look around
+  let yaw = 0; // 0: camera south of the player, looking north toward the plaza
+  let pitch = 0.26;
+  let camDist = CAM_DIST;
+  const zoomBy = (f) => {
+    camDist = THREE.MathUtils.clamp(camDist * f, CAM_DIST_MIN, CAM_DIST_MAX);
+    start();
+  };
+  // two-finger pinch on the canvas zooms (the canvas only lets the page pan vertically, so pinches reach us)
+  const touches = new Map();
+  let pinch0 = 0;
+  const onTouchDown = (e) => {
+    if (e.pointerType !== 'touch') return;
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touches.size === 2) {
+      const [a, b] = [...touches.values()];
+      pinch0 = Math.hypot(a.x - b.x, a.y - b.y);
+    }
+  };
+  const onTouchMove = (e) => {
+    if (!touches.has(e.pointerId)) return;
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touches.size === 2 && pinch0 > 0 && !focus) {
+      const [a, b] = [...touches.values()];
+      const dd = Math.hypot(a.x - b.x, a.y - b.y);
+      if (dd > 0) zoomBy(pinch0 / dd);
+      pinch0 = dd;
+    }
+  };
+  const onTouchUp = (e) => {
+    touches.delete(e.pointerId);
+    if (touches.size < 2) pinch0 = 0;
+  };
+  // trackpad pinch arrives as ctrl+wheel; a plain wheel keeps scrolling the page
+  const onWheel = (e) => {
+    if (!e.ctrlKey || focus) return;
+    e.preventDefault();
+    zoomBy(Math.exp(e.deltaY * 0.01));
+  };
+  const onZoomKey = (e) => {
+    if (!visible || focus || e.target?.closest?.('input,textarea,select,[contenteditable]')) return;
+    if (e.key === '+' || e.key === '=') zoomBy(0.88);
+    else if (e.key === '-' || e.key === '_') zoomBy(1 / 0.88);
+  };
+  canvas.addEventListener('pointerdown', onTouchDown);
+  window.addEventListener('pointermove', onTouchMove);
+  window.addEventListener('pointerup', onTouchUp);
+  window.addEventListener('pointercancel', onTouchUp);
+  canvas.addEventListener('wheel', onWheel, { passive: false });
+  window.addEventListener('keydown', onZoomKey);
+  const drag = { id: -1, x: 0, y: 0, moved: false, touch: false };
+  const onDown = (e) => {
+    if (drag.id !== -1) return;
+    drag.id = e.pointerId;
+    drag.x = e.clientX;
+    drag.y = e.clientY;
+    drag.moved = false;
+    drag.touch = e.pointerType === 'touch';
+  };
+  const onDrag = (e) => {
+    if (e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x;
+    const dy = e.clientY - drag.y;
+    if (touches.size > 1) return;
+    if (!drag.moved && Math.hypot(dx, dy) < 8) return;
+    drag.moved = true;
+    drag.x = e.clientX;
+    drag.y = e.clientY;
+    if (focus) return;
+    yaw -= dx * 0.006;
+    // on touch, vertical swipes scroll the page, so only mouse and pen tilt the camera
+    if (!drag.touch) pitch = THREE.MathUtils.clamp(pitch + dy * 0.004, PITCH_MIN, PITCH_MAX);
+    start();
+  };
+  const onUp = (e) => {
+    if (e.pointerId === drag.id) drag.id = -1;
+  };
+  canvas.addEventListener('pointerdown', onDown);
+  window.addEventListener('pointermove', onDrag);
+  window.addEventListener('pointerup', onUp);
+  window.addEventListener('pointercancel', onUp);
 
   // ------------------------------------------------------------ loop
   let visible = true;
@@ -627,6 +830,7 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
     if (disposed || !visible || document.hidden) return;
     const dt = Math.min(clock.getDelta(), 0.1);
     const t = clock.elapsedTime;
+    skyU.time.value = t;
 
     if (player) {
       const pos = player.object3d.position;
@@ -635,7 +839,10 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
       if (!focus) {
         if (mv.x || mv.z) {
           target = null;
-          vel.set(mv.x, 0, mv.z).multiplyScalar(WALK_SPEED);
+          // screen-space input turned into world space around the camera's yaw (W walks away from the camera)
+          const sy = Math.sin(yaw);
+          const cy = Math.cos(yaw);
+          vel.set(mv.x * cy + mv.z * sy, 0, -mv.x * sy + mv.z * cy).multiplyScalar(WALK_SPEED);
         } else if (target) {
           tmp.set(target.x - pos.x, 0, target.z - pos.z);
           const d = tmp.length();
@@ -677,9 +884,11 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
       if (player) player.object3d.visible = !focus;
     }
     cameraGoal();
-    const k = reducedMotion ? 1 : 1 - Math.exp(-dt * (focus ? 5 : 4));
+    // the camera trails the player a little and catches up; the look point follows faster
+    const k = reducedMotion ? 1 : 1 - Math.exp(-dt * (focus ? 5 : 4.5));
+    const kl = reducedMotion ? 1 : 1 - Math.exp(-dt * (focus ? 5 : 9));
     camPos.lerp(wantPos, k);
-    camLook.lerp(wantLook, k);
+    camLook.lerp(wantLook, kl);
     camera.position.copy(camPos);
     camera.lookAt(camLook);
 
@@ -737,13 +946,17 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
       focusT = 1;
       return true;
     },
+    /** Zoom the follow camera: f < 1 moves it closer. */
+    zoom(f) {
+      zoomBy(f);
+    },
     interact() {
       if (!focus) open(near);
     },
     /** Test hook: player position, movement input and state. */
     debugState() {
       const p = player?.object3d.position;
-      return { player: p && { x: p.x, z: p.z }, kind: player?.kind, move: controls.moveVector(), focus: focus?.id ?? null, near: near?.id ?? null };
+      return { player: p && { x: p.x, z: p.z }, kind: player?.kind, move: controls.moveVector(), focus: focus?.id ?? null, near: near?.id ?? null, yaw, pitch, camDist, cam: { x: camera.position.x, y: camera.position.y, z: camera.position.z } };
     },
     close() {
       if (!focus) return;
@@ -757,6 +970,16 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
       document.removeEventListener('visibilitychange', onVis);
       window.removeEventListener('resize', resize);
       controls.dispose();
+      canvas.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('pointermove', onDrag);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      canvas.removeEventListener('pointerdown', onTouchDown);
+      window.removeEventListener('pointermove', onTouchMove);
+      window.removeEventListener('pointerup', onTouchUp);
+      window.removeEventListener('pointercancel', onTouchUp);
+      canvas.removeEventListener('wheel', onWheel);
+      window.removeEventListener('keydown', onZoomKey);
       labelLayer.remove();
       player?.dispose();
       scene.traverse((o) => {
@@ -766,6 +989,7 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
       for (const g of disposables) g.dispose();
       gradient.dispose();
       outlineMat.dispose();
+      outlineFine.dispose();
       composer?.dispose();
       renderer.dispose();
     },
