@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 import { LanguageProvider } from '@/components/LanguageProvider';
 import '@/styles/main.css';
+import '@/styles/tour.css';
 import '@/mascot/mascot.css';
 import '@/mascot/presence.css';
 
@@ -44,26 +45,6 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
-      <head>
-        <link
-          rel="preload"
-          as="image"
-          type="image/avif"
-          fetchPriority="high"
-          media="(min-width: 721px)"
-          imageSrcSet="/img/city/city-poster-640.avif 640w, /img/city/city-poster-960.avif 960w, /img/city/city-poster-1280.avif 1280w"
-          imageSizes="(max-width: 1024px) calc(100vw - 2rem), 640px"
-        />
-        <link
-          rel="preload"
-          as="image"
-          type="image/avif"
-          fetchPriority="high"
-          media="(max-width: 720px)"
-          imageSrcSet="/img/city/city-poster-m-480.avif 480w, /img/city/city-poster-m-720.avif 720w, /img/city/city-poster-m-960.avif 960w"
-          imageSizes="calc(100vw - 1.5rem)"
-        />
-      </head>
       <body>
         <LanguageProvider>{children}</LanguageProvider>
       </body>

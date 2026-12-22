@@ -2,11 +2,10 @@
 
 import Link from 'next/link';
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
-import { initCityMap } from '@/city/cityMap.js';
 import { type Project, projects } from '@/content/projects';
 import { CONTACT_EMAIL, ORIGINS_PROJECTS } from '@/data/content.js';
-import { getDeviceTier, getRenderQuality, probeDeviceTier } from '@/perf/deviceTier.js';
 import { CaseStudyModal } from './CaseStudyModal';
+import { IslandTour } from './IslandTour';
 import { useLanguage } from './LanguageProvider';
 import { SiteFooter } from './SiteFooter';
 import { SiteHeader } from './SiteHeader';
@@ -14,13 +13,6 @@ import { SiteHeader } from './SiteHeader';
 type FilterName = 'all' | 'product' | 'client' | 'research' | 'origins';
 const FILTER_ORDER: FilterName[] = ['all', 'product', 'client', 'research', 'origins'];
 const VALID_FILTERS = new Set<string>(FILTER_ORDER);
-
-interface CityMapApi {
-  onModalClosed: () => void;
-  onCaseShown: (slug: string) => void;
-  updateMood: () => void;
-  destroy: () => void;
-}
 
 interface PresenceApi {
   react: (slug: string) => void;
@@ -61,18 +53,6 @@ function getMediaFrameClass(src: string): string {
   return 'work-media-cover';
 }
 
-const CITY_CHIPS = [
-  { slug: 'edunusa', label: 'EDUNUSA', led: 'emerald' },
-  { slug: 'sobatpart', label: 'SobatPart', led: 'emerald' },
-  { slug: 'istana-block', label: 'Istana Block', led: 'emerald' },
-  { slug: 'asapify', label: 'ASAPify', led: 'slate' },
-  { slug: 'mgmp', label: 'MGMP', led: 'emerald' },
-  { slug: 'zaina-shop', label: 'Zaina Shop', led: 'emerald' },
-  { slug: 'dkn', label: 'DKN', led: 'amber' },
-  { slug: 'instrumeta', label: 'Instrumeta', led: 'cobalt' },
-  { slug: 'heliyon-research', label: 'Heliyon', led: 'cobalt' },
-] as const;
-
 export function PortfolioHome() {
   const { lang, t, loc } = useLanguage();
   const [filter, setFilter] = useState<FilterName>('all');
@@ -82,11 +62,8 @@ export function PortfolioHome() {
   const [formState, setFormState] = useState<'idle' | 'sending' | 'success' | 'error'>('idle');
 
   const tRef = useRef(t);
-  const locRef = useRef(loc);
   tRef.current = t;
-  locRef.current = loc;
 
-  const cityMapRef = useRef<CityMapApi | null>(null);
   const presenceRef = useRef<PresenceApi | null>(null);
   const lastModalTriggerRef = useRef<HTMLElement | null>(null);
   const lastLightboxTriggerRef = useRef<HTMLElement | null>(null);
@@ -112,7 +89,6 @@ export function PortfolioHome() {
 
   const closeCase = useCallback(() => {
     setActiveCaseSlug(null);
-    cityMapRef.current?.onModalClosed();
     if (window.location.hash.startsWith('#case/')) {
       window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#works`);
     }
@@ -125,7 +101,6 @@ export function PortfolioHome() {
 
   const handleModalSelectSlug = useCallback((slug: string) => {
     setActiveCaseSlug(slug);
-    cityMapRef.current?.onCaseShown(slug);
     if (window.location.hash !== `#case/${slug}`) {
       window.history.replaceState(
         null,
@@ -196,16 +171,14 @@ export function PortfolioHome() {
     return () => window.removeEventListener('hashchange', syncHash);
   }, []);
 
-  // Mount interactive Hero 3D Project Island & Mascot Presence once with clean teardown
+  // Mount the mascot presence once, when the browser is idle, with clean teardown
   useEffect(() => {
-    getDeviceTier();
     let disposed = false;
     let presencePromise: Promise<PresenceApi | null> | null = null;
     let idleId = 0;
     let idleKind: 'ric' | 'to' | null = null;
 
     const stableT = (key: string) => tRef.current(key);
-    const stableLoc = <T,>(obj?: Record<'en' | 'id', T> | null) => locRef.current(obj);
 
     const ensurePresence = (): Promise<PresenceApi | null> => {
       if (disposed) return Promise.resolve(null);
@@ -242,24 +215,6 @@ export function PortfolioHome() {
     if (document.readyState === 'complete') schedulePresence();
     else window.addEventListener('load', schedulePresence, { once: true });
 
-    const cm = initCityMap({
-      projects,
-      t: stableT,
-      loc: stableLoc,
-      openCase: (slug: string) => openCase(slug),
-      react: (slug: string) => presenceRef.current?.react(slug),
-      leapInto: async (slug: string, targetPt: { x: number; y: number } | null, onLand?: () => void) => {
-        const p = await ensurePresence();
-        return p?.leapInto(slug, targetPt, onLand);
-      },
-      leapBack: (fromPt: { x: number; y: number } | null) => presenceRef.current?.leapBack(fromPt),
-      getDeviceTier,
-      probeDeviceTier,
-      getRenderQuality,
-    }) as CityMapApi | null;
-
-    cityMapRef.current = cm;
-
     return () => {
       disposed = true;
       window.removeEventListener('load', schedulePresence);
@@ -268,17 +223,14 @@ export function PortfolioHome() {
       } else if (idleKind === 'to') {
         window.clearTimeout(idleId);
       }
-      cm?.destroy();
-      cityMapRef.current = null;
       presenceRef.current?.destroy();
       presenceRef.current = null;
     };
-  }, [openCase]);
+  }, []);
 
-  // Keep city pins, mood button & mascot labels synced when EN/ID changes
+  // Keep mascot labels synced when EN/ID changes
   useEffect(() => {
     void lang;
-    cityMapRef.current?.updateMood();
     presenceRef.current?.refreshText();
   }, [lang]);
 
@@ -360,168 +312,8 @@ export function PortfolioHome() {
       <SiteHeader variant="home" />
 
       <main id="main-content" tabIndex={-1}>
-        {/* HERO: IDENTITY + METRICS + GROUNDED MASCOT & INTERACTIVE 3D PROJECT ISLAND */}
-        <section className="hero-band">
-          <div className="shell hero-grid">
-            <div className="hero-copy">
-              <p className="hero-dateline">
-                <span className="status-dot" aria-hidden="true" />
-                <span>{t('hero.badge')}</span>
-              </p>
-
-              <div className="hero-text">
-                <span className="hero-wrap" aria-hidden="true" />
-                <h1 className="hero-heading">{t('hero.title')}</h1>
-                <p className="hero-lead">{t('hero.lead')}</p>
-              </div>
-
-              <dl className="metric-strip" aria-label="Key engineering metrics">
-                <div className="metric-cell">
-                  <dt>{t('hero.metric1Label')}</dt>
-                  <dd>9</dd>
-                </div>
-                <div className="metric-cell">
-                  <dt>{t('hero.metric2Label')}</dt>
-                  <dd>133/152</dd>
-                </div>
-                <div className="metric-cell">
-                  <dt>{t('hero.metric3Label')}</dt>
-                  <dd>7</dd>
-                </div>
-              </dl>
-
-              <div className="hero-actions">
-                <a className="btn btn-primary" href="#works">
-                  {t('hero.ctaWorks')}
-                </a>
-                <a className="btn btn-secondary" href="#contact">
-                  {t('hero.ctaContact')}
-                </a>
-              </div>
-            </div>
-
-            <div className="hero-stage-col">
-              <div className="mascot hero-mascot" id="hero-mascot" data-pose="front">
-                <div className="mascot__bubble" role="status" aria-live="polite" hidden />
-                <div className="mascot__emote" aria-hidden="true" />
-                <div className="mascot__flip">
-                  <div className="mascot__bob">
-                    <div className="mascot__breath">
-                      <picture>
-                        <source
-                          type="image/avif"
-                          srcSet="/mascot/front-320.avif 109w, /mascot/front-640.avif 219w, /mascot/front-960.avif 328w"
-                          sizes="(max-width: 720px) 106px, (max-width: 1024px) 138px, 144px"
-                        />
-                        <source
-                          type="image/webp"
-                          srcSet="/mascot/front-320.webp 109w, /mascot/front-640.webp 219w, /mascot/front-960.webp 328w"
-                          sizes="(max-width: 720px) 106px, (max-width: 1024px) 138px, 144px"
-                        />
-                        <img
-                          className="mascot__img"
-                          src="/mascot/front-640.webp"
-                          width={219}
-                          height={640}
-                          alt=""
-                          decoding="async"
-                          fetchPriority="low"
-                        />
-                      </picture>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="rig-shell" id="rig-shell" data-mood="day">
-                <div className="rig-topbar">
-                  <div className="rig-title-group">
-                    <span className="rig-kicker">{t('rig.kicker')}</span>
-                    <span className="rig-coords">{t('rig.coords')}</span>
-                  </div>
-
-                  <div className="rig-controls">
-                    <button className="rig-chip" type="button" id="rig-mood-toggle" aria-pressed="false">
-                      <span className="rig-chip-dot" aria-hidden="true" />
-                      <span id="rig-mood-label">{t('rig.modeOps')}</span>
-                    </button>
-                    <button className="rig-chip rig-chip-muted" type="button" id="rig-reset">
-                      {t('rig.reset')}
-                    </button>
-                  </div>
-                </div>
-
-                <div className="rig-viewport" id="rig-viewport">
-                  <div
-                    className="rig-canvas-host"
-                    id="rig-canvas-host"
-                    role="img"
-                    aria-label={t('rig.canvasLabel')}
-                  >
-                    <picture className="rig-poster" id="rig-poster">
-                      <source
-                        type="image/avif"
-                        media="(max-width: 720px)"
-                        srcSet="/img/city/city-poster-m-480.avif 480w, /img/city/city-poster-m-720.avif 720w, /img/city/city-poster-m-960.avif 960w"
-                        sizes="calc(100vw - 1.5rem)"
-                      />
-                      <source
-                        type="image/webp"
-                        media="(max-width: 720px)"
-                        srcSet="/img/city/city-poster-m-480.webp 480w, /img/city/city-poster-m-720.webp 720w, /img/city/city-poster-m-960.webp 960w"
-                        sizes="calc(100vw - 1.5rem)"
-                      />
-                      <source
-                        type="image/avif"
-                        srcSet="/img/city/city-poster-640.avif 640w, /img/city/city-poster-960.avif 960w, /img/city/city-poster-1280.avif 1280w"
-                        sizes="(max-width: 1024px) calc(100vw - 2rem), 640px"
-                      />
-                      <source
-                        type="image/webp"
-                        srcSet="/img/city/city-poster-640.webp 640w, /img/city/city-poster-960.webp 960w, /img/city/city-poster-1280.webp 1280w"
-                        sizes="(max-width: 1024px) calc(100vw - 2rem), 640px"
-                      />
-                      <img
-                        src="/img/city/city-poster-960.webp"
-                        width={1280}
-                        height={896}
-                        alt=""
-                        fetchPriority="high"
-                        decoding="async"
-                      />
-                    </picture>
-                  </div>
-
-                  <div className="rig-tooltip" id="rig-tooltip" hidden>
-                    <strong id="rig-tooltip-title" />
-                    <span id="rig-tooltip-meta" />
-                    <em id="rig-tooltip-cta" />
-                  </div>
-
-                  <button className="rig-load3d" type="button" id="rig-load3d" hidden>
-                    {t('rig.load3d')}
-                  </button>
-
-                  <div className="rig-fallback" id="rig-fallback" hidden>
-                    <p>{t('rig.fallback')}</p>
-                  </div>
-                </div>
-
-                <div className="rig-footer">
-                  <div className="city-chips" role="toolbar" aria-label={t('rig.chips')}>
-                    {CITY_CHIPS.map((chip) => (
-                      <button key={chip.slug} className="city-chip" type="button" data-project={chip.slug}>
-                        <span className={`station-led station-led-${chip.led}`} aria-hidden="true" />
-                        <span>{chip.label}</span>
-                      </button>
-                    ))}
-                  </div>
-                  <p className="rig-hint">{t('rig.hint')}</p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
+        {/* HERO: FULL-SCREEN ISLAND TOUR (SCULTA LANDMARKS) */}
+        <IslandTour openCase={openCase} />
 
         {/* WORKS: ALL 9 SYSTEMS + ORIGINS + INTERACTIVE CASE STUDY INSPECTOR */}
         <section className="band works-band" id="works" aria-labelledby="works-heading">
