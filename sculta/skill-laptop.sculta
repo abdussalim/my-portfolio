@@ -1,0 +1,67 @@
+# Skill: fullstack developer — open laptop with code editor on a wooden desk
+# ---- floating islet ----
+islet_grass = cyl(1.15, 0.12, segs=40, z0=-0.12) | mat("grass", color=(0.49,0.84,0.45), roughness=0.9)
+islet_rock = revolve([(0,-0.6),(0.62,-0.6),(0.98,-0.36),(1.1,-0.11),(0,-0.11)], segs=20) | mat("cliff", color=(0.87,0.70,0.52), roughness=0.95)
+islet_rock_base = revolve([(0,-1.3),(0.28,-1.08),(0.66,-0.58),(0,-0.58)], segs=16) | mat("rock", color=(0.55,0.47,0.42), roughness=1.0)
+islet_pebbles = [icosphere(0.07, subdiv=0, at=(-0.86,0.48,0.02)), icosphere(0.05, subdiv=0, at=(0.92,-0.38,0.01)), icosphere(0.045, subdiv=0, at=(-0.2,0.98,0.01))] | mat("rock", color=(0.55,0.47,0.42), roughness=1.0)
+
+# ---- desk ----
+dz = 0.34
+desk_top = box(1.66, 0.92, 0.06, z0=dz) | bevel(vertical, 0.04) | mat("wood", color=(0.78,0.56,0.33), roughness=0.8)
+desk_legs = box(0.07, 0.07, dz + 0.01, at=[(-0.74,-0.37,0),(0.74,-0.37,0),(-0.74,0.37,0),(0.74,0.37,0)], z0=0) | mat("woodDark", color=(0.43,0.28,0.19), roughness=0.85)
+desk_rail = [box(1.42, 0.03, 0.05, at=(0,0.37,0.3)), box(0.03, 0.68, 0.05, at=(-0.74,0,0.3)), box(0.03, 0.68, 0.05, at=(0.74,0,0.3))] | mat("woodDark", color=(0.43,0.28,0.19), roughness=0.85)
+tz = dz + 0.06
+
+# ---- laptop ----
+lx = -0.13
+bw = 0.96
+bd = 0.62
+bt = 0.045
+lap_base = box(bw, bd, bt, at=(lx, -0.02, 0), z0=tz) | bevel(vertical, 0.03, segs=2) | mat("silver", color=(0.78,0.81,0.86), metallic=0.6, roughness=0.35)
+kz = tz + bt
+lap_keydeck = box(0.86, 0.27, 0.006, at=(lx, 0.12, 0), z0=kz - 0.003) | mat("slate", color=(0.11,0.15,0.22), roughness=0.6)
+lap_keys = [box(0.055, 0.05, 0.014, at=(lx - 0.385 + (j % 12)*0.07, 0.03 + floor(j / 12)*0.062, 0), z0=kz) for j in range(48)] + [box(0.34, 0.045, 0.014, at=(lx, -0.025, 0), z0=kz)] | mat("keycap", color=(0.25,0.30,0.40), roughness=0.55)
+lap_trackpad = box(0.3, 0.16, 0.006, at=(lx, -0.18, 0), z0=kz - 0.003) | mat("mid", color=(0.65,0.71,0.79), metallic=0.4, roughness=0.3)
+lap_hinge = cyl(0.022, 0.8, segs=12, axis=x, at=(lx, 0.29, kz + 0.005)) | mat("slate", color=(0.11,0.15,0.22), roughness=0.6)
+
+# lid: built upright (front face -Y), tilted back 14 deg around the hinge
+la = -14
+def lid(m) = m | rot(la, 0, 0) | move(lx, 0.295, kz)
+lap_lid = lid(box(bw, 0.035, 0.64, z0=0) | bevel(vertical, 0.017, segs=2)) | mat("silver", color=(0.78,0.81,0.86), metallic=0.6, roughness=0.35)
+lap_bezel = lid(box(0.9, 0.01, 0.58, at=(0,-0.019,0), z0=0.03)) | mat("slate", color=(0.11,0.15,0.22), roughness=0.6)
+screen_panel = lid(box(0.86, 0.01, 0.52, at=(0,-0.024,0), z0=0.06)) | mat("glow_screen", color=(0.09,0.12,0.2), emissive=(0.1,0.14,0.26), emissive_strength=1.0, roughness=0.3)
+# editor chrome: tab bar + file-tree sidebar
+screen_sidebar = lid(box(0.13, 0.008, 0.44, at=(-0.355,-0.03,0), z0=0.075)) | mat("glow_sidebar", color=(0.14,0.18,0.28), emissive=(0.14,0.18,0.28), emissive_strength=1.0)
+screen_ui = lid([box(0.12, 0.008, 0.03, at=(-0.36 + i*0.135, -0.03, 0.545)) for i in range(3)] + [box(0.06 + 0.04*rand(i,7), 0.008, 0.018, at=(-0.37 + 0.02*(i % 2) + 0.5*(0.06 + 0.04*rand(i,7)) - 0.03, -0.034, 0.48 - i*0.045)) for i in range(9)]) | mat("glow_ui", color=(0.42,0.5,0.66), emissive=(0.4,0.48,0.64), emissive_strength=1.0)
+# code lines: row i has two tokens; colour of token1 = i%4, token2 = (i+1)%4
+def ind(i) = 0.035 * floor(rand(i,3) * 3)
+def l1(i) = 0.07 + 0.1 * rand(i,1)
+def l2(i) = 0.06 + 0.2 * rand(i,2)
+def rz(i) = 0.49 - i*0.042
+x0 = -0.26
+def tok1(i) = box(l1(i), 0.008, 0.026, at=(x0 + ind(i) + l1(i)/2, -0.034, rz(i)))
+def tok2(i) = box(l2(i), 0.008, 0.026, at=(x0 + ind(i) + l1(i) + 0.022 + l2(i)/2, -0.034, rz(i)))
+code_cobalt = lid([tok1(i) for i in range(0, 10, 4)] + [tok2(i) for i in range(3, 10, 4)]) | mat("glow_code_cobalt", color=(0.25,0.5,1.0), emissive=(0.25,0.5,1.0), emissive_strength=1.0)
+code_amber = lid([tok1(i) for i in range(1, 10, 4)] + [tok2(i) for i in range(0, 10, 4)]) | mat("glow_code_amber", color=(1.0,0.66,0.08), emissive=(1.0,0.66,0.08), emissive_strength=1.0)
+code_emerald = lid([tok1(i) for i in range(2, 10, 4)] + [tok2(i) for i in range(1, 10, 4)]) | mat("glow_code_emerald", color=(0.08,0.8,0.42), emissive=(0.08,0.8,0.42), emissive_strength=1.0)
+code_pink = lid([tok1(i) for i in range(3, 10, 4)] + [tok2(i) for i in range(2, 10, 4)]) | mat("glow_code_pink", color=(1.0,0.32,0.62), emissive=(1.0,0.32,0.62), emissive_strength=1.0)
+code_cursor = lid(box(0.012, 0.008, 0.026, at=(x0 + 0.16, -0.034, rz(10)))) | mat("glow_blink_cursor", color=(1,0.99,0.97), emissive=(1,1,1), emissive_strength=2.5)
+
+# ---- mug ----
+mx = 0.6
+my = -0.22
+_mbody = cyl(0.075, 0.15, segs=20, z0=tz) | shell(0.012, open_top=true)
+_mhandle = arc_tube(center=(mx + 0.07, my, tz + 0.075), rx=0.045, rz=0.045, start=-85, end=85, r=0.013)
+mug = _mbody | move(mx, my, 0) | add(_mhandle) | mat("terracotta", color=(0.90,0.27,0.23), roughness=0.6)
+coffee = cyl(0.064, 0.02, segs=20, at=(mx, my, 0), z0=tz + 0.11) | mat("coffee", color=(0.36,0.22,0.13), roughness=0.3)
+
+# ---- potted plant ----
+px = 0.6
+py = 0.24
+plant_pot = cone(0.085, 0.11, 0.15) | align_z0(tz) | move(px, py, 0) | mat("clay", color=(0.85,0.53,0.39), roughness=0.85)
+plant_soil = cyl(0.1, 0.02, segs=16, at=(px, py, 0), z0=tz + 0.135) | mat("peat", color=(0.48,0.33,0.24), roughness=1.0)
+plant_leaves = [icosphere(0.1, subdiv=1, at=(px, py, tz + 0.25)), icosphere(0.075, subdiv=1, at=(px - 0.07, py - 0.03, tz + 0.2)), icosphere(0.07, subdiv=1, at=(px + 0.07, py + 0.02, tz + 0.21)), icosphere(0.065, subdiv=1, at=(px + 0.01, py - 0.02, tz + 0.34))] | mat("leaf", color=(0.25,0.64,0.36), roughness=0.85)
+
+# ---- phone lying flat ----
+phone = box(0.12, 0.23, 0.018, z0=0) | bevel(vertical, 0.02, segs=2) | rot(0,0,-18) | move(0.58, 0.0, tz) | mat("slate", color=(0.11,0.15,0.22), roughness=0.6)
+phone_screen = box(0.1, 0.2, 0.006, z0=0) | rot(0,0,-18) | move(0.58, 0.0, tz + 0.015) | mat("glow_phone", color=(0.48,0.71,1.0), emissive=(0.4,0.65,1.0), emissive_strength=1.6, roughness=0.2)

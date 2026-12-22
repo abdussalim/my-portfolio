@@ -383,3 +383,19 @@
     transition: none;
   }
 }
+
+.tour-kicker {
+  margin: 0;
+  font: 600 0.78rem / 1.2 var(--font-mono);
+  color: var(--ink-muted);
+}
+
+.tour.is-night .tour-kicker {
+  color: #b6c3e0;
+}
+
+.tour-render-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  aspect-ratio: 2 / 1;
+}

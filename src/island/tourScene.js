@@ -2,10 +2,11 @@
 // modelled in SCULTA (sources in /sculta, built to /public/models/*.glb by `npm run models`).
 // Scrolling through the tour chapters flies the camera from one landmark to the next.
 //
-// Model conventions (see sculta/STYLE.md): materials named glow_* light up at night;
-// parts named anim_spin_* spin, anim_bob_* bob.
+// Model conventions (see sculta/STYLE.md and sculta/SKILLS-STYLE.md): materials named glow_* light up at night,
+// glow_blink* blink; parts named anim_spin_* spin, anim_bob_* bob, anim_roll_x_* / anim_roll_y_* turn like wheels.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
@@ -24,6 +25,21 @@ export const PLOTS = {
   'zaina-shop': [3.915, 2.32],
   instrumeta: [7.25, 0.87],
 };
+
+/**
+ * Skill objects, each on a floating islet, in pairs around the island (angle in degrees, around the y axis).
+ * The second islet of a pair floats higher and a little further out, so a pair also fits a portrait screen.
+ */
+export const SKILL_GROUPS = [
+  { id: 'origins', angle: 200, items: ['skill-microcontroller', 'skill-survey'] },
+  { id: 'servers', angle: 245, items: ['skill-server-rack', 'skill-containers'] },
+  { id: 'delivery', angle: 295, items: ['skill-pipeline', 'skill-vault'] },
+  { id: 'apps', angle: 340, items: ['skill-laptop', 'skill-database'] },
+];
+const ISLET_SLOTS = [
+  { da: -0.11, r: 16, y: 1.4 },
+  { da: 0.11, r: 17.2, y: 3.2 },
+];
 
 const MOOD = {
   dayTop: new THREE.Color('#5fb4ff'),
@@ -47,7 +63,7 @@ const lerp = THREE.MathUtils.lerp;
  * @param {HTMLCanvasElement} o.canvas
  * @param {HTMLElement} o.root            tour element; rendering pauses while it is off screen
  * @param {HTMLElement[]} o.sections      chapters in order; each project chapter has data-slug
- * @param {{maxPixelRatio:number, shadows:boolean, antialias:boolean}} o.quality
+ * @param {{maxPixelRatio:number, shadows:boolean, antialias:boolean, bloom:boolean, shadowMap:number}} o.quality
  * @param {boolean} o.reducedMotion
  * @param {(i:number)=>void} o.onActive   chapter index nearest the middle of the screen
  * @param {(slug:string)=>void} o.onPick  a building was clicked
@@ -105,7 +121,7 @@ export function initTourScene({ canvas, root, sections, quality, reducedMotion, 
   const sun = new THREE.DirectionalLight(MOOD.sun.clone(), 2.6);
   sun.position.set(-12, 22, 14);
   sun.castShadow = quality.shadows;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.set(quality.shadowMap, quality.shadowMap);
   Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 70 });
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.03;
@@ -142,16 +158,25 @@ export function initTourScene({ canvas, root, sections, quality, reducedMotion, 
     scene.add(clouds);
   }
 
-  const composer = new EffectComposer(renderer);
-  composer.addPass(new RenderPass(scene, camera));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.12, 0.6, 0.92);
-  composer.addPass(bloom);
-  composer.addPass(new OutputPass());
+  // Bloom only where the GPU has room for it. Elsewhere glow_* materials still light up, without the halo.
+  let composer = null;
+  let bloom = null;
+  if (quality.bloom) {
+    composer = new EffectComposer(renderer);
+    composer.addPass(new RenderPass(scene, camera));
+    bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.12, 0.6, 0.92);
+    composer.addPass(bloom);
+    composer.addPass(new OutputPass());
+  }
 
   // ------------------------------------------------------------ models
   const glowMats = new Set();
+  let glowLevel = 0; // 0 by day, 1 at night
+  const blinkMats = new Set();
   const spinners = [];
   const bobbers = [];
+  const rollers = [];
+  const islets = [];
   const pickables = [];
 
   function prepare(model) {
@@ -162,7 +187,13 @@ export function initTourScene({ canvas, root, sections, quality, reducedMotion, 
       for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
         if (/^glow/i.test(m.name)) {
           m.userData.base = m.color.clone();
+          m.emissive.copy(m.color);
+          m.emissiveIntensity = glowLevel * 2.2;
           glowMats.add(m);
+          if (/^glow_blink/i.test(m.name)) {
+            m.userData.phase = Math.random() * 6;
+            blinkMats.add(m);
+          }
         }
         if (m.metalness > 0.6) m.roughness = Math.max(m.roughness, 0.3);
       }
@@ -170,9 +201,16 @@ export function initTourScene({ canvas, root, sections, quality, reducedMotion, 
     // A multi-material part loads as a group whose child meshes repeat its name: animate the top node only.
     const anim = [];
     model.traverse((o) => {
-      if (/^anim_(spin|bob)_/.test(o.name) && !/^anim_/.test(o.parent?.name || '')) anim.push(o);
+      if (/^anim_(spin|bob|roll_[xy])_/.test(o.name) && !/^anim_/.test(o.parent?.name || '')) anim.push(o);
     });
     for (const o of anim) {
+      if (o.name.startsWith('anim_roll_')) {
+        // SCULTA's Y axis is glTF's -Z. Meshed gears turn opposite ways, the smaller one faster.
+        const axis = o.name.startsWith('anim_roll_x_') ? 'x' : 'z';
+        const s = /_gear_b/.test(o.name) ? -1.44 : /_gear_/.test(o.name) ? 1.2 : 0.6;
+        rollers.push({ o, axis, s });
+        continue;
+      }
       if (o.name.startsWith('anim_bob_')) {
         bobbers.push({ o, y: o.position.y, ph: Math.random() * 6 });
         continue;
@@ -195,7 +233,18 @@ export function initTourScene({ canvas, root, sections, quality, reducedMotion, 
   }
 
   const loader = new GLTFLoader();
-  const names = ['island', ...Object.keys(PLOTS)];
+  loader.setMeshoptDecoder(MeshoptDecoder);
+  const skillPlace = {};
+  for (const g of SKILL_GROUPS) {
+    const th = (g.angle * Math.PI) / 180;
+    g.items.forEach((name, k) => {
+      const slot = ISLET_SLOTS[k];
+      const a = th + slot.da;
+      // turn the object's front (+z) outward, toward the camera that visits it
+      skillPlace[name] = { x: Math.cos(a) * slot.r, y: slot.y, z: Math.sin(a) * slot.r, ry: Math.atan2(Math.cos(th), Math.sin(th)) };
+    });
+  }
+  const names = ['island', ...Object.keys(PLOTS), ...Object.keys(skillPlace)];
   let loaded = 0;
   let disposed = false;
   const ready = Promise.all(
@@ -208,7 +257,18 @@ export function initTourScene({ canvas, root, sections, quality, reducedMotion, 
               if (disposed) return resolve();
               prepare(gltf.scene);
               if (name === 'island') scene.add(gltf.scene);
-              else {
+              else if (skillPlace[name]) {
+                const p = skillPlace[name];
+                const g = new THREE.Group();
+                g.add(gltf.scene);
+                g.position.set(p.x, p.y, p.z);
+                g.rotation.y = p.ry;
+                gltf.scene.traverse((o) => {
+                  o.castShadow = false; // outside the sun's shadow box
+                });
+                scene.add(g);
+                islets.push({ o: g, y: p.y, ph: Math.random() * 6 });
+              } else {
                 const g = new THREE.Group();
                 g.add(gltf.scene);
                 const [x, z] = PLOTS[name];
@@ -232,14 +292,27 @@ export function initTourScene({ canvas, root, sections, quality, reducedMotion, 
 
   // ------------------------------------------------------------ camera path
   const wide = { cam: V(15, 15.5, 21), tgt: V(0.6, -0.4, 0.2) };
-  const outro = { cam: V(-17, 9, 17), tgt: V(0.5, 0, 0) };
-  const poses = sections.map((el, i) => {
-    const slug = el.dataset.slug;
-    if (!slug || !PLOTS[slug]) return i === 0 ? wide : outro;
-    const [x, z] = PLOTS[slug];
-    const a = -0.55 + (i % 3) * 0.42; // vary the viewing angle a little
-    return { cam: V(x + Math.sin(a) * 6.4, 3.4 + (i % 2) * 0.8, z + Math.cos(a) * 6.4), tgt: V(x, 0.9, z) };
-  });
+  const outro = { cam: V(-21, 15, 21), tgt: V(0, 0.5, -2) };
+  let poses = [];
+  function buildPoses(aspect) {
+    const narrow = aspect < 0.9;
+    poses = sections.map((el, i) => {
+      const slug = el.dataset.slug;
+      const skill = SKILL_GROUPS.find((g) => g.id === el.dataset.skill);
+      if (skill) {
+        const [a, b] = skill.items.map((n) => skillPlace[n]);
+        const tgt = V((a.x + b.x) / 2, (a.y + b.y) / 2 + 0.5, (a.z + b.z) / 2);
+        const th = (skill.angle * Math.PI) / 180;
+        const d = narrow ? 11.5 : 8.5;
+        return { cam: V(tgt.x + Math.cos(th) * d, tgt.y + 1.8, tgt.z + Math.sin(th) * d), tgt };
+      }
+      if (!slug || !PLOTS[slug]) return i === 0 ? wide : outro;
+      const [x, z] = PLOTS[slug];
+      const a = -0.55 + (i % 3) * 0.42; // vary the viewing angle a little
+      const d = narrow ? 7.4 : 6.4;
+      return { cam: V(x + Math.sin(a) * d, 3.4 + (i % 2) * 0.8, z + Math.cos(a) * d), tgt: V(x, 0.9, z) };
+    });
+  }
 
   const desired = { cam: new THREE.Vector3(), tgt: new THREE.Vector3() };
   const current = { cam: new THREE.Vector3(), tgt: new THREE.Vector3() };
@@ -270,9 +343,10 @@ export function initTourScene({ canvas, root, sections, quality, reducedMotion, 
     const w = canvas.clientWidth || window.innerWidth;
     const h = canvas.clientHeight || window.innerHeight;
     renderer.setSize(w, h, false);
-    composer.setSize(w, h);
-    bloom.resolution.set(w, h);
+    composer?.setSize(w, h);
+    bloom?.resolution.set(w, h);
     camera.aspect = w / h;
+    buildPoses(camera.aspect);
     // Leave room for the chapter card: building to the right of it on wide screens, above it on narrow ones.
     if (w > 900) camera.setViewOffset(w, h, -w * 0.16, 0, w, h);
     else camera.setViewOffset(w, h, 0, h * 0.2, w, h);
@@ -315,11 +389,12 @@ export function initTourScene({ canvas, root, sections, quality, reducedMotion, 
     scene.environmentIntensity = lerp(0.55, 0.12, m);
     sea.material.color.lerpColors(MOOD.daySea, MOOD.nightSea, m);
     stars.material.opacity = m;
-    bloom.strength = lerp(0.12, 0.95, m);
+    if (bloom) bloom.strength = lerp(0.12, 0.95, m);
     for (const mat of glowMats) {
       mat.emissive.copy(mat.userData.base);
       mat.emissiveIntensity = m * 2.2;
     }
+    glowLevel = m;
     cloudMat.color.setScalar(lerp(1, 0.32, m));
   }
 
@@ -361,6 +436,8 @@ export function initTourScene({ canvas, root, sections, quality, reducedMotion, 
     if (!reducedMotion) {
       for (const s of spinners) s.o.rotation.y += dt * s.s;
       for (const b of bobbers) b.o.position.y = b.y + Math.sin(t * 2 + b.ph) * 0.05;
+      for (const r of rollers) r.o.rotation[r.axis] += dt * r.s;
+      for (const it of islets) it.o.position.y = it.y + Math.sin(t * 0.6 + it.ph) * 0.12;
       for (const c of clouds.children) {
         const a = Math.atan2(c.position.z, c.position.x) + dt * c.userData.speed;
         const r = Math.hypot(c.position.x, c.position.z);
@@ -368,7 +445,13 @@ export function initTourScene({ canvas, root, sections, quality, reducedMotion, 
         c.position.z = Math.sin(a) * r;
       }
     }
-    composer.render();
+    // status LEDs blink in both moods (steady under reduced motion)
+    for (const m of blinkMats) {
+      const on = reducedMotion || Math.sin(t * 3 + m.userData.phase) > -0.2;
+      m.emissiveIntensity = on ? Math.max(1.2, glowLevel * 2.2) : 0;
+    }
+    if (composer) composer.render();
+    else renderer.render(scene, camera);
     raf = requestAnimationFrame(frame);
   }
   function start() {
@@ -405,7 +488,7 @@ export function initTourScene({ canvas, root, sections, quality, reducedMotion, 
       });
       envTex.dispose();
       pmrem.dispose();
-      composer.dispose();
+      composer?.dispose();
       renderer.dispose();
     },
   };

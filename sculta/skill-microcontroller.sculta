@@ -1,0 +1,56 @@
+# skill-microcontroller — hobby dev board + breadboard on a floating islet (generic, no logos)
+islet_grass = cyl(1.15, 0.12, segs=40, z0=-0.12) | mat("grass", color=(0.41,0.80,0.44), roughness=0.9)
+islet_rock = union([revolve([(0,-0.11),(1.1,-0.11),(1.0,-0.32),(0.82,-0.5),(0,-0.5)], segs=20) | mat("cliff", color=(0.87,0.70,0.52), roughness=0.95), revolve([(0,-0.48),(0.83,-0.48),(0.55,-0.85),(0.22,-1.15),(0,-1.3)], segs=20) | mat("rock", color=(0.55,0.47,0.42), roughness=0.95)])
+islet_chunks = [icosphere(0.08, subdiv=0, at=(0.62,-0.7,-0.9)), icosphere(0.06, subdiv=0, at=(-0.66,0.45,-0.8))] | mat("rock", color=(0.55,0.47,0.42), roughness=0.95)
+
+# ---------- dev board (ports on the +X short edge, facing the iso camera) ----------
+bx = -0.15
+by = 0.25
+pcb_top = 0.13
+standoffs = cyl(0.035, 0.09, segs=10, at=[(bx+0.44,by-0.28,0),(bx-0.44,by-0.28,0),(bx+0.44,by+0.28,0),(bx-0.44,by+0.28,0)], z0=0) | mat("brass", color=(0.82,0.66,0.28), metallic=0.8, roughness=0.35)
+pcb = box(1.0, 0.66, 0.04, at=(bx,by,0), z0=0.09) | bevel(vertical, 0.06, segs=3) | cut(cyl(0.018, 0.2, segs=8, at=[(bx+0.44,by-0.28,0.1),(bx-0.44,by-0.28,0.1),(bx+0.44,by+0.28,0.1),(bx-0.44,by+0.28,0.1)])) | mat("pcb_teal", color=(0.05,0.55,0.60), roughness=0.55)
+traces = [box(0.5, 0.012, 0.006, at=(bx-0.05, by-0.13 + i*0.035, 0), z0=pcb_top) for i in range(3)] + [box(0.012, 0.22, 0.006, at=(bx-0.36, by+0.06, 0), z0=pcb_top)] | mat("trace", color=(0.30,0.80,0.78), roughness=0.5)
+
+# female headers along both long edges
+_hole = box(0.024, 0.024, 0.1)
+header_front = box(0.66, 0.065, 0.08, at=(bx-0.12, by-0.28, 0), z0=pcb_top) | cut(_hole, at=[(bx+0.18 - i*0.05, by-0.28, pcb_top+0.1) for i in range(13)]) | mat("header_black", color=(0.07,0.08,0.10), roughness=0.6)
+header_back = box(0.76, 0.065, 0.08, at=(bx-0.07, by+0.28, 0), z0=pcb_top) | cut(_hole, at=[(bx+0.28 - i*0.05, by+0.28, pcb_top+0.1) for i in range(15)]) | mat("header_black", color=(0.07,0.08,0.10), roughness=0.6)
+
+# DIP chip with legs and pin-1 dot
+chip = union([box(0.42, 0.13, 0.06, at=(bx-0.12, by+0.02, 0), z0=pcb_top+0.015) | bevel(vertical, 0.01) | mat("chip_black", color=(0.10,0.11,0.13), roughness=0.4), [box(0.022, 0.17, 0.035, at=(bx+0.05 - i*0.058, by+0.02, 0), z0=pcb_top) for i in range(7)] | mat("silver", color=(0.82,0.84,0.88), metallic=0.85, roughness=0.3), cyl(0.014, 0.02, segs=8, at=(bx-0.29, by-0.02, 0), z0=pcb_top+0.065) | mat("chip_dot", color=(0.45,0.47,0.50), roughness=0.5)])
+
+# USB-B style port + DC barrel jack
+usb_port = union([box(0.2, 0.17, 0.13, at=(bx+0.47, by+0.12, 0), z0=pcb_top) | bevel(vertical, 0.015) | cut(box(0.1, 0.11, 0.08, at=(bx+0.57, by+0.12, pcb_top+0.065))) | mat("usb_metal", color=(0.78,0.80,0.84), metallic=0.9, roughness=0.25), box(0.08, 0.06, 0.035, at=(bx+0.53, by+0.12, pcb_top+0.065)) | mat("usb_dark", color=(0.15,0.16,0.18), roughness=0.6)])
+dc_jack = union([box(0.22, 0.14, 0.14, at=(bx+0.46, by-0.14, 0), z0=pcb_top) | bevel(vertical, 0.02) | cut(cyl(0.04, 0.12, segs=14, axis=x, at=(bx+0.57, by-0.14, pcb_top+0.07))) | mat("jack_black", color=(0.09,0.09,0.10), roughness=0.5), cyl(0.014, 0.12, segs=8, axis=x, at=(bx+0.52, by-0.14, pcb_top+0.07)) | mat("silver", color=(0.82,0.84,0.88), metallic=0.85, roughness=0.3)])
+
+# crystal, regulator, capacitor
+components = union([box(0.1, 0.045, 0.045, at=(bx+0.2, by+0.04, 0), z0=pcb_top) | bevel(vertical, 0.02, segs=2) | mat("silver", color=(0.82,0.84,0.88), metallic=0.85, roughness=0.3), box(0.08, 0.06, 0.04, at=(bx+0.27, by-0.06, 0), z0=pcb_top) | mat("chip_black", color=(0.10,0.11,0.13), roughness=0.4), cyl(0.04, 0.09, segs=14, at=(bx+0.25, by+0.2, 0), z0=pcb_top) | mat("cap_blue", color=(0.17,0.39,0.94), roughness=0.4), cyl(0.034, 0.02, segs=14, at=(bx+0.25, by+0.2, 0), z0=pcb_top+0.08) | mat("silver", color=(0.82,0.84,0.88), metallic=0.85, roughness=0.3)])
+reset_button = union([box(0.07, 0.07, 0.03, at=(bx-0.4, by+0.16, 0), z0=pcb_top) | mat("silver", color=(0.82,0.84,0.88), metallic=0.85, roughness=0.3), cyl(0.024, 0.035, segs=12, at=(bx-0.4, by+0.16, 0), z0=pcb_top+0.02) | mat("button_red", color=(0.90,0.27,0.23), roughness=0.5)])
+
+# status LEDs
+led_power = box(0.04, 0.03, 0.025, at=(bx+0.12, by-0.19, 0), z0=pcb_top) | mat("glow_blink_led", color=(0.2,0.95,0.45), emissive=(0.2,1.0,0.45), emissive_strength=3.0)
+led_tx = box(0.04, 0.03, 0.025, at=(bx+0.18, by-0.19, 0), z0=pcb_top) | mat("glow_led_amber", color=(0.97,0.72,0.19), emissive=(1.0,0.7,0.15), emissive_strength=2.5)
+led_rx = box(0.04, 0.03, 0.025, at=(bx+0.24, by-0.19, 0), z0=pcb_top) | mat("glow_blink_red", color=(0.95,0.25,0.2), emissive=(1.0,0.2,0.15), emissive_strength=3.0)
+
+# ---------- breadboard ----------
+gx = 0.12
+gy = -0.55
+bb_top = 0.08
+breadboard = box(0.9, 0.42, 0.08, at=(gx,gy,0), z0=0) | bevel(vertical, 0.02) | cut(box(0.86, 0.03, 0.06, at=(gx, gy, bb_top))) | mat("bb_white", color=(0.98,0.97,0.94), roughness=0.75)
+# dark hole rows crossed by white bars -> grid of dark squares
+bb_holes = [box(0.84, 0.017, 0.006, at=(gx, gy + (0.035 + (i % 6)*0.03 + floor((i % 6)/4)*0.005)*(2*floor(i/6)-1), 0), z0=bb_top - 0.002) for i in range(12)] | mat("bb_hole", color=(0.18,0.20,0.24), roughness=0.9)
+bb_grid = [box(0.013, 0.4, 0.008, at=(gx - 0.42 + i*0.03, gy, 0), z0=bb_top - 0.003) for i in range(29)] | cut(box(0.9, 0.032, 0.1, at=(gx, gy, bb_top))) | mat("bb_white", color=(0.98,0.97,0.94), roughness=0.75)
+bb_rails = union([[box(0.84, 0.008, 0.006, at=(gx, gy - 0.205, 0), z0=bb_top - 0.002), box(0.84, 0.008, 0.006, at=(gx, gy + 0.145, 0), z0=bb_top - 0.002)] | mat("rail_red", color=(0.90,0.27,0.23), roughness=0.6), [box(0.84, 0.008, 0.006, at=(gx, gy - 0.145, 0), z0=bb_top - 0.002), box(0.84, 0.008, 0.006, at=(gx, gy + 0.205, 0), z0=bb_top - 0.002)] | mat("rail_blue", color=(0.17,0.39,0.94), roughness=0.6)])
+
+# red LED plugged in
+bb_led = union([[cyl(0.032, 0.06, segs=14, at=(gx+0.3, gy-0.08, 0), z0=bb_top), sphere(0.032, segs=14, rings=8, at=(gx+0.3, gy-0.08, bb_top+0.06))] | mat("glow_bb_led", color=(0.95,0.2,0.18), emissive=(1.0,0.15,0.1), emissive_strength=2.0, roughness=0.3), cyl(0.04, 0.014, segs=14, at=(gx+0.3, gy-0.08, 0), z0=bb_top-0.002) | mat("led_rim", color=(0.80,0.18,0.16), roughness=0.4)])
+
+# blue ultrasonic-style sensor module
+sensor_module = union([box(0.16, 0.03, 0.04, at=(gx-0.18, gy-0.08, 0), z0=bb_top-0.002) | mat("header_black", color=(0.07,0.08,0.10), roughness=0.6), box(0.3, 0.025, 0.15, at=(gx-0.18, gy-0.08, 0), z0=bb_top+0.03) | bevel(vertical, 0.01) | mat("sensor_blue", color=(0.11,0.36,0.85), roughness=0.5), [cyl(0.055, 0.07, segs=12, axis=y, at=(gx-0.18 + s*0.08, gy-0.11, bb_top+0.11)) for s in [-1, 1]] | cut(cyl(0.04, 0.1, segs=12, axis=y, at=[(gx-0.26, gy-0.16, bb_top+0.11), (gx-0.10, gy-0.16, bb_top+0.11)])) | mat("silver", color=(0.82,0.84,0.88), metallic=0.85, roughness=0.3), [cyl(0.042, 0.05, segs=12, axis=y, at=(gx-0.18 + s*0.08, gy-0.105, bb_top+0.11)) for s in [-1, 1]] | mat("mesh_dark", color=(0.22,0.24,0.27), roughness=0.9)])
+
+# ---------- jumper wires (front header -> breadboard) ----------
+def wire(x1, x2, y2, h) = tube([(x1 + (x2-x1)*(i/10), (by-0.28) + (y2-(by-0.28))*(i/10), (pcb_top+0.06) + (bb_top+0.01-(pcb_top+0.06))*(i/10) + h*4*(i/10)*(1-i/10)) for i in range(11)], r=0.017)
+wire_red = wire(bx-0.37, gx-0.105, gy+0.125, 0.42) | mat("wire_red", color=(0.90,0.27,0.23), roughness=0.5)
+wire_yellow = wire(bx-0.22, gx+0.075, gy+0.095, 0.5) | mat("wire_yellow", color=(0.98,0.80,0.08), roughness=0.5)
+wire_green = wire(bx-0.07, gx+0.195, gy+0.125, 0.46) | mat("wire_green", color=(0.08,0.61,0.41), roughness=0.5)
+wire_blue = wire(bx+0.08, gx+0.315, gy+0.065, 0.38) | mat("wire_blue", color=(0.17,0.39,0.94), roughness=0.5)

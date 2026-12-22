@@ -1,0 +1,54 @@
+# skill-survey — GNSS rover on a tripod, field case, stakes and a measured line, on a floating islet
+islet_grass = cyl(1.15, 0.12, segs=40, z0=-0.12) | mat("grass", color=(0.41,0.80,0.44), roughness=0.9)
+islet_rock = union([revolve([(0,-0.11),(1.1,-0.11),(1.0,-0.32),(0.82,-0.5),(0,-0.5)], segs=20) | mat("cliff", color=(0.87,0.70,0.52), roughness=0.95), revolve([(0,-0.48),(0.83,-0.48),(0.55,-0.85),(0.22,-1.15),(0,-1.3)], segs=20) | mat("rock", color=(0.55,0.47,0.42), roughness=0.95)])
+islet_chunks = [icosphere(0.08, subdiv=0, at=(-0.6,-0.7,-0.9)), icosphere(0.06, subdiv=0, at=(0.66,0.45,-0.8))] | mat("rock", color=(0.55,0.47,0.42), roughness=0.95)
+
+# ---------- tripod (three splayed legs) ----------
+tx = 0.1
+ty = 0.2
+hz = 0.8
+def lp(k, rad, z) = (tx + rad*cos(pi/2 + k*2*pi/3), ty + rad*sin(pi/2 + k*2*pi/3), z)
+tripod_legs = [tube([lp(k, 0.06, hz), lp(k, 0.33, hz*0.4)], r=0.034) for k in range(3)] | mat("wood", color=(0.96,0.76,0.20), roughness=0.6)
+tripod_clamps = [cyl(0.045, 0.06, segs=10, at=lp(k, 0.33, hz*0.4 - 0.01)) for k in range(3)] | mat("dark", color=(0.18,0.23,0.33), roughness=0.6)
+tripod_lower = [tube([lp(k, 0.33, hz*0.4 + 0.02), lp(k, 0.5, 0.06)], r=0.019) for k in range(3)] | mat("steel", color=(0.72,0.75,0.80), metallic=0.8, roughness=0.3)
+def lpx(k, rad) = tx + rad*cos(pi/2 + k*2*pi/3)
+def lpy(k, rad) = ty + rad*sin(pi/2 + k*2*pi/3)
+tripod_feet = [cone(0.045, 0.01, 0.08) | rot(180,0,0) | move(lpx(k, 0.505), lpy(k, 0.505), 0.04) for k in range(3)] | mat("steel_dark", color=(0.45,0.48,0.53), metallic=0.8, roughness=0.35)
+tripod_head = union([cyl(0.11, 0.05, segs=18, at=(tx,ty,0), z0=hz-0.03) | bevel(top_rim, 0.012) | mat("wood", color=(0.96,0.76,0.20), roughness=0.6), cyl(0.06, 0.05, segs=14, at=(tx,ty,0), z0=hz+0.015) | mat("dark", color=(0.18,0.23,0.33), roughness=0.6)])
+
+# ---------- pole + GNSS dome ----------
+pole = cyl(0.022, 0.6, segs=12, at=(tx,ty,0), z0=hz+0.05) | mat("white", color=(1,0.99,0.97), roughness=0.5)
+pole_bands = [cyl(0.026, 0.03, segs=12, at=(tx,ty,0), z0=z) for z in [hz+0.06, hz+0.36, hz+0.6]] | mat("mid", color=(0.65,0.71,0.79), roughness=0.5)
+rz = hz + 0.64
+receiver_base = cyl(0.15, 0.05, segs=20, at=(tx,ty,0), z0=rz) | bevel(bottom_rim, 0.015) | mat("receiver_grey", color=(0.55,0.58,0.63), roughness=0.5)
+receiver_dome = revolve([(0,rz+0.045),(0.145,rz+0.045),(0.14,rz+0.07),(0.12,rz+0.1),(0.08,rz+0.125),(0,rz+0.135)], segs=20) | move(tx,ty,0) | mat("white", color=(1,0.99,0.97), roughness=0.5)
+receiver_led = box(0.03, 0.02, 0.014, at=(tx, ty-0.15, rz+0.025)) | mat("glow_blink_led", color=(0.2,0.95,0.45), emissive=(0.2,1.0,0.45), emissive_strength=3.0)
+
+# handheld controller clipped to the pole
+cz = hz + 0.3
+controller_clamp = union([cyl(0.036, 0.05, segs=12, at=(tx,ty,0), z0=cz-0.025), box(0.03, 0.08, 0.03, at=(tx, ty-0.06, cz))]) | mat("dark", color=(0.18,0.23,0.33), roughness=0.6)
+controller = box(0.12, 0.04, 0.19, at=(0,0,0)) | bevel(vertical, 0.015) | rot(-18,0,0) | move(tx, ty-0.12, cz) | mat("controller_body", color=(0.25,0.28,0.33), roughness=0.55)
+controller_screen = box(0.09, 0.01, 0.08, at=(0,-0.02,0.04)) | rot(-18,0,0) | move(tx, ty-0.12, cz) | mat("glow_screen", color=(0.48,0.85,1.0), emissive=(0.45,0.82,1.0), emissive_strength=1.8, roughness=0.2)
+controller_keys = [box(0.022, 0.01, 0.016, at=(-0.03 + (i % 3)*0.03, -0.02, -0.03 - floor(i/3)*0.025)) for i in range(6)] | rot(-18,0,0) | move(tx, ty-0.12, cz) | mat("key_orange", color=(0.97,0.55,0.15), roughness=0.5)
+
+# satellite signal arcs (spin)
+anim_spin_signal = torus(0.22, 0.016, segs=36, rings=6, at=(tx,ty,rz+0.22)) | cut(box(0.12, 0.6, 0.1, at=(tx,ty,rz+0.22)) | rot(0,0,0)) | cut(box(0.12, 0.6, 0.1) | rot(0,0,60) | move(tx,ty,rz+0.22)) | cut(box(0.12, 0.6, 0.1) | rot(0,0,120) | move(tx,ty,rz+0.22)) | mat("glow_signal", color=(0.30,0.78,1.0), emissive=(0.45,0.85,1.0), emissive_strength=2.5) | pivot("center")
+
+# ---------- ground: survey mark, field case, stakes, measured line ----------
+ground_mark = union([cyl(0.05, 0.012, segs=14, at=(tx,ty,0), z0=0) | mat("vermilion", color=(0.91,0.28,0.22), roughness=0.6), cyl(0.012, 0.03, segs=8, at=(tx,ty,0), z0=0.005) | mat("steel", color=(0.72,0.75,0.80), metallic=0.8, roughness=0.3)])
+
+cx = -0.52
+cy = -0.42
+field_case = box(0.44, 0.28, 0.2, at=(cx,cy,0), z0=0) | bevel(vertical, 0.04, segs=2) | mat("case_orange", color=(0.97,0.50,0.12), roughness=0.5)
+case_trim = union([box(0.45, 0.29, 0.025, at=(cx,cy,0), z0=0.13) | bevel(vertical, 0.04, segs=2), box(0.05, 0.03, 0.06, at=[(cx-0.12, cy-0.145, 0.13), (cx+0.12, cy-0.145, 0.13)]), arc_tube(center=(cx, cy, 0.2), rx=0.08, rz=0.06, start=-90, end=90, r=0.014)]) | mat("case_dark", color=(0.16,0.17,0.19), roughness=0.6)
+
+def stake(x, y) = box(0.06, 0.06, 0.28, at=(x,y,0), z0=-0.02) | bevel(vertical, 0.01)
+stakes = [stake(0.62, -0.5), stake(-0.02, -0.86)] | mat("wood_stake", color=(0.78,0.56,0.33), roughness=0.85)
+stake_caps = [box(0.066, 0.066, 0.05, at=(0.62,-0.5,0), z0=0.23), box(0.066, 0.066, 0.05, at=(-0.02,-0.86,0), z0=0.23)] | mat("vermilion", color=(0.91,0.28,0.22), roughness=0.6)
+flag_wires = [cyl(0.008, 0.3, segs=6, at=(0.66,-0.5,0), z0=0.2), cyl(0.008, 0.3, segs=6, at=(0.02,-0.86,0), z0=0.2)] | mat("steel", color=(0.72,0.75,0.80), metallic=0.8, roughness=0.3)
+flags = [extrude2d([(0,0),(0.17,0.05),(0,0.1)], -0.005, 0.005) | rot(90,0,0) | move(0.664,-0.5,0.39), extrude2d([(0,0),(0.17,0.05),(0,0.1)], -0.005, 0.005) | rot(90,0,0) | move(0.024,-0.86,0.39)] | mat("flag_orange", color=(0.98,0.38,0.12), roughness=0.6)
+
+# dashed measured line between the stakes
+ang = atan2(-0.86 + 0.5, -0.02 - 0.62) * 180 / pi
+line_dashes = [box(0.085, 0.04, 0.02, at=(0.62 + (-0.64)*(i+1)/8, -0.5 + (-0.36)*(i+1)/8, 0), z0=0, rot=(0,0,ang)) for i in [0,2,4,6]] | mat("white", color=(1,0.99,0.97), roughness=0.5)
+line_dashes_orange = [box(0.085, 0.04, 0.02, at=(0.62 + (-0.64)*(i+1)/8, -0.5 + (-0.36)*(i+1)/8, 0), z0=0, rot=(0,0,ang)) for i in [1,3,5]] | mat("flag_orange", color=(0.98,0.38,0.12), roughness=0.6)

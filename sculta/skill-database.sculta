@@ -1,0 +1,49 @@
+# Skill: PostgreSQL & monitoring — physical "database" disk stack wired to a metrics monitor
+# ---- floating islet ----
+islet_grass = cyl(1.15, 0.12, segs=40, z0=-0.12) | mat("grass", color=(0.49,0.84,0.45), roughness=0.9)
+islet_rock = revolve([(0,-0.6),(0.62,-0.6),(0.98,-0.36),(1.1,-0.11),(0,-0.11)], segs=20) | mat("cliff", color=(0.87,0.70,0.52), roughness=0.95)
+islet_rock_base = revolve([(0,-1.3),(0.28,-1.08),(0.66,-0.58),(0,-0.58)], segs=16) | mat("rock", color=(0.55,0.47,0.42), roughness=1.0)
+islet_pebbles = [icosphere(0.07, subdiv=0, at=(-0.62,-0.72,0.02)), icosphere(0.05, subdiv=0, at=(0.9,-0.5,0.01)), icosphere(0.045, subdiv=0, at=(-0.1,0.98,0.01))] | mat("rock", color=(0.55,0.47,0.42), roughness=1.0)
+
+# ---- database stack ----
+sx = -0.34
+sy = 0.06
+dr = 0.3
+dh = 0.18
+gap = 0.045
+bz = 0.07
+def dz(i) = bz + i * (dh + gap)
+db_plate = cyl(0.42, bz, segs=28, at=(sx, sy, 0), z0=0) | bevel(top_rim, 0.025) | mat("dark", color=(0.18,0.23,0.33), roughness=0.6)
+db_spindle = cyl(0.12, 3*dh + 2*gap, segs=16, at=(sx, sy, 0), z0=bz) | mat("slate", color=(0.11,0.15,0.22), roughness=0.5)
+_disk = cyl(dr, dh, segs=32, z0=0) | bevel(top_rim, 0.035, segs=2) | bevel(bottom_rim, 0.035, segs=2)
+db_disks = [_disk | move(sx, sy, dz(i)) for i in range(3)] | mat("stone_metal", color=(0.91,0.89,0.85), metallic=0.3, roughness=0.4)
+db_bands = [pipe(dr + 0.012, dr - 0.02, 0.035, at=(sx, sy, dz(i) + dh*0.5)) for i in range(3)] | mat("glow_band", color=(0.17,0.39,0.94), emissive=(0.17,0.39,0.94), emissive_strength=1.0)
+db_caps = [cyl(dr - 0.09, 0.012, segs=28, at=(sx, sy, 0), z0=dz(2) + dh - 0.004)] | mat("cobaltSoft", color=(0.48,0.71,1.0), roughness=0.4)
+db_leds = [box(0.035, 0.035, 0.03, at=(sx + (dr + 0.005)*cos(-1.05), sy + (dr + 0.005)*sin(-1.05), dz(i) + dh*0.25)) for i in range(3)] | mat("glow_blink_led", color=(0.2,0.95,0.55), emissive=(0.1,0.85,0.45), emissive_strength=1.2)
+
+# hovering sync ring with three beads so its spin reads
+rz = dz(3) + 0.12
+_ring = torus(0.23, 0.028, segs=36, rings=8, at=(sx, sy, rz))
+_beads = [icosphere(0.04, subdiv=1, at=(sx + 0.23*cos(2*pi*k/3), sy + 0.23*sin(2*pi*k/3), rz)) for k in range(3)]
+anim_spin_sync = [_ring] + _beads | mat("glow_sync", color=(0.17,0.39,0.94), emissive=(0.22,0.45,1.0), emissive_strength=1.0) | pivot("center")
+
+# ---- monitor on a stand (local coords, then turned toward the front-right) ----
+mx = 0.5
+my = 0.12
+def mon(m) = m | rot(0, 0, 22) | move(mx, my, 0)
+mon_stand = mon([box(0.3, 0.2, 0.03, z0=0) | bevel(vertical, 0.03), box(0.05, 0.05, 0.36, at=(0, 0.03, 0), z0=0.02)]) | mat("dark", color=(0.18,0.23,0.33), roughness=0.6)
+mon_body = mon(box(0.62, 0.045, 0.42, at=(0, 0, 0), z0=0.32) | bevel(vertical, 0.02, segs=2)) | mat("slate", color=(0.11,0.15,0.22), roughness=0.5)
+screen_panel = mon(box(0.56, 0.01, 0.36, at=(0, -0.026, 0), z0=0.35)) | mat("glow_screen", color=(0.08,0.11,0.19), emissive=(0.08,0.12,0.22), emissive_strength=1.0, roughness=0.3)
+fy = -0.034
+chart_axes = mon([box(0.005 + 0.0, 0.008, 0.26, at=(-0.24, fy, 0), z0=0.39), box(0.22, 0.008, 0.008, at=(-0.13, fy, 0.39)), box(0.005, 0.008, 0.26, at=(0.03, fy, 0), z0=0.39), box(0.22, 0.008, 0.008, at=(0.14, fy, 0.39))]) | mat("glow_axes", color=(0.55,0.62,0.75), emissive=(0.5,0.58,0.72), emissive_strength=1.0)
+def bh(i) = 0.07 + 0.15 * (0.5 + 0.5*sin(i*1.3 + 0.4))
+chart_bars = mon([box(0.03, 0.008, bh(i), at=(-0.205 + i*0.04, fy, 0), z0=0.394) for i in range(5)]) | mat("glow_bars", color=(0.08,0.8,0.42), emissive=(0.08,0.8,0.42), emissive_strength=1.0)
+# line graph: 5 points, segments as thin rotated boxes
+def gx(i) = 0.05 + i*0.038
+def gz(i) = 0.43 + 0.032*i + 0.045*sin(i*2.2 + 0.3)
+def seg(i) = box(sqrt(pow(gx(i+1)-gx(i),2) + pow(gz(i+1)-gz(i),2)) + 0.01, 0.008, 0.018) | rot(0, -atan2(gz(i+1)-gz(i), gx(i+1)-gx(i))*180/pi, 0) | move((gx(i)+gx(i+1))/2, fy, (gz(i)+gz(i+1))/2)
+chart_line = mon([seg(i) for i in range(5)] + [box(0.028, 0.01, 0.028, at=(gx(i), fy - 0.002, gz(i))) for i in range(6)]) | mat("glow_line", color=(1.0,0.66,0.08), emissive=(1.0,0.66,0.08), emissive_strength=1.0)
+
+# ---- cables from the stack to the monitor ----
+cable_a = tube([(sx + 0.2, sy + 0.24, 0.16), (sx + 0.3, sy + 0.34, 0.04), (0.05, 0.42, 0.03), (0.4, 0.34, 0.03), (mx - 0.02, my + 0.12, 0.05), (mx - 0.03, my + 0.06, 0.2)], r=0.022) | mat("cobaltDark", color=(0.11,0.25,0.62), roughness=0.5)
+cable_b = tube([(sx + 0.29, sy + 0.08, 0.38), (sx + 0.42, sy + 0.12, 0.08), (0.1, sy + 0.16, 0.025), (mx - 0.18, my + 0.04, 0.025), (mx - 0.05, my + 0.06, 0.05)], r=0.018) | mat("slate_cable", color=(0.11,0.15,0.22), roughness=0.7)

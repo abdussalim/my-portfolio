@@ -1,0 +1,45 @@
+# skill-containers — toy cargo boat with a container stack, on a floating islet
+islet_grass = cyl(1.15, 0.12, segs=40, z0=-0.12) | mat("grass", color=(0.37,0.79,0.43), roughness=0.9)
+islet_rock = union([revolve([(0,-0.11),(1.1,-0.11),(1.0,-0.32),(0.82,-0.5),(0,-0.5)], segs=20) | mat("cliff", color=(0.87,0.70,0.52), roughness=0.95), revolve([(0,-0.48),(0.83,-0.48),(0.55,-0.85),(0.22,-1.15),(0,-1.3)], segs=20) | mat("rock", color=(0.55,0.47,0.42), roughness=0.95)])
+
+# shallow water pool
+water = cyl(0.98, 0.04, segs=36, z0=0) | mat("water", color=(0.24,0.77,0.97), roughness=0.15, alpha=0.85)
+pool_rim = pipe(1.02, 0.97, 0.06, segs=36) | align_z0(0) | mat("stone", color=(0.91,0.89,0.85), roughness=0.9)
+
+# hull (bow toward +X)
+_out = [(-0.72,-0.24),(-0.68,-0.27),(0.36,-0.27),(0.56,-0.21),(0.70,-0.1),(0.78,0),(0.70,0.1),(0.56,0.21),(0.36,0.27),(-0.68,0.27),(-0.72,0.24)]
+_in = [(-0.67,-0.2),(-0.64,-0.225),(0.35,-0.225),(0.53,-0.175),(0.64,-0.085),(0.70,0),(0.64,0.085),(0.53,0.175),(0.35,0.225),(-0.64,0.225),(-0.67,0.2)]
+hull = extrude2d(_out, 0.12, 0.38) | cut(extrude2d(_in, 0.32, 0.6)) | mat("navy", color=(0.11,0.25,0.62), roughness=0.5)
+hull_bottom = extrude2d(_out, -0.0, 0.14) | scale(0.985, 0.97, 1) | mat("vermilion", color=(0.91,0.28,0.22), roughness=0.5)
+hull_stripe = extrude2d(_out, 0.14, 0.165) | scale(1.008, 1.015, 1) | mat("white", color=(1,0.99,0.97), roughness=0.5)
+deck = extrude2d(_in, 0.3, 0.33) | mat("white", color=(1,0.99,0.97), roughness=0.5)
+portholes = cyl(0.025, 0.02, segs=8, axis=y, at=[(-0.5 + i*0.22, -0.272, 0.27) for i in range(5)] + [(-0.5 + i*0.22, 0.272, 0.27) for i in range(5)]) | mat("glow_window", color=(0.54,0.84,1.0), emissive=(0.55,0.82,1.0), emissive_strength=1.5, roughness=0.2)
+
+# shipping containers: 0.4 long (X), 0.19 wide (Y), 0.17 tall
+def cbody(x, y, z) = box(0.4, 0.19, 0.17, at=(x, y, 0), z0=z)
+def cribs(x, y, z) = [box(0.018, 0.2, 0.15, at=(x - 0.15 + i*0.075, y, 0), z0=z + 0.01) for i in range(5)] + [box(0.41, 0.2, 0.012, at=(x, y, 0), z0=z + 0.158), box(0.41, 0.2, 0.012, at=(x, y, 0), z0=z)]
+# positions: x columns -0.42 / 0.0, y rows -0.1 / 0.1, tiers 0.33 / 0.5 / 0.67
+containers_cobalt = union([cbody(-0.42,-0.1,0.33), cbody(0.0,0.1,0.33), cbody(-0.42,0.1,0.5), cbody(-0.21,-0.1,0.67)]) | mat("cobalt", color=(0.17,0.39,0.94), roughness=0.5)
+ribs_cobalt = cribs(-0.42,-0.1,0.33) + cribs(0.0,0.1,0.33) + cribs(-0.42,0.1,0.5) + cribs(-0.21,-0.1,0.67) | mat("cobaltDark", color=(0.11,0.25,0.62), roughness=0.5)
+containers_amber = union([cbody(0.0,-0.1,0.33), cbody(-0.42,-0.1,0.5), cbody(-0.21,0.1,0.67)]) | mat("amber", color=(0.97,0.72,0.19), roughness=0.5)
+ribs_amber = cribs(0.0,-0.1,0.33) + cribs(-0.42,-0.1,0.5) + cribs(-0.21,0.1,0.67) | mat("amberDark", color=(0.80,0.52,0.10), roughness=0.5)
+containers_emerald = union([cbody(-0.42,0.1,0.33), cbody(0.0,-0.1,0.5), cbody(0.0,0.1,0.5)]) | mat("emerald", color=(0.08,0.61,0.41), roughness=0.5)
+ribs_emerald = cribs(-0.42,0.1,0.33) + cribs(0.0,-0.1,0.5) + cribs(0.0,0.1,0.5) | mat("emeraldDark", color=(0.05,0.44,0.30), roughness=0.5)
+def cdoor(x, y, z) = [box(0.012, 0.012, 0.15, at=(x, y + (i - 1)*0.045, 0), z0=z + 0.01) for i in range(3)]
+container_doors = cdoor(0.206,-0.1,0.33) + cdoor(0.206,0.1,0.33) + cdoor(0.206,-0.1,0.5) + cdoor(0.206,0.1,0.5) + cdoor(-0.004,-0.1,0.67) + cdoor(-0.004,0.1,0.67) | mat("slate", color=(0.11,0.15,0.22), roughness=0.6)
+
+# helm pedestal + 8-spoke wheel (axle along Y, wheel faces front)
+hx = 0.5
+hz = 0.6
+helm_post = box(0.08, 0.08, hz - 0.31, at=(hx, 0.06, 0), z0=0.31) | bevel(vertical, 0.015) | mat("woodDark", color=(0.43,0.28,0.19), roughness=0.8)
+_rim = torus(0.12, 0.017, segs=24, rings=5) | rot(90, 0, 0)
+_hub = cyl(0.032, 0.05, segs=12, axis=y)
+_spokes = [cyl(0.009, 0.36, segs=6, axis=x) | rot(0, i*22.5, 0) for i in range(4)]
+_knobs = [cyl(0.02, 0.05, segs=6, axis=x, at=(0.165, 0, 0)) | rot(0, i*45, 0) for i in range(8)]
+anim_roll_y_helm = union([_rim, _hub] + _spokes + _knobs) | move(hx, -0.01, hz) | mat("wood", color=(0.78,0.56,0.33), roughness=0.7) | pivot((hx, -0.01, hz))
+helm_axle = cyl(0.014, 0.09, segs=10, axis=y, at=(hx, 0.03, hz)) | mat("brass", color=(0.82,0.66,0.28), metallic=0.8, roughness=0.3)
+
+# bollards and a life ring
+bollards = cyl(0.025, 0.06, segs=10, at=[(-0.6,-0.17,0), (-0.6,0.17,0), (0.62,-0.06,0), (0.62,0.06,0)], z0=0.33) | mat("slate", color=(0.11,0.15,0.22), roughness=0.6)
+mooring_line = tube([(0.62,-0.06,0.37),(0.74,-0.2,0.33),(0.86,-0.42,0.06),(0.9,-0.5,0.04)], r=0.01) | mat("rope", color=(0.98,0.95,0.88), roughness=0.9)
+life_ring = torus(0.06, 0.018, segs=16, rings=6) | rot(90, 0, 0) | move(-0.2, -0.285, 0.25) | mat("vermilion", color=(0.91,0.28,0.22), roughness=0.5)

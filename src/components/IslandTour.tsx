@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { projects } from '@/content/projects';
-import { getDeviceTier, getRenderQuality, probeDeviceTier } from '@/perf/deviceTier.js';
+import { getDeviceTier, probeDeviceTier } from '@/perf/deviceTier.js';
 import { useLanguage } from './LanguageProvider';
 
 // Same slugs as PLOTS in src/island/tourScene.js. Kept here so the server-rendered chapters need no three.js.
@@ -19,6 +19,45 @@ const ON_ISLAND = new Set([
 ]);
 const tourProjects = projects.filter((p) => ON_ISLAND.has(p.slug));
 
+// Floating skill islets, same ids as SKILL_GROUPS in tourScene.js. Skill names come from the site's own lists.
+const SKILLS = [
+  {
+    id: 'origins',
+    tags: ['Physics', 'IoT', 'Microcontrollers', 'Sensors', 'GPS field survey', 'Spatial data'],
+  },
+  { id: 'servers', tags: ['Proxmox', 'Docker', 'Kubernetes', 'Argo CD', 'Cloudflare', 'AWS', 'GCP'] },
+  { id: 'delivery', tags: ['GitHub Actions', 'Traefik', 'Kong', 'HashiCorp Vault', 'Terraform'] },
+  {
+    id: 'apps',
+    tags: [
+      'React',
+      'Next.js',
+      'SvelteKit',
+      'TypeScript',
+      'Go',
+      'NestJS',
+      'PostgreSQL',
+      'Prometheus / Grafana',
+    ],
+  },
+] as const;
+
+const SKILL_IMAGES: Record<string, string[]> = {
+  origins: ['/models/skill-microcontroller.png', '/models/skill-survey.png'],
+  servers: ['/models/skill-server-rack.png', '/models/skill-containers.png'],
+  delivery: ['/models/skill-pipeline.png', '/models/skill-vault.png'],
+  apps: ['/models/skill-laptop.png', '/models/skill-database.png'],
+};
+
+/** Renderer settings per device tier. Phones stay 3D: no shadows or bloom, pixel ratio capped. */
+function tourQuality(tier: string, forced: boolean) {
+  if (tier === 'high')
+    return { maxPixelRatio: 2, shadows: true, antialias: true, bloom: true, shadowMap: 2048 };
+  if (tier === 'mid')
+    return { maxPixelRatio: 1.5, shadows: false, antialias: true, bloom: false, shadowMap: 1024 };
+  return { maxPixelRatio: forced ? 1 : 1.25, shadows: false, antialias: false, bloom: false, shadowMap: 512 };
+}
+
 type TourApi = { ready: Promise<void>; setNight: (v: boolean) => void; destroy: () => void };
 type Mode = 'pending' | 'loading' | 'live' | 'poster';
 
@@ -33,7 +72,13 @@ export function IslandTour({ openCase }: { openCase: (slug: string) => void }) {
   const [night, setNight] = useState(false);
   const [want3d, setWant3d] = useState(false);
 
-  const chapterIds = ['intro', ...tourProjects.map((p) => `island-${p.slug}`), 'island-outro'];
+  const chapterIds = [
+    'intro',
+    ...tourProjects.map((p) => `island-${p.slug}`),
+    ...SKILLS.map((g) => `skills-${g.id}`),
+    'island-outro',
+  ];
+  const skillStart = 1 + tourProjects.length;
 
   // Mount the 3D scene after the page has loaded; low-tier devices keep the poster unless they ask for 3D.
   useEffect(() => {
@@ -46,7 +91,8 @@ export function IslandTour({ openCase }: { openCase: (slug: string) => void }) {
 
     const mount = () => {
       if (disposed) return;
-      if (probeDeviceTier() === 'low' && !want3d) {
+      const tier = probeDeviceTier();
+      if (tier === 'low' && !want3d) {
         setMode('poster');
         return;
       }
@@ -59,7 +105,7 @@ export function IslandTour({ openCase }: { openCase: (slug: string) => void }) {
             canvas,
             root,
             sections,
-            quality: getRenderQuality(),
+            quality: tourQuality(tier, want3d),
             reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
             onActive: setActive,
             onPick: (slug: string) =>
@@ -114,7 +160,13 @@ export function IslandTour({ openCase }: { openCase: (slug: string) => void }) {
   }, [night]);
 
   const dotLabel = (i: number) =>
-    i === 0 ? t('tour.start') : i === chapterIds.length - 1 ? t('tour.more') : tourProjects[i - 1].name;
+    i === 0
+      ? t('tour.start')
+      : i === chapterIds.length - 1
+        ? t('tour.more')
+        : i >= skillStart
+          ? t(`skills.${SKILLS[i - skillStart].id}.short`)
+          : tourProjects[i - 1].name;
 
   return (
     <section
@@ -286,6 +338,41 @@ export function IslandTour({ openCase }: { openCase: (slug: string) => void }) {
                   </a>
                 )}
               </div>
+            </article>
+          </div>
+        ))}
+
+        {SKILLS.map((g, k) => (
+          <div
+            key={g.id}
+            className={`tour-chapter tour-skill${active === skillStart + k ? ' is-on' : ''}`}
+            id={`skills-${g.id}`}
+            data-skill={g.id}
+          >
+            <article className="tour-card">
+              {mode === 'poster' && (
+                <div className="tour-render tour-render-pair">
+                  {SKILL_IMAGES[g.id].map((src) => (
+                    <img
+                      key={src}
+                      src={src}
+                      width={512}
+                      height={512}
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  ))}
+                </div>
+              )}
+              <p className="tour-kicker">{t('skills.kicker')}</p>
+              <h2 className="tour-title">{t(`skills.${g.id}.title`)}</h2>
+              <p className="tour-text">{t(`skills.${g.id}.text`)}</p>
+              <ul className="tour-stack" aria-label={t(`skills.${g.id}.title`)}>
+                {g.tags.map((s) => (
+                  <li key={s}>{s}</li>
+                ))}
+              </ul>
             </article>
           </div>
         ))}
