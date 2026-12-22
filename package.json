@@ -9,7 +9,9 @@
     "lint": "biome check",
     "format": "biome format --write",
     "typecheck": "tsc --noEmit",
-    "check:assets": "node scripts/check-blocklist.mjs"
+    "check:assets": "node scripts/check-blocklist.mjs",
+    "models": "node scripts/build-models.mjs",
+    "prebuild": "node scripts/build-models.mjs"
   },
   "dependencies": {
     "next": "^16.5.1",
@@ -24,6 +26,7 @@
     "@types/react-dom": "^19.3.0",
     "@types/three": "^0.187.0",
     "lightningcss": "^1.33.0",
+    "sculta-3d": "0.4.7",
     "typescript": "^7.0.2"
   }
 }

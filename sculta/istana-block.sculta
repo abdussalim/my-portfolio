@@ -1,0 +1,39 @@
+# Istana Block — paving-block factory diorama
+
+# ground plinth
+ground = box(2.4, 2.4, 0.08, z0=0) | bevel(vertical, 0.05) | mat("stone", color=(0.91,0.89,0.85), roughness=0.9)
+
+# factory hall: walls
+hall = box(1.5, 1.0, 0.62, at=(-0.25, 0.45, 0), z0=0.08) | bevel(vertical, 0.03) | mat("cream", color=(0.98,0.95,0.88), roughness=0.7)
+# brick plinth band around hall
+hall_band = box(1.54, 1.04, 0.14, at=(-0.25, 0.45, 0), z0=0.08) | bevel(vertical, 0.03) | mat("brick", color=(0.87,0.48,0.37), roughness=0.8)
+
+# sawtooth roof: 3 teeth along x, extruded along y
+def tooth(x0) = extrude2d([(x0, 0), (x0 + 0.5, 0), (x0 + 0.5, 0.34), (x0 + 0.4, 0.34), (x0, 0.06)], -0.55, 0.55)
+_roof = union([tooth(-1.0 + 0.5 * i) for i in range(3)]) | rot(90, 0, 0) | move(0, 0.45, 0.70)
+roof = _roof | mat("terracotta", color=(0.85,0.53,0.39), roughness=0.6)
+# glazing on the vertical faces of the sawtooth (glow)
+roof_glass = [box(0.03, 0.9, 0.2, at=(-0.5 + 0.5 * i + 0.005, 0.45, 0), z0=0.79) for i in range(3)] | mat("glow_window", color=(0.54,0.84,1.0), roughness=0.2)
+
+# front: big door + windows (slightly proud of the -Y face at y=-0.05)
+door = box(0.4, 0.04, 0.42, at=(-0.25, -0.06, 0), z0=0.08) | mat("cobaltDark", color=(0.11,0.25,0.62), roughness=0.5)
+door_stripes = [box(0.36, 0.05, 0.025, at=(-0.25, -0.065, 0), z0=0.14 + 0.08 * i) for i in range(4)] | mat("cobalt", color=(0.17,0.39,0.94), roughness=0.5)
+windows = box(0.22, 0.04, 0.16, at=[(-0.75, -0.06, 0.48), (0.25, -0.06, 0.48)]) | mat("glow_window", color=(0.54,0.84,1.0), roughness=0.2)
+sign = box(0.7, 0.05, 0.12, at=(-0.25, -0.07, 0.62)) | bevel(vertical, 0.02) | mat("amber", color=(0.97,0.72,0.19), roughness=0.5)
+
+# smokestack (signature)
+stack = cone(0.13, 0.09, 1.8, segs=20) | align_z0(0.08) | move(0.85, 0.75, 0) | mat("terracotta", color=(0.85,0.53,0.39), roughness=0.6)
+stack_rings = [torus(0.115 - 0.012 * i, 0.025, segs=20, rings=8, at=(0.85, 0.75, 0.6 + 0.45 * i)) for i in range(3)] | mat("brick", color=(0.87,0.48,0.37), roughness=0.8)
+stack_cap = cyl(0.12, 0.06, segs=20, at=(0.85, 0.75, 0), z0=1.86) | mat("dark", color=(0.18,0.23,0.33), roughness=0.6)
+anim_bob_steam = [icosphere(0.13, subdiv=2, at=(0.85, 0.75, 2.07)), icosphere(0.1, subdiv=2, at=(0.97, 0.68, 2.2)), icosphere(0.07, subdiv=2, at=(0.80, 0.83, 2.28))] | mat("steam", color=(1,0.99,0.97), roughness=0.9)
+
+# pallets with paving block stacks
+def pallet(x, y) = box(0.34, 0.34, 0.05, at=(x, y, 0), z0=0.08)
+pallets = [pallet(0.75, 0.05), pallet(0.75, -0.35), pallet(0.35, -0.35)] | mat("wood", color=(0.78,0.56,0.33), roughness=0.8)
+blocks_grey = [box(0.3, 0.3, 0.28, at=(0.75, 0.05, 0), z0=0.13), box(0.3, 0.3, 0.14, at=(0.35, -0.35, 0), z0=0.13)] | bevel(vertical, 0.02) | cut([box(0.6, 0.6, 0.012, at=(0.55, -0.15, 0.13 + 0.07 * j)) for j in range(1, 4)]) | mat("mid", color=(0.65,0.71,0.79), roughness=0.8)
+blocks_red = box(0.3, 0.3, 0.21, at=(0.75, -0.35, 0), z0=0.13) | bevel(vertical, 0.02) | cut([box(0.6, 0.6, 0.012, at=(0.55, -0.15, 0.13 + 0.07 * j)) for j in range(1, 3)]) | mat("brick", color=(0.87,0.48,0.37), roughness=0.8)
+
+# courtyard: grass-block paving grid (checkerboard grey blocks / grass squares)
+court_base = box(1.0, 0.7, 0.03, at=(-0.55, -0.72, 0), z0=0.08) | mat("grass", color=(0.37,0.79,0.43), roughness=0.9)
+court_frame = box(1.06, 0.76, 0.04, at=(-0.55, -0.72, 0), z0=0.08) | cut(box(1.0, 0.7, 0.2, at=(-0.55, -0.72, 0.1))) | mat("stoneDark", color=(0.65,0.71,0.79), roughness=0.8)
+court_blocks = [box(0.095, 0.095, 0.035, at=(-1.05 + 0.1 * (2 * (k % 5) + floor(k / 5) % 2) + 0.05, -1.07 + 0.1 * floor(k / 5) + 0.05, 0), z0=0.09) for k in range(35)] | mat("paver", color=(0.78,0.80,0.84), roughness=0.85)

@@ -1,0 +1,54 @@
+# Heliyon research — riverside cedar boathouse (peer-reviewed river sediment study)
+# land at the back, river strip at the front (-Y)
+bank = box(2.36, 1.62, 0.1, z0=0, at=(0,0.36,0)) | bevel(vertical, 0.04) | mat("stone", color=(0.91,0.89,0.85), roughness=0.8)
+grass = box(2.3, 1.5, 0.03, z0=0.09, at=(0,0.42,0)) | bevel(vertical, 0.03) | mat("leaf2", color=(0.37,0.79,0.43), roughness=0.8)
+riverbed = box(2.36, 0.76, 0.03, z0=0, at=(0,-0.8,0)) | mat("peat", color=(0.48,0.33,0.24), roughness=0.9)
+water = box(2.36, 0.74, 0.04, z0=0.02, at=(0,-0.8,0)) | mat("water", color=(0.24,0.77,0.97), roughness=0.08, metallic=0.1)
+
+# boathouse: cedar walls, gable faces the river
+hx = -0.15
+walls = box(1.3, 1.0, 0.72, z0=0.1, at=(hx,0.12,0)) | bevel(vertical, 0.03) | mat("wood", color=(0.78,0.56,0.33), roughness=0.75)
+gable = extrude2d([(-0.65,0),(0.65,0),(0,0.4)], -0.6, 0.6) | rot(90,0,0) | move(hx,0.12,0.8) | mat("wood", color=(0.78,0.56,0.33), roughness=0.75)
+battens = [box(1.34, 1.04, 0.035, z0=z, at=(hx,0.12,0)) for z in [0.3, 0.5, 0.7]] + [box(0.06, 0.06, 0.72, z0=0.1, at=(hx + dx,-0.39,0)) for dx in [-0.64, 0.64]] | mat("woodDark", color=(0.43,0.28,0.19), roughness=0.75)
+
+# pitched roof: two sloped slabs with overhang
+_a = atan2(0.4, 0.65) * 180 / pi
+roof = [box(0.9, 1.24, 0.06) | rot(0, -_a, 0) | move(hx - 0.35, 0.12, 1.02),
+        box(0.9, 1.24, 0.06) | rot(0, _a, 0) | move(hx + 0.35, 0.12, 1.02)] | mat("woodDark", color=(0.43,0.28,0.19), roughness=0.75)
+ridge = box(0.1, 1.28, 0.07, at=(hx,0.12,1.24)) | mat("slate", color=(0.11,0.15,0.22), roughness=0.6)
+
+# big boat door to the water + windows
+boat_door = box(0.6, 0.04, 0.5, at=(hx,-0.39,0.37)) | mat("slate", color=(0.11,0.15,0.22), roughness=0.6)
+door_trim = [box(0.68, 0.06, 0.05, at=(hx,-0.4,0.64)), box(0.05, 0.06, 0.55, at=(hx - 0.32,-0.4,0.37)), box(0.05, 0.06, 0.55, at=(hx + 0.32,-0.4,0.37))] | mat("white", color=(1,0.99,0.97), roughness=0.6)
+gable_window = cyl(0.1, 0.04, segs=20, axis=y, at=(hx,-0.49,0.96)) | mat("glow_window", color=(1.0,0.86,0.55), roughness=0.3)
+side_windows = [box(0.04, 0.24, 0.2, at=(hx + 0.66, y, 0.55)) for y in [-0.1, 0.32]] | mat("glow_side", color=(1.0,0.86,0.55), roughness=0.3)
+sign = [box(0.58, 0.04, 0.14, at=(hx,-0.42,0.75))] | mat("cream", color=(0.98,0.95,0.88), roughness=0.6)
+sign_text = text3d("HELIYON", height=0.09, depth=0.02) | rot(90,0,0) | move(hx,-0.445,0.75) | mat("cobaltDark", color=(0.11,0.25,0.62), roughness=0.6)
+
+# wooden pier on posts over the water
+px = 0.72
+pier_deck = box(0.42, 0.86, 0.05, at=(px,-0.74,0.2)) | mat("wood", color=(0.78,0.56,0.33), roughness=0.75)
+pier_planks = [box(0.44, 0.03, 0.055, at=(px,-1.12 + 0.12*i,0.2)) for i in range(7)] | mat("woodDark", color=(0.43,0.28,0.19), roughness=0.75)
+pier_posts = [cyl(0.035, 0.3, segs=12, z0=0.0, at=(px + dx, y, 0)) for (dx,y) in [(-0.18,-1.12),(0.18,-1.12),(-0.18,-0.75),(0.18,-0.75)]] + [cyl(0.03, 0.2, segs=12, z0=0.2, at=(px + 0.18, -1.12, 0))] | mat("woodDark", color=(0.43,0.28,0.19), roughness=0.75)
+rope = torus(0.045, 0.015, segs=12, rings=6, at=(px + 0.18, -1.12, 0.36)) | mat("cream", color=(0.98,0.95,0.88), roughness=0.6)
+
+# rack of sediment core tubes (signature)
+rack = [box(0.05, 0.05, 0.62, z0=0.1, at=(0.98, y, 0)) for y in [-0.12, 0.54]] + [box(0.05, 0.7, 0.05, at=(0.98, 0.21, z)) for z in [0.3, 0.62]] + [box(0.2, 0.72, 0.04, z0=0.1, at=(0.98, 0.21, 0))] | mat("woodDark", color=(0.43,0.28,0.19), roughness=0.75)
+cores = [cyl(0.042, 0.3 + 0.06 * (i % 2), segs=14, z0=0.13, at=(0.98, -0.02 + 0.12 * i, 0)) for i in range(5)] | mat("peat", color=(0.48,0.33,0.24), roughness=0.9)
+core_bands = [cyl(0.045, 0.06, segs=14, z0=0.24 + 0.03 * (i % 3), at=(0.98, -0.02 + 0.12 * i, 0)) for i in range(5)] | mat("clay", color=(0.85,0.53,0.39), roughness=0.85)
+core_tubes = [cyl(0.05, 0.52, segs=14, z0=0.12, at=(0.98, -0.02 + 0.12 * i, 0)) for i in range(5)] | mat("glass_tube", color=(0.54,0.84,1.0), roughness=0.1, alpha=0.35)
+core_caps = [cyl(0.055, 0.04, segs=14, z0=0.64, at=(0.98, -0.02 + 0.12 * i, 0)) for i in range(5)] | mat("red", color=(0.90,0.27,0.23), roughness=0.5)
+
+# red-white buoy bobbing in the river
+_bx = -0.65
+_by = -0.86
+anim_bob_buoy = cone(0.12, 0.09, 0.12, segs=16, z0=0.02, at=(_bx,_by,0)) | mat("red", color=(0.90,0.27,0.23), roughness=0.5)
+  | add(cyl(0.092, 0.07, segs=16, z0=0.13, at=(_bx,_by,0)) | mat("white", color=(1,0.99,0.97), roughness=0.6))
+  | add(cone(0.09, 0.03, 0.12, segs=16, z0=0.19, at=(_bx,_by,0)) | mat("red", color=(0.90,0.27,0.23), roughness=0.5))
+  | add(sphere(0.035, segs=12, rings=8, at=(_bx,_by,0.33)) | mat("glow_buoy", color=(0.98,0.80,0.08), roughness=0.3))
+  | pivot("center")
+
+# trees behind
+trees = [icosphere(0.2, subdiv=1, at=(0.62, 0.92, 0.44)), icosphere(0.15, subdiv=1, at=(0.98, 0.9, 0.34)), icosphere(0.17, subdiv=1, at=(-0.95, 0.6, 0.37))] | mat("leaf", color=(0.25,0.64,0.36), roughness=0.7)
+trunks = [cyl(0.04, 0.25, segs=10, z0=0.1, at=(x,y,0)) for (x,y) in [(0.62,0.92),(0.98,0.9),(-0.95,0.6)]] | mat("woodDark", color=(0.43,0.28,0.19), roughness=0.75)
+reeds = [cyl(0.02, 0.18 + 0.05 * (i % 3), segs=6, z0=0.02, at=(-1.05 + 0.07 * i, -0.47 - 0.03 * (i % 2), 0)) for i in range(6)] | mat("leaf2", color=(0.37,0.79,0.43), roughness=0.8)

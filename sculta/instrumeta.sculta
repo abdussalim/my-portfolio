@@ -1,0 +1,61 @@
+# Instrumeta — IoT & robotics studio: sleek modern lab
+base = box(2.3, 2.2, 0.06, z0=0) | bevel(vertical, 0.04) | mat("stone", color=(0.91,0.89,0.85), roughness=0.8)
+path = box(0.5, 0.5, 0.02, at=(0.2,-0.85,0.07)) | mat("mid", color=(0.65,0.71,0.79), roughness=0.7)
+
+# main volumes
+lab_lower = box(1.7, 1.2, 0.74, z0=0.06) | bevel(vertical, 0.04) | mat("slate", color=(0.11,0.15,0.22), roughness=0.5)
+lab_upper = box(1.3, 1.25, 0.56, z0=0.8, at=(0.2,-0.08,0)) | bevel(vertical, 0.04) | mat("white", color=(1,0.99,0.97), roughness=0.45)
+roof_cap = box(1.36, 1.31, 0.06, z0=1.36, at=(0.2,-0.08,0)) | bevel(vertical, 0.04) | mat("dark", color=(0.18,0.23,0.33), roughness=0.5)
+
+# golden trim lines (signature)
+trim = [box(1.74, 1.24, 0.03, z0=0.78),
+        box(1.33, 0.03, 0.03, at=(0.2,-0.715,1.33)),
+        box(0.03, 0.03, 0.56, at=(-0.45,-0.715,1.08)),
+        box(0.03, 0.03, 0.56, at=(0.85,-0.715,1.08)),
+        box(0.03, 1.28, 0.03, at=(0.865,-0.08,1.33)),
+        box(0.03, 0.03, 0.72, at=(-0.86,-0.61,0.42)),
+        box(0.03, 0.03, 0.72, at=(0.86,-0.61,0.42))] | mat("amber", color=(0.97,0.72,0.19), metallic=0.6, roughness=0.3)
+
+# glowing windows
+windows_lower = [box(0.62, 0.04, 0.26, at=(-0.45,-0.61,0.5)), box(0.04, 0.8, 0.26, at=(0.86,0,0.5))] | mat("glow_window", color=(0.54,0.84,1.0), roughness=0.2)
+windows_upper = [box(1.1, 0.04, 0.2, at=(0.2,-0.715,1.12)), box(0.04, 0.9, 0.2, at=(0.865,-0.08,1.12))] | mat("glow_strip", color=(0.48,0.71,1.0), roughness=0.2)
+mullions = [box(0.03, 0.06, 0.2, at=(0.2 + dx,-0.725,1.12)) for dx in [-0.3, 0.0, 0.3]] | mat("dark", color=(0.18,0.23,0.33), roughness=0.5)
+
+# entrance with glass door + amber canopy
+entrance = box(0.4, 0.04, 0.5, at=(0.35,-0.61,0.31)) | mat("glow_door", color=(0.98,0.9,0.7), roughness=0.2)
+door_frame = [box(0.04, 0.06, 0.52, at=(0.35 + dx,-0.62,0.32)) for dx in [-0.21, 0.21]] | mat("dark", color=(0.18,0.23,0.33), roughness=0.5)
+logo = [cyl(0.09, 0.04, segs=20, axis=y, at=(-0.45,-0.615,0.17)), box(0.6, 0.03, 0.04, at=(-0.45,-0.615,0.27))] | mat("glow_logo", color=(0.97,0.72,0.19), roughness=0.3)
+
+# solar panels on the lower roof (left) and upper roof
+_panel = box(0.34, 0.26, 0.03) | rot(25,0,0)
+_spots = [(-0.66, -0.35, 0.9), (-0.66, 0.0, 0.9), (-0.66, 0.35, 0.9)] + [(-0.28, -0.5, 1.52), (-0.28, -0.18, 1.52), (-0.28, 0.14, 1.52), (0.1, -0.5, 1.52), (0.1, -0.18, 1.52), (0.1, 0.14, 1.52)]
+solar = [_panel | move(x, y, z) for (x,y,z) in _spots] | mat("solar", color=(0.11,0.25,0.62), metallic=0.4, roughness=0.25)
+solar_legs = [box(0.04, 0.04, 0.12, at=(x, y + 0.06, z - 0.06)) for (x,y,z) in _spots] | mat("mid", color=(0.65,0.71,0.79), roughness=0.7)
+solar_cells = [box(0.02, 0.27, 0.035) | rot(25,0,0) | move(x, y, z + 0.005) for (x,y,z) in _spots] | mat("white_line", color=(0.85,0.9,1.0), roughness=0.4)
+
+# antenna mast with stacked rings
+ax = 0.56
+ay = 0.24
+mast = [cyl(0.035, 0.95, segs=12, z0=1.42, at=(ax,ay,0)), cyl(0.09, 0.08, segs=16, z0=1.42, at=(ax,ay,0))] | mat("steel", color=(0.65,0.71,0.79), metallic=0.5, roughness=0.35)
+anim_spin_antenna = [torus(0.16, 0.022, segs=20, rings=6, at=(ax,ay,1.72)),
+                     torus(0.12, 0.022, segs=20, rings=6, at=(ax,ay,1.92)),
+                     torus(0.08, 0.02, segs=16, rings=6, at=(ax,ay,2.1)),
+                     box(0.36, 0.03, 0.03, at=(ax,ay,1.72)), box(0.03, 0.36, 0.03, at=(ax,ay,1.72)),
+                     box(0.26, 0.03, 0.03, at=(ax,ay,1.92)), box(0.03, 0.26, 0.03, at=(ax,ay,1.92))] | mat("amber", color=(0.97,0.72,0.19), metallic=0.6, roughness=0.3) | pivot("center")
+anim_bob_rf = torus(0.07, 0.018, segs=16, rings=6, at=(ax,ay,2.32)) | mat("glow_rf", color=(0.48,0.71,1.0), roughness=0.3) | pivot("center")
+beacon = sphere(0.035, segs=12, rings=8, at=(ax,ay,2.38)) | mat("glow_beacon", color=(0.90,0.27,0.23), roughness=0.3)
+
+# rover outside (front-left)
+rover_body = box(0.32, 0.22, 0.1, at=(-0.55,-0.9,0.17)) | bevel(vertical, 0.03) | move(-0.16,-0.06,0) | mat("white", color=(1,0.99,0.97), roughness=0.45)
+rover_wheels = [cyl(0.055, 0.05, segs=14, axis=x, at=(-0.55 + dx, -0.9 + dy, 0.115)) for (dx,dy) in [(-0.18,-0.07),(0.18,-0.07),(-0.18,0.07),(0.18,0.07)]] | move(-0.16,-0.06,0) | mat("slate", color=(0.11,0.15,0.22), roughness=0.5)
+rover_head = [box(0.04, 0.04, 0.14, at=(-0.48,-0.95,0.28)), box(0.12, 0.06, 0.06, at=(-0.48,-0.97,0.36))] | move(-0.16,-0.06,0) | mat("cobalt", color=(0.17,0.39,0.94), roughness=0.45)
+rover_eyes = box(0.08, 0.02, 0.03, at=(-0.48,-1.005,0.36)) | move(-0.16,-0.06,0) | mat("glow_eyes", color=(0.48,0.71,1.0), roughness=0.3)
+
+# robot arm (front-right)
+arm_base = [cyl(0.11, 0.06, segs=18, z0=0.06, at=(0.85,-0.9,0)), cyl(0.07, 0.1, segs=16, z0=0.12, at=(0.85,-0.9,0))] | mat("dark", color=(0.18,0.23,0.33), roughness=0.5)
+arm = [tube([(0.85,-0.9,0.2), (0.85,-0.85,0.48), (0.66,-0.88,0.58)], r=0.035)] | mat("vermilion", color=(0.91,0.28,0.22), roughness=0.45)
+arm_joints = [sphere(0.055, segs=14, rings=8, at=(0.85,-0.9,0.2)), sphere(0.05, segs=14, rings=8, at=(0.85,-0.85,0.48))] | mat("amber", color=(0.97,0.72,0.19), metallic=0.6, roughness=0.3)
+gripper = [box(0.06, 0.06, 0.06, at=(0.64,-0.88,0.56)), box(0.02, 0.05, 0.08, at=(0.6,-0.86,0.51)), box(0.02, 0.05, 0.08, at=(0.6,-0.9,0.51))] | mat("steel", color=(0.65,0.71,0.79), metallic=0.5, roughness=0.35)
+
+# planter strip
+shrubs = [icosphere(0.12, subdiv=1, at=(x, 0.78, 0.15)) for x in [-0.7, -0.4, 0.6]] | mat("leaf", color=(0.25,0.64,0.36), roughness=0.7)

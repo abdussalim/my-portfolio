@@ -1,0 +1,56 @@
+# MGMP — Japanese community hall (regional teachers' forum)
+ground = box(2.4, 2.4, 0.08, z0=0) | bevel(vertical, 0.05) | mat("grass", color=(0.37,0.79,0.43), roughness=0.9)
+path = box(0.36, 0.7, 0.02, at=(0, -0.85, 0), z0=0.08) | mat("stone", color=(0.91,0.89,0.85), roughness=0.9)
+
+# stone base + raised wooden floor (veranda / engawa)
+base = box(1.66, 1.16, 0.1, at=(0, 0.25, 0), z0=0.08) | bevel(vertical, 0.03) | mat("stoneDark", color=(0.65,0.71,0.79), roughness=0.9)
+floor = box(1.6, 1.1, 0.06, at=(0, 0.25, 0), z0=0.18) | bevel(vertical, 0.02) | mat("wood", color=(0.78,0.56,0.33), roughness=0.8)
+steps = [box(0.5, 0.12, 0.05, at=(0, -0.36, 0), z0=0.08), box(0.5, 0.12, 0.05, at=(0, -0.42, 0), z0=0.08) | scale(1, 1, 1)] | mat("woodDark", color=(0.43,0.28,0.19), roughness=0.8)
+
+# hall body
+walls = box(1.3, 0.8, 0.52, at=(0, 0.3, 0), z0=0.24) | bevel(vertical, 0.02) | mat("cream", color=(0.98,0.95,0.88), roughness=0.7)
+beam = box(1.34, 0.84, 0.06, at=(0, 0.3, 0), z0=0.7) | mat("woodDark", color=(0.43,0.28,0.19), roughness=0.8)
+_fy = -0.1
+shoji = [box(0.3, 0.03, 0.26, at=(x, _fy - 0.01, 0.48)) for x in [-0.45, 0.45]] + [box(0.03, 0.3, 0.26, at=(s * 0.66, 0.3, 0.48)) for s in [-1, 1]]
+glow_windows = shoji | mat("glow_shoji", color=(1.0,0.92,0.72), roughness=0.4)
+shoji_frame = [box(0.03, 0.04, 0.3, at=(x, _fy - 0.015, 0.48)) for x in [-0.6, -0.45, -0.3, 0.3, 0.45, 0.6]] + [box(0.32, 0.04, 0.03, at=(x, _fy - 0.015, z)) for (x, z) in [(-0.45, 0.48), (0.45, 0.48), (-0.45, 0.62), (0.45, 0.62), (-0.45, 0.34), (0.45, 0.34)]]
+shoji_frame = shoji_frame | mat("woodDark", color=(0.43,0.28,0.19), roughness=0.8)
+door = box(0.36, 0.03, 0.4, at=(0, _fy - 0.01, 0), z0=0.24) | mat("glow_door", color=(1.0,0.86,0.55), roughness=0.4)
+door_frame = [box(0.03, 0.05, 0.42, at=(x, _fy - 0.015, 0), z0=0.24) for x in [-0.195, 0, 0.195]] + [box(0.42, 0.05, 0.03, at=(0, _fy - 0.015, 0.655))]
+door_frame = door_frame | mat("woodDark", color=(0.43,0.28,0.19), roughness=0.8)
+
+# veranda pillars
+_pp = [(x, -0.25, 0) for x in [-0.75, -0.25, 0.25, 0.75]] + [(x, 0.75, 0) for x in [-0.75, 0.75]] + [(s * 0.75, 0.25, 0) for s in [-1, 1]]
+pillars = cyl(0.035, 0.56, segs=10, at=_pp, z0=0.22) | mat("wood", color=(0.78,0.56,0.33), roughness=0.8)
+
+# hipped emerald roof (intersection of two gables) + irimoya gable on top
+_rh = 0.6
+_ra = extrude2d([(-0.66, 0), (0.66, 0), (0, _rh)], -0.92, 0.92) | rot(90, 0, 0) | rot(0, 0, 90)
+_rb = extrude2d([(-0.92, 0), (0.92, 0), (0, _rh * 0.92 / 0.66)], -0.66, 0.66) | rot(90, 0, 0)
+roof = _ra | intersect(_rb) | move(0, 0.3, 0.8) | mat("emerald", color=(0.08,0.61,0.41), roughness=0.5)
+eaves = box(1.86, 1.34, 0.05, at=(0, 0.3, 0), z0=0.76) | bevel(vertical, 0.03) | mat("emeraldDark", color=(0.05,0.44,0.30), roughness=0.5)
+roof_ridge = box(0.6, 0.08, 0.06, at=(0, 0.3, 0), z0=0.8 + _rh - 0.02) | mat("emeraldDark", color=(0.05,0.44,0.30), roughness=0.5)
+_gz = 0.8 + _rh * 0.55
+gable_roof = extrude2d([(-0.32, 0), (0.32, 0), (0, _rh * 0.45 + 0.02)], -0.58, 0.58) | rot(90, 0, 0) | rot(0, 0, 90) | move(0, 0.3, _gz) | mat("emerald", color=(0.08,0.61,0.41), roughness=0.5)
+gable_ends = [extrude2d([(-0.27, 0), (0.27, 0), (0, _rh * 0.45 - 0.04)], -0.02, 0.02) | rot(90, 0, 0) | rot(0, 0, 90) | move(x, 0.3, _gz + 0.01) for x in [-0.58, 0.58]] | mat("woodDark", color=(0.43,0.28,0.19), roughness=0.8)
+roof_ridge = box(1.24, 0.09, 0.07, at=(0, 0.3, 0), z0=0.8 + _rh - 0.02) | bevel(vertical, 0.02) | mat("emeraldDark", color=(0.05,0.44,0.30), roughness=0.5)
+ridge_tips = [box(0.08, 0.12, 0.1, at=(x, 0.3, 0), z0=0.8 + _rh - 0.03) for x in [-0.64, 0.64]] | mat("cream2", color=(1,0.99,0.97), roughness=0.6)
+
+# name plank over the door
+plank = box(0.5, 0.04, 0.1, at=(0, _fy - 0.035, 0.72)) | mat("wood", color=(0.78,0.56,0.33), roughness=0.8)
+plank_text = text3d("MGMP", height=0.07, depth=0.02) | rot(90, 0, 0) | align(x, center, 0) | align(z, center, 0.72) | align(y, max, _fy - 0.05) | mat("slate", color=(0.11,0.15,0.22), roughness=0.6)
+
+# colourful noticeboard (signature)
+_bx = 0.74
+_by = -0.86
+board_posts = [box(0.05, 0.05, 0.62, at=(_bx + d, _by, 0), z0=0.08) for d in [-0.31, 0.31]] | mat("woodDark", color=(0.43,0.28,0.19), roughness=0.8)
+board_frame = box(0.62, 0.05, 0.38, at=(_bx, _by, 0.48)) | bevel(vertical, 0.02) | mat("vermilion", color=(0.91,0.28,0.22), roughness=0.6)
+board_panel = box(0.54, 0.03, 0.3, at=(_bx, _by - 0.025, 0.48)) | mat("cork", color=(0.85,0.53,0.39), roughness=0.9)
+_notes = [((0.98,0.80,0.08), "yellow", -0.18, 0.55), ((1.0,0.71,0.84), "pink", -0.04, 0.53), ((0.48,0.71,1.0), "blue", 0.12, 0.56), ((0.37,0.79,0.43), "green", -0.13, 0.41), ((1,0.99,0.97), "white", 0.04, 0.40), ((0.97,0.72,0.19), "amber", 0.18, 0.42)]
+notes = union([box(0.1, 0.02, 0.1, at=(_bx + dx, _by - 0.045, z)) | mat("note_" + n, color=c, roughness=0.7) for (c, n, dx, z) in _notes])
+board_roof = extrude2d([(-0.06, 0), (0.06, 0), (0, 0.07)], -0.4, 0.4) | rot(90, 0, 0) | rot(0, 0, 90) | move(_bx, _by, 0.67) | mat("emerald", color=(0.08,0.61,0.41), roughness=0.5)
+
+# round trees
+trunks = [cyl(0.05, 0.32, segs=10, at=(x, y, 0), z0=0.08) for (x, y) in [(-0.9, -0.8), (0.95, 0.9), (-0.95, 0.85)]] | mat("woodDark", color=(0.43,0.28,0.19), roughness=0.8)
+foliage = [icosphere(0.26, subdiv=2, at=(-0.9, -0.8, 0.55)), icosphere(0.17, subdiv=2, at=(-0.82, -0.72, 0.75)), icosphere(0.22, subdiv=2, at=(0.95, 0.9, 0.5)), icosphere(0.2, subdiv=2, at=(-0.95, 0.85, 0.48))] | mat("leaf", color=(0.25,0.64,0.36), roughness=0.85)
+foliage_light = [icosphere(0.12, subdiv=1, at=(-1.0, -0.88, 0.68)), icosphere(0.1, subdiv=1, at=(1.04, 0.82, 0.62))] | mat("leaf2", color=(0.37,0.79,0.43), roughness=0.85)
