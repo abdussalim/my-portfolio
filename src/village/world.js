@@ -39,7 +39,7 @@ const MOOD = {
   nightBot: new THREE.Color('#1b2a5a'),
   dayFog: new THREE.Color('#dff1ff'),
   nightFog: new THREE.Color('#0f1a3a'),
-  sun: new THREE.Color('#fff1d6'),
+  sun: new THREE.Color('#ffe3b8'),
   moon: new THREE.Color('#9fb6ff'),
   daySea: new THREE.Color('#3cc5f8'),
   nightSea: new THREE.Color('#123a6b'),
@@ -160,7 +160,7 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
   const hemi = new THREE.HemisphereLight('#fff3e2', '#7c78b6', 1.05);
   scene.add(hemi);
   const sun = new THREE.DirectionalLight(MOOD.sun.clone(), 2.7);
-  sun.position.set(-14, 24, 12);
+  sun.position.set(-18, 19, 11);
   sun.castShadow = quality.shadows;
   sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -18, right: 18, top: 18, bottom: -18, near: 1, far: 80 });
@@ -175,6 +175,153 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
   sea.rotation.x = -Math.PI / 2;
   sea.position.y = -5;
   scene.add(sea);
+
+  // ------------------------------------------------------------ life: petals, butterflies, fireflies
+  const life = (() => {
+    const rnd = (a, b) => a + Math.random() * (b - a);
+    const dot = (draw) => {
+      const c = document.createElement('canvas');
+      c.width = c.height = 32;
+      draw(c.getContext('2d'));
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      disposables.push(t);
+      return t;
+    };
+    // drifting sakura petals in a box that follows the player
+    const np = quality.lowRes ? 45 : 90;
+    const pp = new Float32Array(np * 3);
+    const pv = [];
+    for (let i = 0; i < np; i++) {
+      pp.set([rnd(-12, 12), rnd(0, 7), rnd(-12, 12)], i * 3);
+      pv.push({ fall: rnd(0.25, 0.5), ph: rnd(0, 6.3), sw: rnd(0.4, 0.9) });
+    }
+    const pg = new THREE.BufferGeometry();
+    pg.setAttribute('position', new THREE.BufferAttribute(pp, 3));
+    const petalTex = dot((g) => {
+      g.fillStyle = '#ffc6d9';
+      g.beginPath();
+      g.ellipse(16, 16, 13, 7, 0.6, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = '#ffe6ef';
+      g.beginPath();
+      g.ellipse(13, 13, 6, 3, 0.6, 0, Math.PI * 2);
+      g.fill();
+    });
+    const petals = new THREE.Points(
+      pg,
+      new THREE.PointsMaterial({ map: petalTex, size: 0.16, transparent: true, alphaTest: 0.25, depthWrite: false }),
+    );
+    scene.add(petals);
+    // fireflies at night
+    const nf = quality.lowRes ? 30 : 60;
+    const fp = new Float32Array(nf * 3);
+    const fv = [];
+    for (let i = 0; i < nf; i++) {
+      const a = rnd(0, Math.PI * 2);
+      const r = rnd(3.2, 14);
+      fv.push({ x: Math.cos(a) * r, z: Math.sin(a) * r, y: rnd(0.3, 1.6), ph: rnd(0, 6.3), sp: rnd(0.4, 1) });
+    }
+    const fg = new THREE.BufferGeometry();
+    fg.setAttribute('position', new THREE.BufferAttribute(fp, 3));
+    const glowTex = dot((g) => {
+      const gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+      gr.addColorStop(0, 'rgba(255,250,190,1)');
+      gr.addColorStop(0.35, 'rgba(255,230,120,0.7)');
+      gr.addColorStop(1, 'rgba(255,220,90,0)');
+      g.fillStyle = gr;
+      g.fillRect(0, 0, 32, 32);
+    });
+    const flies = new THREE.Points(
+      fg,
+      new THREE.PointsMaterial({
+        map: glowTex,
+        size: 0.32,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        fog: false,
+      }),
+    );
+    flies.visible = false;
+    scene.add(flies);
+    // a few butterflies flitting between flower beds by day
+    const wingGeo = new THREE.PlaneGeometry(0.13, 0.1);
+    wingGeo.translate(0.065, 0, 0);
+    disposables.push(wingGeo);
+    const bflies = [];
+    const colors = ['#ffd166', '#ff8fab', '#9bf6ff', '#ffffff', '#cdb4db', '#ffb703'];
+    for (let i = 0; i < (quality.lowRes ? 4 : 7); i++) {
+      const mat = new THREE.MeshBasicMaterial({ color: colors[i % colors.length], side: THREE.DoubleSide });
+      disposables.push(mat);
+      const g = new THREE.Group();
+      const l = new THREE.Mesh(wingGeo, mat);
+      const r = new THREE.Mesh(wingGeo, mat);
+      r.scale.x = -1;
+      g.add(l, r);
+      const a = rnd(0, Math.PI * 2);
+      const rad = rnd(3.5, 12);
+      g.position.set(Math.cos(a) * rad, rnd(0.6, 1.4), Math.sin(a) * rad);
+      scene.add(g);
+      bflies.push({ g, l, r, home: g.position.clone(), ph: rnd(0, 6.3), sp: rnd(0.5, 0.9) });
+    }
+    return {
+      update(dt, t, center, night) {
+        // petals: fall, sway, wrap around inside the box around the player
+        const a = pg.attributes.position.array;
+        for (let i = 0; i < np; i++) {
+          const v = pv[i];
+          let y = a[i * 3 + 1] - v.fall * dt;
+          let x = a[i * 3] + (Math.sin(t * v.sw + v.ph) * 0.35 + 0.25) * dt;
+          let z = a[i * 3 + 2] + Math.cos(t * v.sw * 0.8 + v.ph) * 0.25 * dt;
+          if (y < 0.02) y = rnd(5, 8);
+          if (x - center.x > 12) x -= 24;
+          else if (x - center.x < -12) x += 24;
+          if (z - center.z > 12) z -= 24;
+          else if (z - center.z < -12) z += 24;
+          a[i * 3] = x;
+          a[i * 3 + 1] = y;
+          a[i * 3 + 2] = z;
+        }
+        pg.attributes.position.needsUpdate = true;
+        petals.material.opacity = 1 - night * 0.6;
+        // fireflies
+        flies.visible = night > 0.05;
+        if (flies.visible) {
+          flies.material.opacity = night;
+          const f = fg.attributes.position.array;
+          for (let i = 0; i < nf; i++) {
+            const v = fv[i];
+            f[i * 3] = v.x + Math.sin(t * v.sp + v.ph) * 0.6;
+            f[i * 3 + 1] = v.y + Math.sin(t * v.sp * 1.7 + v.ph) * 0.25;
+            f[i * 3 + 2] = v.z + Math.cos(t * v.sp * 0.9 + v.ph) * 0.6;
+          }
+          fg.attributes.position.needsUpdate = true;
+        }
+        // butterflies: wander on a loop near home, wings flap
+        for (const b of bflies) {
+          b.g.visible = night < 0.5;
+          if (!b.g.visible) continue;
+          const k = t * b.sp + b.ph;
+          const nx = b.home.x + Math.sin(k * 0.7) * 1.4;
+          const nz = b.home.z + Math.sin(k * 0.45) * Math.cos(k * 0.3) * 1.6;
+          const ny = b.home.y + Math.sin(k * 2.1) * 0.18;
+          b.g.rotation.y = Math.atan2(nx - b.g.position.x, nz - b.g.position.z) - Math.PI / 2;
+          b.g.position.set(nx, ny, nz);
+          const flap = Math.sin(t * 18 + b.ph) * 1.1;
+          b.l.rotation.y = flap;
+          b.r.rotation.y = -flap;
+        }
+      },
+      dispose() {
+        pg.dispose();
+        fg.dispose();
+        petals.material.dispose();
+        flies.material.dispose();
+      },
+    };
+  })();
 
   // ------------------------------------------------------------ cel-shading
   // hard two-tone anime ramp with a thin bright band where the sun hits straight on
@@ -194,6 +341,18 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
       'uniform float thick;void main(){vec4 mv=modelViewMatrix*vec4(position,1.);vec3 n=normalize(normalMatrix*normal);' +
       'mv.xyz+=n*thick*clamp(-mv.z,1.,40.);gl_Position=projectionMatrix*mv;}',
     fragmentShader: 'uniform vec3 color;void main(){gl_FragColor=vec4(color,1.);}',
+  });
+
+  // wind: foliage (leaf_* materials) sways; baked geometry is in world space, so position is world position
+  const windU = { value: 0 };
+  const outlineWind = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    uniforms: { color: outlineMat.uniforms.color, thick: outlineMat.uniforms.thick, uWind: windU },
+    vertexShader:
+      'uniform float thick;uniform float uWind;void main(){vec3 pp=position;float wh=clamp(0.2+(pp.y-0.3)*0.3,0.,1.);pp.x+=sin(uWind*1.7+pp.x*0.45+pp.z*0.3)*0.05*wh;pp.z+=cos(uWind*1.3+pp.x*0.3-pp.z*0.5)*0.04*wh;' +
+      'vec4 mv=modelViewMatrix*vec4(pp,1.);vec3 n=normalize(normalMatrix*normal);' +
+      'mv.xyz+=n*thick*clamp(-mv.z,1.,40.);gl_Position=projectionMatrix*mv;}',
+    fragmentShader: outlineMat.fragmentShader,
   });
 
   /** Outline hull for one geometry: smooth normals over welded positions, so flat-shaded edges leave no gaps. */
@@ -223,8 +382,14 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
    * Anime-style rim: a hard-edged light band on the silhouette, on top of the 3-step toon ramp.
    * `emissiveFromColor` makes emissive follow the vertex colour (glowing windows, LEDs).
    */
-  function patchToon(m, { emissiveFromColor = false } = {}) {
+  function patchToon(m, { emissiveFromColor = false, wind = false } = {}) {
     m.onBeforeCompile = (sh) => {
+      if (wind) {
+        sh.uniforms.uWind = windU;
+        sh.vertexShader = sh.vertexShader
+          .replace('#include <common>', '#include <common>\nuniform float uWind;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat wh=clamp(0.2+(transformed.y-0.3)*0.3,0.,1.);transformed.x+=sin(uWind*1.7+transformed.x*0.45+transformed.z*0.3)*0.05*wh;transformed.z+=cos(uWind*1.3+transformed.x*0.3-transformed.z*0.5)*0.04*wh;');
+      }
       if (emissiveFromColor) {
         sh.fragmentShader = sh.fragmentShader.replace(
           'vec3 totalEmissiveRadiance = emissive;',
@@ -238,8 +403,29 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
           '#include <opaque_fragment>',
       );
     };
-    m.customProgramCacheKey = () => (emissiveFromColor ? 'toon-rim-glow' : 'toon-rim');
+    m.customProgramCacheKey = () => `toon-rim${emissiveFromColor ? '-glow' : ''}${wind ? '-wind' : ''}`;
     return m;
+  }
+
+  /** Moving anime water: bright foam ripples drift across ponds and streams, streaks run down falls. */
+  function waterize(m, fall) {
+    m.depthWrite = false;
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uWind = windU;
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vWp;')
+        .replace('#include <project_vertex>', '#include <project_vertex>\nvWp=(modelMatrix*vec4(transformed,1.)).xyz;');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float uWind;varying vec3 vWp;')
+        .replace(
+          '#include <opaque_fragment>',
+          (fall
+            ? 'float wv=step(0.78,fract(vWp.y*1.4+uWind*1.6+sin(vWp.x*5.)*0.2));'
+            : 'float wv=step(0.86,sin(vWp.x*2.6+uWind*1.1)*sin(vWp.z*2.2-uWind*0.9)+0.25*sin(vWp.x*7.+vWp.z*5.+uWind*2.));') +
+            'outgoingLight=mix(outgoingLight,vec3(0.94,0.98,1.),wv*0.7);\n#include <opaque_fragment>',
+        );
+    };
+    m.customProgramCacheKey = () => (fall ? 'water-fall' : 'water');
   }
 
   const toonMats = new Map();
@@ -247,12 +433,12 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
   function toon(kind) {
     if (toonMats.has(kind)) return toonMats.get(kind);
     const m = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: gradient });
-    if (kind !== 'solid') {
+    if (kind !== 'solid' && kind !== 'sway') {
       // emissive follows the vertex colour, scaled by emissiveIntensity
       m.emissive.set('#ffffff');
       m.emissiveIntensity = 0;
     }
-    patchToon(m, { emissiveFromColor: kind !== 'solid' });
+    patchToon(m, { emissiveFromColor: kind === 'glow' || kind === 'blink', wind: kind === 'sway' });
     toonMats.set(kind, m);
     return m;
   }
@@ -281,11 +467,12 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
     return g.index ? g.toNonIndexed() : g;
   }
 
-  const buckets = { solid: [], glow: [], blink: [] };
+  const buckets = { solid: [], glow: [], blink: [], sway: [] };
   const transparents = [];
   function bucketFor(mat) {
     if (/^glow_blink/i.test(mat.name)) return 'blink';
     if (/^glow/i.test(mat.name)) return 'glow';
+    if (/^leaf_/i.test(mat.name)) return 'sway';
     return 'solid';
   }
 
@@ -435,12 +622,13 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
       mesh.receiveShadow = quality.shadows;
       mesh.matrixAutoUpdate = false;
       scene.add(mesh);
-      addOutline(mesh);
+      addOutline(mesh, kind === 'sway' ? outlineWind : outlineMat);
       merged.push(mesh);
       disposables.push(geo);
     }
     for (const { mesh, mat } of transparents) {
       const t = new THREE.MeshToonMaterial({ color: mat.color, gradientMap: gradient, transparent: true, opacity: mat.opacity });
+      if (/^water_/i.test(mat.name)) waterize(t, /fall/i.test(mat.name));
       if (/^glow/i.test(mat.name)) {
         t.emissive.copy(mat.color);
         t.userData.kind = 'glow';
@@ -831,6 +1019,8 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
     const dt = Math.min(clock.getDelta(), 0.1);
     const t = clock.elapsedTime;
     skyU.time.value = t;
+    windU.value = reducedMotion ? 0 : t;
+    if (!reducedMotion) life.update(dt, t, player ? player.object3d.position : camLook, mix);
 
     if (player) {
       const pos = player.object3d.position;
@@ -990,6 +1180,8 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
       gradient.dispose();
       outlineMat.dispose();
       outlineFine.dispose();
+      outlineWind.dispose();
+      life.dispose();
       composer?.dispose();
       renderer.dispose();
     },

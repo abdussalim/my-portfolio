@@ -286,13 +286,14 @@ function findPart(root, name) {
 }
 
 // Face decal area in the head node's local space (metres; +y up from the neck joint, +z out of the face).
-const FACE = { x0: -0.1, x1: 0.1, y0: 0.025, y1: 0.245 };
+// Eyes sit at y ≈ 0.137, brows ≈ 0.166, nose tip ≈ 0.103, mouth ≈ 0.074, chin ≈ 0.048 (sculta/player.sculta).
+const FACE = { x0: -0.085, x1: 0.085, y0: 0.035, y1: 0.205 };
 const FACE_PX = 256;
 
 /**
- * Draw the original anime face on a 256×256 canvas mapped onto FACE: big eyes with a dark upper lash line,
- * a brown iris fading lighter toward the bottom, black pupil and two highlights; thin, slightly angled brows;
- * a tiny nose line, a small closed mouth and a faint blush. `closed` draws the blink frame.
+ * Draw the mascot's face on a 256×256 canvas mapped onto FACE: calm almond eyes (dark upper lash line, double
+ * lid crease, dark grey-brown iris with one highlight), straight defined brows rising a little outward, a small
+ * nose drawn as a shadow line with a tip, and a gentle closed smile. `closed` draws the blink frame.
  * @param {boolean} closed
  * @returns {HTMLCanvasElement}
  */
@@ -303,154 +304,160 @@ function drawFace(closed) {
   const ctx = canvas.getContext('2d');
   const X = (m) => ((m - FACE.x0) / (FACE.x1 - FACE.x0)) * FACE_PX;
   const Y = (m) => ((FACE.y1 - m) / (FACE.y1 - FACE.y0)) * FACE_PX;
-  const LASH = '#15121b';
-  const W = 56; // eye width in px (~0.044 m)
-  const H = 44; // eye height in px (~0.038 m)
-
-  // blush
-  for (const side of [-1, 1]) {
-    const bx = X(side * 0.06);
-    const by = Y(0.134);
-    const g = ctx.createRadialGradient(bx, by, 0, bx, by, 16);
-    g.addColorStop(0, 'rgba(240, 128, 118, 0.26)');
-    g.addColorStop(1, 'rgba(240, 128, 118, 0)');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.ellipse(bx, by, 16, 7, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  const PX = FACE_PX / (FACE.x1 - FACE.x0); // canvas px per metre
+  const LASH = '#16131a';
+  const W = 0.045 * PX; // eye width
+  const H = 0.0195 * PX; // eye height
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
 
   // side: -1 = the eye on the canvas' left (his right eye), +1 = his left eye; the outer corner points to `side`
   const eye = (side) => {
-    const cx = X(side * 0.043);
-    const cy = Y(0.168);
+    const cx = X(side * 0.036);
+    const cy = Y(0.137);
     const p = (dx, dy) => [cx + side * dx * W, cy + dy * H];
-    const inner = p(-0.5, 0.1);
-    const outer = p(0.52, -0.06);
-    const upperPath = (c) => {
+    const inner = p(-0.5, 0.12);
+    const outer = p(0.5, -0.1);
+    // almond: the upper lid peaks a little past the middle, the lower lid is flatter
+    const upper = (c) => {
       c.moveTo(...inner);
-      c.bezierCurveTo(...p(-0.36, -0.42), ...p(0.2, -0.62), ...outer);
+      c.bezierCurveTo(...p(-0.3, -0.5), ...p(0.22, -0.62), ...outer);
     };
+    const lower = (c) => c.bezierCurveTo(...p(0.3, 0.42), ...p(-0.22, 0.5), ...inner);
     if (closed) {
       ctx.strokeStyle = LASH;
-      ctx.lineWidth = 4.5;
-      ctx.lineCap = 'round';
+      ctx.lineWidth = 3.6;
       ctx.beginPath();
-      ctx.moveTo(...p(-0.5, 0.12));
-      ctx.quadraticCurveTo(...p(0.0, 0.42), ...p(0.52, 0.06));
+      ctx.moveTo(...p(-0.5, 0.1));
+      ctx.quadraticCurveTo(...p(0.0, 0.42), ...p(0.52, 0.0));
       ctx.stroke();
+      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = 'rgba(120, 78, 66, 0.6)';
       ctx.beginPath();
-      ctx.moveTo(...p(0.48, 0.07));
-      ctx.lineTo(...p(0.66, -0.08));
-      ctx.lineWidth = 3;
+      ctx.moveTo(...p(-0.3, -0.35));
+      ctx.quadraticCurveTo(...p(0.1, -0.6), ...p(0.42, -0.36));
       ctx.stroke();
       return;
     }
-    // sclera
+    // white of the eye, then the iris clipped to it (the lids cover its top and bottom)
     ctx.save();
     ctx.beginPath();
-    upperPath(ctx);
-    ctx.bezierCurveTo(...p(0.42, 0.36), ...p(-0.1, 0.56), ...inner);
+    upper(ctx);
+    lower(ctx);
     ctx.closePath();
-    ctx.fillStyle = '#fbfaf7';
+    ctx.fillStyle = '#f7f5f2';
     ctx.fill();
     ctx.clip();
-    // iris with a vertical gradient, ring, pupil
-    const ix = cx + side * 0.03 * W;
-    const iy = cy + 0.06 * H;
-    const irx = 0.27 * W;
-    const iry = 0.47 * H;
-    const g = ctx.createLinearGradient(0, iy - iry, 0, iy + iry);
-    g.addColorStop(0, '#1d120d');
-    g.addColorStop(0.5, '#4b3123');
-    g.addColorStop(1, '#94653f');
+    const ix = cx + side * 0.02 * W;
+    const iy = cy + 0.04 * H;
+    const ir = 0.3 * W;
+    const g = ctx.createLinearGradient(0, iy - ir, 0, iy + ir);
+    g.addColorStop(0, '#1e1a19');
+    g.addColorStop(0.55, '#3d3532');
+    g.addColorStop(1, '#6e625b');
     ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.ellipse(ix, iy, irx, iry, 0, 0, Math.PI * 2);
+    ctx.arc(ix, iy, ir, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = '#120a07';
-    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = '#141011';
+    ctx.lineWidth = 1.3;
     ctx.stroke();
-    ctx.fillStyle = '#0a0605';
+    ctx.fillStyle = '#0e0b0b';
     ctx.beginPath();
-    ctx.ellipse(ix, iy - 0.02 * H, 0.12 * W, 0.24 * H, 0, 0, Math.PI * 2);
+    ctx.arc(ix, iy, 0.12 * W, 0, Math.PI * 2);
     ctx.fill();
-    // shadow of the upper lid
-    ctx.fillStyle = 'rgba(70, 55, 80, 0.28)';
+    // shadow of the upper lid on the eyeball
+    ctx.fillStyle = 'rgba(60, 50, 60, 0.3)';
     ctx.beginPath();
-    ctx.ellipse(cx, cy - 0.55 * H, 0.7 * W, 0.32 * H, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx, cy - 0.62 * H, 0.62 * W, 0.42 * H, 0, 0, Math.PI * 2);
     ctx.fill();
-    // highlights
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.arc(ix - side * 0.1 * W, iy - 0.2 * H, 0.085 * W, 0, Math.PI * 2);
+    ctx.arc(ix - side * 0.1 * W, iy - 0.28 * H, 0.06 * W, 0, Math.PI * 2);
     ctx.fill();
+    ctx.globalAlpha = 0.7;
     ctx.beginPath();
-    ctx.arc(ix + side * 0.1 * W, iy + 0.24 * H, 0.04 * W, 0, Math.PI * 2);
+    ctx.arc(ix + side * 0.12 * W, iy + 0.3 * H, 0.03 * W, 0, Math.PI * 2);
     ctx.fill();
+    ctx.globalAlpha = 1;
     ctx.restore();
-    // upper lash line, thick in the middle, with a flick at the outer corner
+    // upper lash line: heavier toward the outer corner, with a short flick
     ctx.strokeStyle = LASH;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = 5.2;
+    ctx.lineWidth = 3.4;
     ctx.beginPath();
-    upperPath(ctx);
+    upper(ctx);
     ctx.stroke();
     ctx.fillStyle = LASH;
     ctx.beginPath();
-    ctx.moveTo(...p(0.3, -0.5));
-    ctx.lineTo(...p(0.68, -0.2));
-    ctx.lineTo(...p(0.5, -0.02));
+    ctx.moveTo(...p(0.12, -0.6));
+    ctx.quadraticCurveTo(...p(0.45, -0.45), ...p(0.6, -0.2));
+    ctx.lineTo(...p(0.47, -0.02));
+    ctx.quadraticCurveTo(...p(0.36, -0.32), ...p(0.1, -0.46));
     ctx.closePath();
     ctx.fill();
-    // lower lash, outer third only
-    ctx.lineWidth = 1.6;
-    ctx.strokeStyle = '#3b2a2b';
-    ctx.beginPath();
-    ctx.moveTo(...p(0.5, 0.0));
-    ctx.quadraticCurveTo(...p(0.36, 0.4), ...p(0.06, 0.46));
-    ctx.stroke();
-    // lid crease
+    // lower lid: a light line over the outer two thirds
     ctx.lineWidth = 1.2;
-    ctx.strokeStyle = 'rgba(120, 78, 66, 0.55)';
+    ctx.strokeStyle = 'rgba(70, 48, 44, 0.75)';
     ctx.beginPath();
-    ctx.moveTo(...p(-0.2, -0.66));
-    ctx.quadraticCurveTo(...p(0.2, -0.82), ...p(0.46, -0.48));
+    ctx.moveTo(...p(0.46, 0.02));
+    ctx.bezierCurveTo(...p(0.3, 0.42), ...p(-0.05, 0.5), ...p(-0.25, 0.44));
+    ctx.stroke();
+    // double-lid crease
+    ctx.lineWidth = 1.1;
+    ctx.strokeStyle = 'rgba(122, 80, 66, 0.6)';
+    ctx.beginPath();
+    ctx.moveTo(...p(-0.24, -0.72));
+    ctx.bezierCurveTo(...p(0.0, -0.98), ...p(0.32, -0.9), ...p(0.5, -0.5));
     ctx.stroke();
   };
   eye(-1);
   eye(1);
 
-  // brows: thin, the inner end a little lower (a calm, determined look)
-  ctx.fillStyle = '#1b1d27';
+  // brows: straight and defined, rising a little toward the outer end, which tapers
+  ctx.fillStyle = '#1a1a22';
   for (const side of [-1, 1]) {
     const bx = (m) => X(side * m);
     ctx.beginPath();
-    ctx.moveTo(bx(0.016), Y(0.199));
-    ctx.quadraticCurveTo(bx(0.045), Y(0.214), bx(0.072), Y(0.209));
-    ctx.lineTo(bx(0.07), Y(0.205));
-    ctx.quadraticCurveTo(bx(0.045), Y(0.207), bx(0.017), Y(0.194));
+    ctx.moveTo(bx(0.013), Y(0.1655));
+    ctx.lineTo(bx(0.014), Y(0.1610));
+    ctx.quadraticCurveTo(bx(0.040), Y(0.1655), bx(0.064), Y(0.1680));
+    ctx.quadraticCurveTo(bx(0.045), Y(0.1735), bx(0.016), Y(0.1680));
     ctx.closePath();
     ctx.fill();
   }
 
-  // nose: one short shadow stroke
-  ctx.strokeStyle = '#c48d78';
-  ctx.lineCap = 'round';
-  ctx.lineWidth = 2;
+  // nose: a soft shadow down his left side of the bridge, then a small tip and nostril tick
+  const ng = ctx.createLinearGradient(X(0.0), 0, X(0.012), 0);
+  ng.addColorStop(0, 'rgba(196, 136, 116, 0.0)');
+  ng.addColorStop(1, 'rgba(196, 136, 116, 0.35)');
+  ctx.fillStyle = ng;
   ctx.beginPath();
-  ctx.moveTo(X(0.002), Y(0.134));
-  ctx.lineTo(X(0.006), Y(0.124));
-  ctx.lineTo(X(0.0), Y(0.121));
+  ctx.moveTo(X(0.004), Y(0.132));
+  ctx.lineTo(X(0.010), Y(0.112));
+  ctx.lineTo(X(0.008), Y(0.102));
+  ctx.lineTo(X(0.001), Y(0.104));
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#b77c69';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(X(0.006), Y(0.124));
+  ctx.quadraticCurveTo(X(0.009), Y(0.110), X(0.007), Y(0.103));
+  ctx.quadraticCurveTo(X(0.002), Y(0.0995), X(-0.004), Y(0.1015));
   ctx.stroke();
 
-  // mouth: small, closed, a faint smile
-  ctx.strokeStyle = '#8c4a44';
-  ctx.lineWidth = 2.4;
+  // mouth: a gentle closed smile, corners lifted, a faint lower-lip shade
+  ctx.strokeStyle = '#8a4c44';
+  ctx.lineWidth = 2.1;
   ctx.beginPath();
-  ctx.moveTo(X(-0.012), Y(0.0885));
-  ctx.quadraticCurveTo(X(0.0), Y(0.0845), X(0.012), Y(0.0895));
+  ctx.moveTo(X(-0.0175), Y(0.0765));
+  ctx.quadraticCurveTo(X(0.0), Y(0.0705), X(0.0175), Y(0.0765));
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(176, 112, 98, 0.45)';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(X(-0.007), Y(0.0655));
+  ctx.quadraticCurveTo(X(0.0), Y(0.0635), X(0.007), Y(0.0655));
   ctx.stroke();
   return canvas;
 }
@@ -590,9 +597,16 @@ async function createScultaPlayer({ group, renderer, scultaUrl }) {
   body.attach(armR);
 
   model.traverse((o) => {
-    if (o.isMesh) {
-      o.castShadow = true;
-      o.receiveShadow = false;
+    if (!o.isMesh) return;
+    o.castShadow = true;
+    o.receiveShadow = false;
+    // The hair shine is a thin band just over the hair: give it its own lit toon material, so the world
+    // (which converts MeshStandard materials and outlines them) leaves it alone; an outline would swallow it.
+    if (/^hair_hi/i.test(o.material?.name || '')) {
+      const shine = new THREE.MeshToonMaterial({ color: o.material.color, name: o.material.name });
+      o.material.dispose();
+      o.material = shine;
+      o.castShadow = false;
     }
   });
 
