@@ -1,57 +1,63 @@
-# Zaina shop — cozy shotengai corner shop (phone POS, WhatsApp storefront, camera visitor counter)
+# Zaina shop — rooftop corner kiosk in the night city (household shop: POS counter, WhatsApp-style chat storefront, visitor camera)
+# Stands on a rooftop at z=0, front (-Y) has the lit serving counter and glass door. Footprint x,y in [-1.2,1.2], height ~2.3.
 
-base = box(2.3, 2.1, 0.06, z0=0) | bevel(vertical, 0.04) | mat("stone", color=(0.91,0.89,0.85), roughness=0.8) | move(0, 0, 0)
+# rooftop deck pad + after-rain puddle
+deck = box(2.2, 2.0, 0.04, z0=0) | bevel(vertical, 0.03) | mat("tile", color=(0.30,0.33,0.42), roughness=0.9)
+deck_lines = union([box(0.02, 1.9, 0.01, at=(x, 0, 0), z0=0.04) for x in [-0.55, 0.0, 0.55]] + [box(2.1, 0.02, 0.01, at=(0, y, 0), z0=0.04) for y in [-0.5, 0.45]]) | mat("concreteDark", color=(0.24,0.25,0.32), roughness=0.9)
+water_puddle = cyl(0.26, 0.004, segs=16, z0=0.051, at=(0,0,0)) | scale(1.6, 0.7, 1) | move(0.15,-0.82,0) | mat("water_puddle", color=(0.30,0.36,0.55,0.8), alpha=0.8, roughness=0.1)
 
-# ground floor + upper storey
-walls = box(1.7, 1.3, 0.92, z0=0.06) | bevel(vertical, 0.04) | mat("cream", color=(0.98,0.95,0.88), roughness=0.6)
-upper = box(1.6, 1.22, 0.66, z0=0.98) | bevel(vertical, 0.04) | mat("clay", color=(0.85,0.53,0.39), roughness=0.7)
-band = box(1.78, 1.38, 0.06, z0=0.95) | bevel(vertical, 0.03) | mat("woodDark", color=(0.43,0.28,0.19), roughness=0.7)
+# kiosk body (front face at y=-0.35) with the serving opening cut out
+body = box(1.7, 1.2, 1.55, z0=0.04, at=(0,0.25,0)) | bevel(vertical, 0.04) | cut(box(0.98, 0.3, 0.7, at=(-0.3,-0.3,0), z0=0.62)) | mat("concrete", color=(0.36,0.38,0.46), roughness=0.85)
+parapet = box(1.78, 1.28, 0.08, z0=1.59, at=(0,0.25,0)) | bevel(vertical, 0.03) | mat("concreteDark", color=(0.24,0.25,0.32), roughness=0.85)
+base_band = box(1.74, 1.24, 0.12, z0=0.04, at=(0,0.25,0)) | mat("asphalt", color=(0.17,0.17,0.22), roughness=0.9)
 
-# gable roof (ridge along x)
-roof = extrude2d([(-1.0,-0.02),(1.0,-0.02),(1.0,0.04),(0,0.36),(-1.0,0.04)], -0.78, 0.78) | rot(90,0,0) | move(0,0,1.64) | mat("cobaltDark", color=(0.11,0.25,0.62), roughness=0.55)
+# lit shop interior behind the counter, side/back windows, glass door
+glow_window_warm = union([box(0.96, 0.03, 0.68, at=(-0.3,-0.16,0), z0=0.63), box(0.05, 0.5, 0.42, at=(0.86,0.4,0), z0=0.8), box(0.42, 0.05, 0.34, at=(-0.35,0.86,0), z0=0.95), box(0.38, 0.04, 0.86, at=(0.48,-0.355,0), z0=0.2)]) | mat("glow_window_warm", color=(1.0,0.80,0.45), emissive=(1.0,0.80,0.45), roughness=0.4)
+glow_window_cool = box(0.05, 0.5, 0.42, at=(-0.86,0.4,0), z0=0.8) | mat("glow_window_cool", color=(0.62,0.82,1.0), emissive=(0.62,0.82,1.0), roughness=0.4)
+shelves = box(0.9, 0.12, 0.025, at=[(-0.3,-0.2,0.9), (-0.3,-0.2,1.08)]) | mat("wood", color=(0.55,0.38,0.26), roughness=0.85)
+goods = union([box(0.1, 0.08, 0.12, at=(-0.68 + 0.16 * i, -0.21, 0), z0=0.915) for i in range(5)] + [cyl(0.04, 0.13, segs=8, at=(-0.62 + 0.16 * i, -0.21, 0), z0=1.095) for i in range(5)]) | mat("goods", color=(0.62,0.82,1.0), roughness=0.7)
+goods2 = union([box(0.06, 0.07, 0.09, at=(-0.6 + 0.16 * i, -0.21, 0), z0=0.915) for i in range(4)]) | mat("goods_red", color=(1.0,0.30,0.30), roughness=0.7)
 
-ridge = box(0.08, 1.62, 0.06, at=(0,0,1.99)) | mat("slate", color=(0.11,0.15,0.22), roughness=0.6)
+# serving counter with POS terminal and the phone chat storefront stand (signature)
+counter = box(1.06, 0.28, 0.6, z0=0.04, at=(-0.3,-0.48,0)) | bevel(vertical, 0.03) | mat("wood", color=(0.55,0.38,0.26), roughness=0.85)
+counter_top = box(1.12, 0.34, 0.04, z0=0.64, at=(-0.3,-0.47,0)) | bevel(vertical, 0.015) | mat("cream", color=(0.92,0.88,0.80), roughness=0.7)
+glow_counter_strip = box(1.07, 0.02, 0.04, at=(-0.3,-0.625,0.5)) | mat("glow_neon_amber", color=(1.0,0.70,0.22), emissive=(1.0,0.70,0.22), roughness=0.4)
+pos_body = union([box(0.2, 0.16, 0.05, z0=0.68, at=(-0.62,-0.5,0)), box(0.05, 0.04, 0.12, z0=0.7, at=(-0.62,-0.44,0))]) | mat("asphalt", color=(0.17,0.17,0.22), roughness=0.6)
+glow_screen_pos = box(0.18, 0.02, 0.12) | rot(-20, 0, 0) | move(-0.62,-0.43,0.84) | mat("glow_screen", color=(0.62,0.82,1.0), emissive=(0.62,0.82,1.0), roughness=0.3)
+phone_stand = union([box(0.16, 0.12, 0.03, z0=0.68, at=(-0.12,-0.5,0)), box(0.03, 0.03, 0.12, z0=0.7, at=(-0.12,-0.47,0)), box(0.17, 0.03, 0.3, at=(-0.12,-0.47,0.94))]) | mat("steel", color=(0.52,0.56,0.64), roughness=0.6)
+glow_chat = box(0.13, 0.01, 0.26, at=(-0.12,-0.49,0.94)) | mat("glow_chat", color=(0.62,1.0,0.35), emissive=(0.62,1.0,0.35), roughness=0.3)
+chat_bubbles = union([box(0.08, 0.008, 0.04, at=(-0.15,-0.497,1.01)), box(0.07, 0.008, 0.04, at=(-0.09,-0.497,0.94)), box(0.08, 0.008, 0.04, at=(-0.15,-0.497,0.87))]) | mat("cream", color=(0.92,0.88,0.80), roughness=0.7)
+parcels = union([box(0.22, 0.2, 0.16, z0=0.04, at=(-0.97,-0.62,0)), box(0.18, 0.16, 0.13, z0=0.2, at=(-0.97,-0.6,0)), box(0.24, 0.2, 0.14, z0=0.04, at=(-0.97,-0.38,0))]) | mat("kraft", color=(0.55,0.38,0.26), roughness=0.9)
 
-# shop window (glows at night) + frame
-frame = box(1.0, 0.06, 0.58, at=(-0.25,-0.66,0.5)) | mat("woodDark", color=(0.43,0.28,0.19), roughness=0.7)
-shop_window = box(0.9, 0.06, 0.48, at=(-0.25,-0.685,0.5)) | mat("glow_window", color=(1.0,0.86,0.55), roughness=0.3)
-mullions = [box(0.04, 0.08, 0.5, at=(-0.25 + dx, -0.70, 0.5)) for dx in [-0.15, 0.15]] | mat("woodDark", color=(0.43,0.28,0.19), roughness=0.7)
+# door frame, handle and step
+door_frame = box(0.46, 0.04, 0.94, z0=0.16, at=(0.48,-0.345,0)) | cut(box(0.38, 0.2, 0.86, z0=0.2, at=(0.48,-0.345,0))) | mat("asphalt", color=(0.17,0.17,0.22), roughness=0.6)
+door_handle = box(0.03, 0.04, 0.22, at=(0.36,-0.385,0.62)) | mat("steel", color=(0.52,0.56,0.64), roughness=0.5)
+step = box(0.56, 0.24, 0.06, z0=0.04, at=(0.48,-0.47,0)) | mat("concreteDark", color=(0.24,0.25,0.32), roughness=0.9)
 
-# door with noren panels
-door = box(0.42, 0.06, 0.66, at=(0.55,-0.665,0.39)) | mat("dark", color=(0.18,0.23,0.33), roughness=0.6)
-noren_rod = cyl(0.02, 0.52, segs=12, axis=x, at=(0.55,-0.72,0.71)) | mat("woodDark", color=(0.43,0.28,0.19), roughness=0.7)
-noren = [box(0.12, 0.03, 0.24, at=(0.55 + dx, -0.73, 0.58)) for dx in [-0.14, 0.0, 0.14]] | mat("noren_indigo", color=(0.17,0.39,0.94), roughness=0.9)
-noren_mark = box(0.06, 0.02, 0.06, at=(0.55,-0.75,0.6)) | mat("white", color=(1,0.99,0.97), roughness=0.8)
+# striped canvas awning over the counter, string of bulbs under it
+def stripe(i) = box(0.17, 0.52, 0.03, at=(-0.765 + 0.17 * i, 0, 0)) | rot(24, 0, 0) | move(0, -0.58, 1.45)
+awning_pink = union([stripe(2 * i) for i in range(5)] + [box(1.72, 0.03, 0.1, at=(0,-0.83,1.31))]) | mat("awning_pink", color=(0.82,0.26,0.52), roughness=0.85)
+awning_cream = union([stripe(2 * i + 1) for i in range(5)]) | mat("cream", color=(0.92,0.88,0.80), roughness=0.85)
+string_cord = tube([(-0.84,-0.85,1.24), (-0.42,-0.86,1.18), (0.0,-0.86,1.16), (0.42,-0.86,1.18), (0.84,-0.85,1.24)], r=0.006, segs=6) | mat("asphalt", color=(0.17,0.17,0.22), roughness=0.8)
+glow_bulbs = icosphere(0.028, subdiv=1, at=[(-0.7,-0.86,1.19), (-0.42,-0.86,1.155), (-0.14,-0.86,1.14), (0.14,-0.86,1.14), (0.42,-0.86,1.155), (0.7,-0.86,1.19)]) | mat("glow_bulb", color=(1.0,0.80,0.45), emissive=(1.0,0.80,0.45), roughness=0.4)
 
-# forest-green striped awning
-def stripe(i) = box(0.16, 0.48, 0.045, at=(-0.8 + 0.16*i, 0, 0)) | rot(22, 0, 0) | move(0, -0.88, 0.93)
-awning_green = [stripe(2*i) for i in range(6)] + [box(1.76, 0.03, 0.09, at=(0,-1.105,0.80))] | mat("emeraldDark", color=(0.05,0.44,0.30), roughness=0.8)
-awning_white = [stripe(2*i+1) for i in range(5)] | mat("white", color=(1,0.99,0.97), roughness=0.8)
+# rooftop neon sign: dark backing board, pink lettering, cyan tube outline
+sign_legs = box(0.05, 0.05, 0.34, z0=1.6, at=[(-0.6,-0.3,0), (0.6,-0.3,0)]) | mat("steel", color=(0.52,0.56,0.64), roughness=0.6)
+sign_board = box(1.66, 0.07, 0.4, at=(0,-0.33,2.07)) | bevel(vertical, 0.02) | mat("asphalt", color=(0.17,0.17,0.22), roughness=0.8)
+glow_sign_text = text3d("ZAINA SHOP", height=0.16, depth=0.03) | rot(90, 0, 0) | move(0,-0.366,2.07) | mat("glow_neon_pink", color=(1.0,0.32,0.65), emissive=(1.0,0.32,0.65), roughness=0.4)
+glow_sign_tube = tube([(-0.78,-0.375,1.9), (0.78,-0.375,1.9), (0.78,-0.375,2.24), (-0.78,-0.375,2.24), (-0.78,-0.375,1.9)], r=0.016, segs=6) | mat("glow_neon_cyan", color=(0.22,0.90,0.95), emissive=(0.22,0.90,0.95), roughness=0.4)
 
-# upper-floor windows
-upper_windows = [box(0.28, 0.05, 0.3, at=(dx,-0.62,1.32)) for dx in [-0.52, 0.52]] + [box(0.05, 0.36, 0.28, at=(0.81,0,1.32)), box(0.05, 0.5, 0.36, at=(0.86,0.15,0.5))] | mat("glow_upper", color=(1.0,0.86,0.55), roughness=0.3)
-shutters = [box(0.06, 0.06, 0.34, at=(dx,-0.63,1.32)) for dx in [-0.69,-0.35,0.35,0.69]] | mat("emerald", color=(0.08,0.61,0.41), roughness=0.7)
+# rooftop: AC condenser with spinning fan, water tank on legs, planter
+ac_box = box(0.46, 0.36, 0.3, z0=1.63, at=(-0.45,0.5,0)) | bevel(vertical, 0.02) | mat("steel", color=(0.52,0.56,0.64), roughness=0.7)
+ac_grille = cyl(0.15, 0.02, segs=16, z0=1.93, at=(-0.45,0.5,0)) | cut(cyl(0.13, 0.1, segs=16, z0=1.9, at=(-0.45,0.5,0))) | mat("asphalt", color=(0.17,0.17,0.22), roughness=0.7)
+anim_spin_ac_fan = union([box(0.24, 0.05, 0.012, at=(-0.45,0.5,1.935)), box(0.05, 0.24, 0.012, at=(-0.45,0.5,1.935))]) | mat("concreteDark", color=(0.24,0.25,0.32), roughness=0.7)
+tank_legs = box(0.04, 0.04, 0.22, z0=1.63, at=[(0.32,0.38,0), (0.62,0.38,0), (0.32,0.66,0), (0.62,0.66,0)]) | mat("rust", color=(0.55,0.33,0.26), roughness=0.85)
+tank = cyl(0.2, 0.4, segs=18, z0=1.85, at=(0.47,0.52,0)) | bevel(top_rim, 0.03) | mat("cream", color=(0.92,0.88,0.80), roughness=0.75)
+tank_bands = union([torus(0.2, 0.012, segs=18, rings=4, at=(0.47,0.52,1.95)), torus(0.2, 0.012, segs=18, rings=4, at=(0.47,0.52,2.15))]) | mat("rust", color=(0.55,0.33,0.26), roughness=0.85)
+planter = box(0.24, 0.5, 0.2, z0=0.04, at=(0.98,-0.55,0)) | bevel(vertical, 0.02) | mat("wood", color=(0.55,0.38,0.26), roughness=0.85)
+leaf_planter = icosphere(0.14, subdiv=1, at=[(0.98,-0.7,0.3), (0.98,-0.42,0.32), (1.0,-0.56,0.42)]) | mat("leaf_planter", color=(0.30,0.62,0.38), roughness=0.85)
 
-# sign board (signature)
-sign = box(0.56, 0.06, 0.22, at=(0,-0.64,1.32)) | bevel(vertical, 0.02) | mat("yellow", color=(0.98,0.80,0.08), roughness=0.5)
-sign_text = text3d("ZAINA", height=0.12, depth=0.03) | rot(90,0,0) | move(0,-0.67,1.315) | mat("slate", color=(0.11,0.15,0.22), roughness=0.6)
-
-# CCTV camera on a bracket by the door
-brackets = [box(0.04, 0.16, 0.04, at=(0.86,-0.72,0.86)), box(0.04, 0.04, 0.1, at=(0.86,-0.66,0.9)), box(0.04, 0.22, 0.04, at=(-0.74,-0.72,1.56))] | mat("dark", color=(0.18,0.23,0.33), roughness=0.6)
-cctv_cam = box(0.08, 0.16, 0.08, at=(0.86,-0.82,0.82)) | rot(0,0,0) | bevel(vertical, 0.015) | mat("white", color=(1,0.99,0.97), roughness=0.8)
-cctv_lens = cyl(0.03, 0.04, segs=12, axis=y, at=(0.86,-0.91,0.82)) | mat("glow_led", color=(1.0,0.3,0.25), roughness=0.3)
-
-# produce crates out front
-_crate = box(0.3, 0.22, 0.14, z0=0.06) | bevel(vertical, 0.02)
-crates = [_crate | move(dx, -0.92, 0) for dx in [-0.6, -0.25]] + [_crate | move(0.1, -0.95, 0) | scale(1,1,1)] | mat("wood", color=(0.78,0.56,0.33), roughness=0.75)
-produce_red = [icosphere(0.05, subdiv=1, at=(x, -0.92 + y, 0.22)) for (x,y) in [(-0.68,-0.05),(-0.58,0.05),(-0.52,-0.04),(-0.66,0.05)]] | mat("red", color=(0.90,0.27,0.23), roughness=0.6)
-produce_yellow = [icosphere(0.05, subdiv=1, at=(x, -0.92 + y, 0.22)) for (x,y) in [(-0.32,-0.05),(-0.2,0.04),(-0.18,-0.05),(-0.3,0.05)]] | mat("amber", color=(0.97,0.72,0.19), roughness=0.6)
-produce_green = [icosphere(0.055, subdiv=1, at=(x, -0.95 + y, 0.22)) for (x,y) in [(0.02,-0.04),(0.14,0.04),(0.18,-0.05),(0.05,0.05)]] | mat("leaf2", color=(0.37,0.79,0.43), roughness=0.6)
-
-# little potted plant at the side
-pot = cyl(0.08, 0.12, segs=16, z0=0.06, at=(-0.98,-0.55,0)) | mat("brick", color=(0.87,0.48,0.37), roughness=0.7)
-plant = icosphere(0.13, subdiv=1, at=(-0.98,-0.55,0.28)) | mat("leaf", color=(0.25,0.64,0.36), roughness=0.7)
-
-# vertical kanban sign at the corner (shotengai signature)
-kanban = box(0.05, 0.16, 0.5, at=(-0.74,-0.8,1.3)) | bevel(vertical, 0.015) | mat("vermilion", color=(0.91,0.28,0.22), roughness=0.5)
-kanban_dots = [box(0.06, 0.08, 0.08, at=(-0.74,-0.8,1.3 + dz)) for dz in [-0.13, 0.0, 0.13]] | mat("glow_kanban", color=(1,0.99,0.97), roughness=0.5)
+# visitor-counter camera on a pole at the front-left corner, blinking red LED
+cam_pole = union([cyl(0.025, 1.5, segs=10, z0=0.04, at=(-1.02,-0.72,0)), cyl(0.07, 0.04, segs=12, z0=0.04, at=(-1.02,-0.72,0)), box(0.04, 0.16, 0.04, at=(-1.02,-0.79,1.5))]) | mat("steel", color=(0.52,0.56,0.64), roughness=0.6)
+camera = box(0.1, 0.2, 0.1) | bevel(vertical, 0.02) | rot(-18, 0, 0) | move(-1.02,-0.9,1.47) | mat("cream", color=(0.92,0.88,0.80), roughness=0.7)
+glow_blink_cam = cyl(0.025, 0.03, segs=10, axis=y, at=(-1.02,-1.0,1.44)) | mat("glow_blink_led", color=(1.0,0.30,0.30), emissive=(1.0,0.30,0.30), roughness=0.3)

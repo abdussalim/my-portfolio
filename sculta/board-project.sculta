@@ -1,40 +1,24 @@
-# board-project — Japanese village notice board (mading) in front of each project house
-# Front faces -Y. Paper area centre at z = 1.15 (panel 1.1 x 0.75). No text: dark bars stand in for writing.
+# board-project — city digital notice board in front of each project building (dark metal frame on legs, glowing screen)
+# Front faces -Y. Screen/panel area centre at z = 1.15 (panel 1.1 x 0.75). No text: abstract UI bars on the screen.
 _pc = 1.15
 _px = 0.5
-footings = box(0.15, 0.15, 0.06, at=[(-_px, 0.05, 0), (_px, 0.05, 0)], z0=0) | bevel(vertical, 0.02) | mat("stone", color=(0.91,0.89,0.85), roughness=0.9)
-posts = box(0.08, 0.08, 1.6, at=[(-_px, 0.05, 0), (_px, 0.05, 0)], z0=0.04) | bevel(vertical, 0.015) | mat("woodDark", color=(0.43,0.28,0.19), roughness=0.8)
-rails = union([box(1.0, 0.05, 0.06, at=(0, 0.05, 0.62)), box(1.08, 0.07, 0.06, at=(0, 0.05, 0), z0=1.56)]) | mat("wood", color=(0.78,0.56,0.33), roughness=0.8)
+footings = box(0.16, 0.16, 0.04, at=[(-_px, 0.04, 0), (_px, 0.04, 0)], z0=0) | bevel(vertical, 0.02) | mat("concreteDark", color=(0.24,0.25,0.32), roughness=0.9)
+legs = box(0.06, 0.06, 1.5, at=[(-_px, 0.04, 0), (_px, 0.04, 0)], z0=0.04) | bevel(vertical, 0.01) | mat("steel", color=(0.52,0.56,0.64), roughness=0.6)
+crossbar = box(0.96, 0.04, 0.05, at=(0, 0.04, 0.6)) | mat("asphalt", color=(0.17,0.17,0.22), roughness=0.8)
 
-# framed cork panel
-frame = box(1.1, 0.07, 0.75, at=(0, 0, _pc)) | bevel(vertical, 0.02) | cut(box(1.0, 0.3, 0.65, at=(0, 0, _pc))) | mat("wood", color=(0.78,0.56,0.33), roughness=0.8)
-panel = box(1.02, 0.04, 0.67, at=(0, 0.005, _pc)) | mat("cork", color=(0.85,0.53,0.39), roughness=0.95)
+# dark metal frame + back plate
+frame = box(1.1, 0.07, 0.75, at=(0, 0, _pc)) | bevel(vertical, 0.02) | cut(box(1.0, 0.3, 0.65, at=(0, 0, _pc))) | mat("asphalt", color=(0.17,0.17,0.22), roughness=0.75)
+back_plate = box(1.02, 0.04, 0.67, at=(0, 0.01, _pc)) | mat("concreteDark", color=(0.24,0.25,0.32), roughness=0.8)
 
-# pinned papers (x, z, tilt, w, h, lines)
-_py = -0.0175
-papers = union([
-  box(0.3, 0.009, 0.4) | rot(0, -3, 0) | move(-0.3, _py, 1.18) | mat("paper_cream", color=(0.98,0.95,0.88), roughness=0.8),
-  box(0.26, 0.009, 0.24) | rot(0, 2, 0) | move(0.02, _py, 1.3) | mat("paper_white", color=(1,0.99,0.97), roughness=0.8),
-  box(0.24, 0.009, 0.28) | rot(0, 4, 0) | move(0.32, _py, 1.17) | mat("paper_blue", color=(0.78,0.88,1.0), roughness=0.8),
-  box(0.26, 0.009, 0.2) | rot(0, -2, 0) | move(0.0, _py, 0.98) | mat("paper_pink", color=(1.0,0.86,0.91), roughness=0.8)])
-def lines(px, pz, a, w, h, n) = union([box(w * (0.78 - (i % 3) * 0.14), 0.006, 0.016, at=(-w * (i % 3) * 0.07, 0, h * 0.5 - 0.06 - i * 0.042)) for i in range(n)]) | rot(0, a, 0) | move(px, -0.024, pz)
-writing = union([lines(-0.3, 1.18, -3, 0.3, 0.4, 8), lines(0.02, 1.3, 2, 0.26, 0.24, 4), lines(0.32, 1.17, 4, 0.24, 0.28, 5), lines(0.0, 0.98, -2, 0.26, 0.2, 3)]) | mat("ink", color=(0.18,0.23,0.33), roughness=0.7)
-pins = cyl(0.016, 0.03, segs=8, axis=y, at=[(-0.3, -0.03, 1.355), (0.02, -0.03, 1.4), (0.31, -0.03, 1.29), (0.0, -0.03, 1.06)]) | mat("pin_red", color=(0.90,0.27,0.23), roughness=0.5)
+# glowing screen (cool) with abstract UI: header bar, image card, text rows, two buttons
+glow_screen = box(1.0, 0.02, 0.65, at=(0, -0.012, _pc)) | mat("glow_screen", color=(0.62,0.82,1.0), emissive=(0.62,0.82,1.0), roughness=0.3)
+_uy = -0.025
+ui_bars = union([box(0.92, 0.006, 0.07, at=(0, _uy, _pc + 0.25)), box(0.36, 0.006, 0.3, at=(-0.26, _uy, _pc + 0.0))] + [box(0.44 - (i % 3) * 0.08, 0.006, 0.026, at=(0.21 - (i % 3) * 0.04, _uy, _pc + 0.13 - i * 0.055)) for i in range(5)] + [box(0.18, 0.006, 0.06, at=(x, _uy, _pc - 0.24)) for x in [0.07, 0.3]]) | mat("ui_dark", color=(0.24,0.25,0.32), roughness=0.7)
+glow_ui_accent = union([box(0.1, 0.006, 0.03, at=(-0.39, -0.027, _pc + 0.25)), box(0.36, 0.006, 0.04, at=(-0.26, -0.027, _pc - 0.2))]) | mat("glow_neon_cyan", color=(0.22,0.90,0.95), emissive=(0.22,0.90,0.95), roughness=0.4)
 
-# small tiled gable roof
-_rw = 0.26
-_rh = 0.17
-_rl = 0.64
-_rz = 1.62
-roof = extrude2d([(-_rw, 0), (_rw, 0), (0, _rh)], -_rl, _rl) | rot(90, 0, 0) | rot(0, 0, 90) | move(0, 0.03, _rz) | mat("roof_tile", color=(0.24,0.30,0.42), roughness=0.6)
-_ang = atan(_rh / _rw) * 180 / pi
-_sl = sqrt(_rw * _rw + _rh * _rh)
-roof_tiles = union([cyl(0.017, _sl, segs=6, axis=y) | rot(_ang, 0, 0) | move(x, 0.03 - _rw * 0.5, _rz + _rh * 0.5 + 0.008) for x in [-0.6 + i * 0.1 for i in range(13)]] + [cyl(0.017, _sl, segs=6, axis=y) | rot(-_ang, 0, 0) | move(x, 0.03 + _rw * 0.5, _rz + _rh * 0.5 + 0.008) for x in [-0.6 + i * 0.1 for i in range(13)]]) | mat("roof_tile", color=(0.24,0.30,0.42), roughness=0.6)
-roof_ridge = union([box(1.34, 0.07, 0.06, at=(0, 0.03, 0), z0=_rz + _rh - 0.03) | bevel(vertical, 0.02) | mat("slate", color=(0.11,0.15,0.22), roughness=0.6), box(0.06, 0.12, 0.13, at=[(-0.68, 0.03, 0), (0.68, 0.03, 0)], z0=_rz + _rh - 0.05) | bevel(vertical, 0.02) | mat("slate", color=(0.11,0.15,0.22), roughness=0.6)])
-
-# eave fascia boards
-eaves = box(1.3, 0.025, 0.035, at=[(0, 0.03 - _rw - 0.005, 0), (0, 0.03 + _rw + 0.005, 0)], z0=_rz - 0.01) | mat("wood", color=(0.78,0.56,0.33), roughness=0.8)
-
-# tiny hanging lamp under the front eave
-lamp_hook = union([box(0.015, 0.015, 0.03, at=(0, -0.17, 0), z0=1.6), box(0.08, 0.08, 0.015, at=(0, -0.17, 0), z0=1.59), box(0.08, 0.08, 0.015, at=(0, -0.17, 0), z0=1.52)]) | mat("slate", color=(0.11,0.15,0.22), roughness=0.6)
-glow_lamp = box(0.065, 0.065, 0.06, at=(0, -0.17, 0), z0=1.532) | mat("glow_lamp", color=(1.0,0.86,0.55), emissive=(1.0,0.78,0.45), emissive_strength=2.0, roughness=0.4)
+# top cap with neon accent strip and a blinking status LED
+cap = box(1.16, 0.14, 0.06, at=(0, 0, 0), z0=_pc + 0.375) | bevel(vertical, 0.02) | mat("asphalt", color=(0.17,0.17,0.22), roughness=0.75)
+glow_neon_strip = union([box(1.06, 0.02, 0.025, at=(0, -0.072, _pc + 0.405)), box(1.0, 0.02, 0.02, at=(0, -0.04, _pc - 0.392))]) | mat("glow_neon_pink", color=(1.0,0.32,0.65), emissive=(1.0,0.32,0.65), roughness=0.4)
+glow_blink_led = sphere(0.02, segs=8, rings=6, at=(0.5, -0.05, _pc + 0.46)) | mat("glow_blink_led", color=(0.62,1.0,0.35), emissive=(0.62,1.0,0.35), roughness=0.3)
+hood_lamp = union([box(0.03, 0.03, 0.1, at=(0, 0.0, _pc + 0.43)), box(0.03, 0.16, 0.03, at=(0, -0.07, _pc + 0.49)), box(0.14, 0.06, 0.03, at=(0, -0.15, _pc + 0.48))]) | mat("steel", color=(0.52,0.56,0.64), roughness=0.6)
+glow_lamp = box(0.12, 0.04, 0.012, at=(0, -0.15, _pc + 0.464)) | mat("glow_lamp", color=(1.0,0.80,0.45), emissive=(1.0,0.80,0.45), roughness=0.4)

@@ -1,56 +1,59 @@
-# MGMP — Japanese community hall (regional teachers' forum)
-ground = box(2.4, 2.4, 0.08, z0=0) | bevel(vertical, 0.05) | mat("grass", color=(0.37,0.79,0.43), roughness=0.9)
-path = box(0.36, 0.7, 0.02, at=(0, -0.85, 0), z0=0.08) | mat("stone", color=(0.91,0.89,0.85), roughness=0.9)
+# MGMP PAI Kapuas — teachers' forum PWA. Rooftop night city: tall-windowed studio with a shed roof + low annex
+# Signature: giant phone-shaped billboard with chat bubbles on the annex, notebook-stack sculpture out front.
+# Front faces -Y (plaza). Footprint x,y in [-1.2,1.2]. Neon: violet.
 
-# stone base + raised wooden floor (veranda / engawa)
-base = box(1.66, 1.16, 0.1, at=(0, 0.25, 0), z0=0.08) | bevel(vertical, 0.03) | mat("stoneDark", color=(0.65,0.71,0.79), roughness=0.9)
-floor = box(1.6, 1.1, 0.06, at=(0, 0.25, 0), z0=0.18) | bevel(vertical, 0.02) | mat("wood", color=(0.78,0.56,0.33), roughness=0.8)
-steps = [box(0.5, 0.12, 0.05, at=(0, -0.36, 0), z0=0.08), box(0.5, 0.12, 0.05, at=(0, -0.42, 0), z0=0.08) | scale(1, 1, 1)] | mat("woodDark", color=(0.43,0.28,0.19), roughness=0.8)
+# --- deck pad on the rooftop
+deck = box(2.3, 2.1, 0.04, at=(0, 0.05, 0), z0=0) | bevel(vertical, 0.04) | mat("concreteDark", color=(0.24,0.25,0.32), roughness=0.9)
+water_puddle = cyl(0.24, 0.004, segs=20, z0=0.041) | scale(1.5, 1, 1) | move(-0.2, -0.8, 0) | mat("water_puddle", color=(0.30,0.36,0.55,0.8), alpha=0.8, roughness=0.1)
 
-# hall body
-walls = box(1.3, 0.8, 0.52, at=(0, 0.3, 0), z0=0.24) | bevel(vertical, 0.02) | mat("cream", color=(0.98,0.95,0.88), roughness=0.7)
-beam = box(1.34, 0.84, 0.06, at=(0, 0.3, 0), z0=0.7) | mat("woodDark", color=(0.43,0.28,0.19), roughness=0.8)
-_fy = -0.1
-shoji = [box(0.3, 0.03, 0.26, at=(x, _fy - 0.01, 0.48)) for x in [-0.45, 0.45]] + [box(0.03, 0.3, 0.26, at=(s * 0.66, 0.3, 0.48)) for s in [-1, 1]]
-glow_windows = shoji | mat("glow_shoji", color=(1.0,0.92,0.72), roughness=0.4)
-shoji_frame = [box(0.03, 0.04, 0.3, at=(x, _fy - 0.015, 0.48)) for x in [-0.6, -0.45, -0.3, 0.3, 0.45, 0.6]] + [box(0.32, 0.04, 0.03, at=(x, _fy - 0.015, z)) for (x, z) in [(-0.45, 0.48), (0.45, 0.48), (-0.45, 0.62), (0.45, 0.62), (-0.45, 0.34), (0.45, 0.34)]]
-shoji_frame = shoji_frame | mat("woodDark", color=(0.43,0.28,0.19), roughness=0.8)
-door = box(0.36, 0.03, 0.4, at=(0, _fy - 0.01, 0), z0=0.24) | mat("glow_door", color=(1.0,0.86,0.55), roughness=0.4)
-door_frame = [box(0.03, 0.05, 0.42, at=(x, _fy - 0.015, 0), z0=0.24) for x in [-0.195, 0, 0.195]] + [box(0.42, 0.05, 0.03, at=(0, _fy - 0.015, 0.655))]
-door_frame = door_frame | mat("woodDark", color=(0.43,0.28,0.19), roughness=0.8)
+# --- studio: shed roof, high at the front (profile in Y-Z, extruded along X)
+studio = extrude2d([(-0.25, 0.04), (0.95, 0.04), (0.95, 1.15), (-0.25, 1.55)], -1.0, 0.45) | rot(90, 0, 0) | rot(0, 0, 90) | mat("cream", color=(0.92,0.88,0.80), roughness=0.85)
+studio_roof = box(1.6, 1.34, 0.06) | rot(-18.4, 0, 0) | move(-0.275, 0.35, 1.38) | mat("tile", color=(0.30,0.33,0.42), roughness=0.8)
 
-# veranda pillars
-_pp = [(x, -0.25, 0) for x in [-0.75, -0.25, 0.25, 0.75]] + [(x, 0.75, 0) for x in [-0.75, 0.75]] + [(s * 0.75, 0.25, 0) for s in [-1, 1]]
-pillars = cyl(0.035, 0.56, segs=10, at=_pp, z0=0.22) | mat("wood", color=(0.78,0.56,0.33), roughness=0.8)
+# big studio window (warm) with mullions, lit glass door on the right
+glow_window_warm = box(1.0, 0.03, 0.9, at=(-0.42, -0.26, 0.6)) | mat("glow_window_warm", color=(1.0,0.80,0.45), emissive=(1.0,0.80,0.45), emissive_strength=1.4, roughness=0.3)
+glow_door = box(0.26, 0.03, 0.66, at=(0.27, -0.26, 0), z0=0.06) | mat("glow_door", color=(1.0,0.86,0.6), emissive=(1.0,0.86,0.6), emissive_strength=1.8, roughness=0.3)
+mullions = [box(0.04, 0.05, 0.98, at=(x, -0.265, 0.6)) for x in [-0.94, -0.67, -0.42, -0.17, 0.1, 0.44]] + [box(1.4, 0.05, 0.04, at=(-0.25, -0.265, z)) for z in [0.12, 1.08]] + [box(1.04, 0.05, 0.03, at=(-0.42, -0.265, 0.6))] | mat("asphalt", color=(0.17,0.17,0.22), roughness=0.8)
+door_step = box(0.4, 0.2, 0.04, at=(0.27, -0.36, 0), z0=0.04) | mat("concrete", color=(0.36,0.38,0.46), roughness=0.85)
+door_light = box(0.3, 0.12, 0.03, at=(0.27, -0.32, 0), z0=0.74) | mat("glow_neon_violet", color=(0.66,0.48,1.0), emissive=(0.66,0.48,1.0), emissive_strength=2.5, roughness=0.3)
+glow_window_cool = [box(0.03, 0.34, 0.32, at=(-1.005, y, 0.62)) for y in [0.15, 0.6]] | mat("glow_window_cool", color=(0.62,0.82,1.0), emissive=(0.62,0.82,1.0), emissive_strength=1.3, roughness=0.3)
 
-# hipped emerald roof (intersection of two gables) + irimoya gable on top
-_rh = 0.6
-_ra = extrude2d([(-0.66, 0), (0.66, 0), (0, _rh)], -0.92, 0.92) | rot(90, 0, 0) | rot(0, 0, 90)
-_rb = extrude2d([(-0.92, 0), (0.92, 0), (0, _rh * 0.92 / 0.66)], -0.66, 0.66) | rot(90, 0, 0)
-roof = _ra | intersect(_rb) | move(0, 0.3, 0.8) | mat("emerald", color=(0.08,0.61,0.41), roughness=0.5)
-eaves = box(1.86, 1.34, 0.05, at=(0, 0.3, 0), z0=0.76) | bevel(vertical, 0.03) | mat("emeraldDark", color=(0.05,0.44,0.30), roughness=0.5)
-roof_ridge = box(0.6, 0.08, 0.06, at=(0, 0.3, 0), z0=0.8 + _rh - 0.02) | mat("emeraldDark", color=(0.05,0.44,0.30), roughness=0.5)
-_gz = 0.8 + _rh * 0.55
-gable_roof = extrude2d([(-0.32, 0), (0.32, 0), (0, _rh * 0.45 + 0.02)], -0.58, 0.58) | rot(90, 0, 0) | rot(0, 0, 90) | move(0, 0.3, _gz) | mat("emerald", color=(0.08,0.61,0.41), roughness=0.5)
-gable_ends = [extrude2d([(-0.27, 0), (0.27, 0), (0, _rh * 0.45 - 0.04)], -0.02, 0.02) | rot(90, 0, 0) | rot(0, 0, 90) | move(x, 0.3, _gz + 0.01) for x in [-0.58, 0.58]] | mat("woodDark", color=(0.43,0.28,0.19), roughness=0.8)
-roof_ridge = box(1.24, 0.09, 0.07, at=(0, 0.3, 0), z0=0.8 + _rh - 0.02) | bevel(vertical, 0.02) | mat("emeraldDark", color=(0.05,0.44,0.30), roughness=0.5)
-ridge_tips = [box(0.08, 0.12, 0.1, at=(x, 0.3, 0), z0=0.8 + _rh - 0.03) for x in [-0.64, 0.64]] | mat("cream2", color=(1,0.99,0.97), roughness=0.6)
+# --- neon sign over the big window
+sign_board = box(1.1, 0.06, 0.34, at=(-0.35, -0.29, 1.33)) | bevel(vertical, 0.02) | mat("signBoard", color=(0.09,0.09,0.13), roughness=0.8)
+sign_text = text3d("MGMP", height=0.19, depth=0.04) | rot(90, 0, 0) | align(x, center, -0.35) | align(z, center, 1.37) | align(y, max, -0.315) | mat("glow_neon_violet", color=(0.66,0.48,1.0), emissive=(0.66,0.48,1.0), emissive_strength=2.5, roughness=0.3)
+sign_sub = text3d("PAI KAPUAS", height=0.06, depth=0.03) | rot(90, 0, 0) | align(x, center, -0.35) | align(z, center, 1.22) | align(y, max, -0.315) | mat("glow_neon_cyan", color=(0.22,0.90,0.95), emissive=(0.22,0.90,0.95), emissive_strength=2.5, roughness=0.3)
+sign_tube = tube([(-0.88, -0.33, 1.18), (0.18, -0.33, 1.18), (0.18, -0.33, 1.48), (-0.88, -0.33, 1.48)], r=0.016, closed=true) | mat("glow_neon_pink", color=(1.0,0.32,0.65), emissive=(1.0,0.32,0.65), emissive_strength=2.5, roughness=0.3)
 
-# name plank over the door
-plank = box(0.5, 0.04, 0.1, at=(0, _fy - 0.035, 0.72)) | mat("wood", color=(0.78,0.56,0.33), roughness=0.8)
-plank_text = text3d("MGMP", height=0.07, depth=0.02) | rot(90, 0, 0) | align(x, center, 0) | align(z, center, 0.72) | align(y, max, _fy - 0.05) | mat("slate", color=(0.11,0.15,0.22), roughness=0.6)
+# --- annex (right), low
+annex = box(0.62, 1.0, 0.7, at=(0.77, 0.4, 0), z0=0.04) | bevel(vertical, 0.03) | mat("concrete", color=(0.36,0.38,0.46), roughness=0.85)
+annex_slab = box(0.68, 1.06, 0.06, at=(0.77, 0.4, 0), z0=0.74) | mat("concreteDark", color=(0.24,0.25,0.32), roughness=0.85)
+annex_window = box(0.4, 0.03, 0.22, at=(0.77, -0.105, 0.42)) | mat("glow_window_cool", color=(0.62,0.82,1.0), emissive=(0.62,0.82,1.0), emissive_strength=1.3, roughness=0.3)
 
-# colourful noticeboard (signature)
-_bx = 0.74
-_by = -0.86
-board_posts = [box(0.05, 0.05, 0.62, at=(_bx + d, _by, 0), z0=0.08) for d in [-0.31, 0.31]] | mat("woodDark", color=(0.43,0.28,0.19), roughness=0.8)
-board_frame = box(0.62, 0.05, 0.38, at=(_bx, _by, 0.48)) | bevel(vertical, 0.02) | mat("vermilion", color=(0.91,0.28,0.22), roughness=0.6)
-board_panel = box(0.54, 0.03, 0.3, at=(_bx, _by - 0.025, 0.48)) | mat("cork", color=(0.85,0.53,0.39), roughness=0.9)
-_notes = [((0.98,0.80,0.08), "yellow", -0.18, 0.55), ((1.0,0.71,0.84), "pink", -0.04, 0.53), ((0.48,0.71,1.0), "blue", 0.12, 0.56), ((0.37,0.79,0.43), "green", -0.13, 0.41), ((1,0.99,0.97), "white", 0.04, 0.40), ((0.97,0.72,0.19), "amber", 0.18, 0.42)]
-notes = union([box(0.1, 0.02, 0.1, at=(_bx + dx, _by - 0.045, z)) | mat("note_" + n, color=c, roughness=0.7) for (c, n, dx, z) in _notes])
-board_roof = extrude2d([(-0.06, 0), (0.06, 0), (0, 0.07)], -0.4, 0.4) | rot(90, 0, 0) | rot(0, 0, 90) | move(_bx, _by, 0.67) | mat("emerald", color=(0.08,0.61,0.41), roughness=0.5)
+# --- signature: phone-shaped billboard on the annex roof (rounded corners face the plaza)
+_px = 0.77
+_py = 0.2
+phone_legs = box(0.05, 0.05, 0.2, at=[(_px - 0.16, _py, 0.9), (_px + 0.16, _py, 0.9)]) | mat("steel", color=(0.52,0.56,0.64), roughness=0.6)
+phone_body = box(0.6, 1.1, 0.09) | bevel(vertical, 0.09, segs=3) | rot(90, 0, 0) | move(_px, _py, 1.55) | mat("signBoard", color=(0.09,0.09,0.13), roughness=0.8)
+glow_phone_screen = box(0.5, 0.86, 0.02) | bevel(vertical, 0.04, segs=2) | rot(90, 0, 0) | move(_px, _py - 0.05, 1.56) | mat("glow_screen", color=(0.26,0.28,0.55), emissive=(0.26,0.28,0.55), emissive_strength=1.2, roughness=0.3)
+glow_bubbles_lime = [box(0.26, 0.02, 0.09, at=(_px - 0.08, _py - 0.065, z)) for z in [1.83, 1.55]] | mat("glow_neon_lime", color=(0.62,1.0,0.35), emissive=(0.62,1.0,0.35), emissive_strength=2.0, roughness=0.3)
+glow_bubbles_pink = [box(0.3, 0.02, 0.09, at=(_px + 0.06, _py - 0.065, z)) for z in [1.69, 1.41]] | mat("glow_neon_pink", color=(1.0,0.32,0.65), emissive=(1.0,0.32,0.65), emissive_strength=2.0, roughness=0.3)
+phone_button = cyl(0.03, 0.03, segs=12, axis=y, at=(_px, _py - 0.05, 1.07)) | mat("steel", color=(0.52,0.56,0.64), roughness=0.6)
+phone_speaker = box(0.12, 0.03, 0.02, at=(_px, _py - 0.05, 2.04)) | mat("steel", color=(0.52,0.56,0.64), roughness=0.6)
 
-# round trees
-trunks = [cyl(0.05, 0.32, segs=10, at=(x, y, 0), z0=0.08) for (x, y) in [(-0.9, -0.8), (0.95, 0.9), (-0.95, 0.85)]] | mat("woodDark", color=(0.43,0.28,0.19), roughness=0.8)
-foliage = [icosphere(0.26, subdiv=2, at=(-0.9, -0.8, 0.55)), icosphere(0.17, subdiv=2, at=(-0.82, -0.72, 0.75)), icosphere(0.22, subdiv=2, at=(0.95, 0.9, 0.5)), icosphere(0.2, subdiv=2, at=(-0.95, 0.85, 0.48))] | mat("leaf", color=(0.25,0.64,0.36), roughness=0.85)
-foliage_light = [icosphere(0.12, subdiv=1, at=(-1.0, -0.88, 0.68)), icosphere(0.1, subdiv=1, at=(1.04, 0.82, 0.62))] | mat("leaf2", color=(0.37,0.79,0.43), roughness=0.85)
+# --- signature: notebook-stack sculpture out front (bench-sized), with spiral binding and a pencil
+nb_bottom = box(0.5, 0.34, 0.08, at=(0.75, -0.62, 0), z0=0.04) | bevel(vertical, 0.02) | mat("rust", color=(0.55,0.33,0.26), roughness=0.8)
+nb_middle = box(0.46, 0.32, 0.08) | rot(0, 0, 8) | move(0.74, -0.6, 0.16) | mat("tile", color=(0.30,0.33,0.42), roughness=0.8)
+nb_top = box(0.44, 0.3, 0.08) | rot(0, 0, -6) | move(0.76, -0.62, 0.24) | mat("cream", color=(0.92,0.88,0.80), roughness=0.85)
+nb_spiral = [cyl(0.02, 0.26, segs=8, at=(0.52, -0.6 + d, 0.18)) for d in [-0.1, -0.03, 0.04, 0.11]] | mat("steel", color=(0.52,0.56,0.64), roughness=0.6)
+pencil = tube([(0.6, -0.72, 0.3), (0.95, -0.56, 0.3)], r=0.022) | mat("paint_amber", color=(1.0,0.70,0.22), roughness=0.7)
+glow_nb_label = box(0.16, 0.02, 0.04, at=(0.76, -0.79, 0.08)) | mat("glow_neon_violet", color=(0.66,0.48,1.0), emissive=(0.66,0.48,1.0), emissive_strength=2.0, roughness=0.3)
+
+# --- rooftop details: AC unit with fan on the annex, antenna with blinking tip, hanging vines, planter
+ac_unit = box(0.32, 0.28, 0.2, at=(0.77, 0.7, 0), z0=0.8) | bevel(vertical, 0.02) | mat("steel", color=(0.52,0.56,0.64), roughness=0.6)
+anim_spin_fan = [box(0.22, 0.05, 0.015), box(0.05, 0.22, 0.015)] | move(0.77, 0.7, 1.01) | mat("asphalt", color=(0.17,0.17,0.22), roughness=0.8)
+antenna = cyl(0.018, 0.9, segs=8, at=(-0.85, 0.8, 0), z0=1.15) | mat("steel", color=(0.52,0.56,0.64), roughness=0.6)
+glow_blink_tip = sphere(0.04, segs=10, at=(-0.85, 0.8, 2.08)) | mat("glow_blink_red", color=(1.0,0.30,0.30), emissive=(1.0,0.30,0.30), emissive_strength=3.0, roughness=0.3)
+leaf_vines = [box(0.08, 0.04, 0.32, at=(x, -0.32, 1.35)) for x in [-1.0, 0.36]] + [icosphere(0.07, subdiv=1, at=(x, -0.33, 1.2)) for x in [-1.0, 0.36]] | mat("leaf_green", color=(0.30,0.62,0.40), roughness=0.85)
+planter = box(0.45, 0.16, 0.13, at=(-0.7, -0.5, 0), z0=0.04) | mat("wood", color=(0.55,0.38,0.26), roughness=0.85)
+leaf_planter = [icosphere(0.11, subdiv=1, at=(x, -0.5, 0.22)) for x in [-0.85, -0.7, -0.55]] | mat("leaf_green", color=(0.30,0.62,0.40), roughness=0.85)
+cable = tube([(0.77, 0.55, 0.88), (0.45, 0.5, 1.2), (-0.2, 0.75, 1.3), (-0.85, 0.8, 1.6)], r=0.012) | mat("asphalt", color=(0.17,0.17,0.22), roughness=0.8)

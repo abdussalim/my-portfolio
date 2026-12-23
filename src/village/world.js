@@ -33,14 +33,19 @@ const PITCH_MIN = 0.08;
 const PITCH_MAX = 0.95;
 
 const MOOD = {
-  dayTop: new THREE.Color('#58b0ff'),
-  dayBot: new THREE.Color('#e6f5ff'),
-  nightTop: new THREE.Color('#050a1f'),
-  nightBot: new THREE.Color('#1b2a5a'),
-  dayFog: new THREE.Color('#dff1ff'),
-  nightFog: new THREE.Color('#0f1a3a'),
-  sun: new THREE.Color('#ffe3b8'),
-  moon: new THREE.Color('#9fb6ff'),
+  // "day" is dusk over the city; night is the default mood
+  dayTop: new THREE.Color('#3b3a86'),
+  dayBot: new THREE.Color('#ff9f7e'),
+  nightTop: new THREE.Color('#07061a'),
+  nightBot: new THREE.Color('#2b2263'),
+  dayFog: new THREE.Color('#b98aa6'),
+  nightFog: new THREE.Color('#1d1946'),
+  sun: new THREE.Color('#ffb27a'),
+  moon: new THREE.Color('#9aa8ff'),
+  dayHemi: new THREE.Color('#ffd9c4'),
+  nightHemi: new THREE.Color('#7470e0'),
+  dayGround: new THREE.Color('#6d5f9e'),
+  nightGround: new THREE.Color('#3a2f6e'),
   daySea: new THREE.Color('#3cc5f8'),
   nightSea: new THREE.Color('#123a6b'),
 };
@@ -137,6 +142,7 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
       disposables.push(m.geometry);
     }
     disposables.push(mat, far);
+    g.visible = false; // the city model has its own skyline
     scene.add(g);
     return { g, mat, far };
   })();
@@ -174,6 +180,7 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
   );
   sea.rotation.x = -Math.PI / 2;
   sea.position.y = -5;
+  sea.visible = false; // the street far below the rooftops comes with the city model
   scene.add(sea);
 
   // ------------------------------------------------------------ life: petals, butterflies, fireflies
@@ -189,28 +196,26 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
       return t;
     };
     // drifting sakura petals in a box that follows the player
-    const np = quality.lowRes ? 45 : 90;
+    const np = quality.lowRes ? 70 : 140;
     const pp = new Float32Array(np * 3);
     const pv = [];
     for (let i = 0; i < np; i++) {
       pp.set([rnd(-12, 12), rnd(0, 7), rnd(-12, 12)], i * 3);
-      pv.push({ fall: rnd(0.25, 0.5), ph: rnd(0, 6.3), sw: rnd(0.4, 0.9) });
+      pv.push({ fall: rnd(6, 9), ph: rnd(0, 6.3), sw: rnd(0.4, 0.9) });
     }
     const pg = new THREE.BufferGeometry();
     pg.setAttribute('position', new THREE.BufferAttribute(pp, 3));
+    // light drizzle: thin bright streaks
     const petalTex = dot((g) => {
-      g.fillStyle = '#ffc6d9';
-      g.beginPath();
-      g.ellipse(16, 16, 13, 7, 0.6, 0, Math.PI * 2);
-      g.fill();
-      g.fillStyle = '#ffe6ef';
-      g.beginPath();
-      g.ellipse(13, 13, 6, 3, 0.6, 0, Math.PI * 2);
-      g.fill();
+      const gr = g.createLinearGradient(0, 0, 0, 32);
+      gr.addColorStop(0, 'rgba(200,220,255,0)');
+      gr.addColorStop(1, 'rgba(220,235,255,0.9)');
+      g.fillStyle = gr;
+      g.fillRect(15, 2, 2, 28);
     });
     const petals = new THREE.Points(
       pg,
-      new THREE.PointsMaterial({ map: petalTex, size: 0.16, transparent: true, alphaTest: 0.25, depthWrite: false }),
+      new THREE.PointsMaterial({ map: petalTex, size: 0.28, transparent: true, opacity: 0.55, depthWrite: false }),
     );
     scene.add(petals);
     // fireflies at night
@@ -226,9 +231,9 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
     fg.setAttribute('position', new THREE.BufferAttribute(fp, 3));
     const glowTex = dot((g) => {
       const gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
-      gr.addColorStop(0, 'rgba(255,250,190,1)');
-      gr.addColorStop(0.35, 'rgba(255,230,120,0.7)');
-      gr.addColorStop(1, 'rgba(255,220,90,0)');
+      gr.addColorStop(0, 'rgba(255,240,255,1)');
+      gr.addColorStop(0.35, 'rgba(255,120,210,0.6)');
+      gr.addColorStop(1, 'rgba(120,80,255,0)');
       g.fillStyle = gr;
       g.fillRect(0, 0, 32, 32);
     });
@@ -252,7 +257,7 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
     disposables.push(wingGeo);
     const bflies = [];
     const colors = ['#ffd166', '#ff8fab', '#9bf6ff', '#ffffff', '#cdb4db', '#ffb703'];
-    for (let i = 0; i < (quality.lowRes ? 4 : 7); i++) {
+    for (let i = 0; i < 0; i++) {
       const mat = new THREE.MeshBasicMaterial({ color: colors[i % colors.length], side: THREE.DoubleSide });
       disposables.push(mat);
       const g = new THREE.Group();
@@ -273,8 +278,8 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
         for (let i = 0; i < np; i++) {
           const v = pv[i];
           let y = a[i * 3 + 1] - v.fall * dt;
-          let x = a[i * 3] + (Math.sin(t * v.sw + v.ph) * 0.35 + 0.25) * dt;
-          let z = a[i * 3 + 2] + Math.cos(t * v.sw * 0.8 + v.ph) * 0.25 * dt;
+          let x = a[i * 3] + 0.35 * dt;
+          let z = a[i * 3 + 2] + 0.1 * dt;
           if (y < 0.02) y = rnd(5, 8);
           if (x - center.x > 12) x -= 24;
           else if (x - center.x < -12) x += 24;
@@ -285,11 +290,11 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
           a[i * 3 + 2] = z;
         }
         pg.attributes.position.needsUpdate = true;
-        petals.material.opacity = 1 - night * 0.6;
+        petals.material.opacity = 0.25 + night * 0.3;
         // fireflies
-        flies.visible = night > 0.05;
+        flies.visible = true;
         if (flies.visible) {
-          flies.material.opacity = night;
+          flies.material.opacity = 0.35 + night * 0.5;
           const f = fg.attributes.position.array;
           for (let i = 0; i < nf; i++) {
             const v = fv[i];
@@ -807,29 +812,30 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
   if (quality.bloom) {
     composer = new EffectComposer(renderer);
     composer.addPass(new RenderPass(scene, camera));
-    bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.1, 0.55, 0.9);
+    bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.1, 0.32, 0.92);
     composer.addPass(bloom);
     composer.addPass(new OutputPass());
   }
 
   // ------------------------------------------------------------ day / night
-  let night = false;
-  let mix = 0;
+  let night = true;
+  let mix = 1;
   function applyMood(m) {
     skyU.top.value.lerpColors(MOOD.dayTop, MOOD.nightTop, m);
     skyU.bot.value.lerpColors(MOOD.dayBot, MOOD.nightBot, m);
     scene.fog.color.lerpColors(MOOD.dayFog, MOOD.nightFog, m);
     sun.color.lerpColors(MOOD.sun, MOOD.moon, m);
-    sun.intensity = lerp(2.7, 0.5, m);
-    hemi.intensity = lerp(1.05, 0.35, m);
-    skyU.cloud.value = 1 - m * 0.85;
-    mountains.mat.color.set('#7fa3cf').lerp(MOOD.nightBot, m * 0.8);
-    mountains.far.color.set('#a9c3e2').lerp(MOOD.nightBot, m * 0.9);
-    sea.material.color.lerpColors(MOOD.daySea, MOOD.nightSea, m);
-    stars.material.opacity = m;
-    if (bloom) bloom.strength = lerp(0.1, 0.9, m);
-    toon('glow').emissiveIntensity = m * 1.6;
-    for (const t of liveGlow) if (t.userData.kind === 'glow') t.emissiveIntensity = m * 1.6;
+    sun.intensity = lerp(2.2, 0.8, m);
+    hemi.intensity = lerp(0.95, 0.7, m);
+    hemi.color.lerpColors(MOOD.dayHemi, MOOD.nightHemi, m);
+    hemi.groundColor.lerpColors(MOOD.dayGround, MOOD.nightGround, m);
+    skyU.cloud.value = lerp(0.7, 0.18, m);
+    stars.material.opacity = m * 0.55;
+    if (bloom) bloom.strength = lerp(0.25, 0.5, m);
+    // the city's lights are on at dusk too, just less bright
+    const glowI = lerp(0.65, 1.0, m);
+    toon('glow').emissiveIntensity = glowI;
+    for (const t of liveGlow) if (t.userData.kind === 'glow') t.emissiveIntensity = glowI;
   }
 
   // ------------------------------------------------------------ camera
@@ -1093,8 +1099,8 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
       for (const r of rollers) r.o.rotation[r.axis] += dt * r.s;
     }
     const blinkOn = reducedMotion || Math.sin(t * 3) > -0.2;
-    toon('blink').emissiveIntensity = blinkOn ? Math.max(1, mix * 1.6) : 0;
-    for (const m of liveGlow) if (m.userData.kind === 'blink') m.emissiveIntensity = blinkOn ? Math.max(1, mix * 1.6) : 0;
+    toon('blink').emissiveIntensity = blinkOn ? 1 : 0;
+    for (const m of liveGlow) if (m.userData.kind === 'blink') m.emissiveIntensity = blinkOn ? 1 : 0;
 
     placeLabels();
     if (composer) composer.render();
@@ -1112,7 +1118,7 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
   cameraGoal();
   camPos.copy(wantPos);
   camLook.copy(wantLook);
-  applyMood(0);
+  applyMood(1);
   start();
 
   const api = {

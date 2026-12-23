@@ -1,38 +1,59 @@
-# SobatPart — heavy-equipment spare-parts depot
-ground = box(2.4, 2.4, 0.06, z0=0) | bevel(vertical, 0.08) | mat("stone", color=(0.91,0.89,0.85), roughness=0.9)
-yard_line = box(0.05, 0.9, 0.012, at=[(-1.12,-0.6,0),(-0.52,-0.6,0)], z0=0.06) | mat("yellow", color=(0.98,0.80,0.08), roughness=0.45)
+# SobatPart — heavy-equipment spare-parts marketplace. Rooftop night city: stacked shipping-container parts shop
+# Signature: excavator-arm sculpture on the top container + a big rolling gear, parts crates out front.
+# Front faces -Y (plaza). Footprint x,y in [-1.2,1.2]. Neon: amber.
 
-# warehouse
-walls = box(1.5, 1.0, 0.78, at=(0,0.4,0), z0=0.06) | bevel(vertical, 0.03) | mat("cream", color=(0.98,0.95,0.88), roughness=0.8)
-plinth = box(1.54, 1.04, 0.1, at=(0,0.4,0), z0=0.06) | mat("mid", color=(0.65,0.71,0.79), roughness=0.7)
-roof = extrude2d([(-0.86,0),(0,0.38),(0.86,0),(0.86,0.06),(0,0.44),(-0.86,0.06)], -0.58, 0.58) | rot(90,0,0) | move(0,0.4,0.84) | mat("dark", color=(0.18,0.23,0.33), roughness=0.6)
-gable_fill = extrude2d([(-0.75,0),(0.75,0),(0,0.4)], -0.49, 0.49) | rot(90,0,0) | move(0,0.4,0.84) | mat("cream", color=(0.98,0.95,0.88), roughness=0.8)
-sign_band = box(1.56, 0.07, 0.17, at=(0,-0.115,0.7)) | bevel(vertical, 0.02) | mat("yellow", color=(0.98,0.80,0.08), roughness=0.45)
-sign_text = text3d("SOBATPART", height=0.1, depth=0.02) | rot(90,0,0) | align(x, center, 0) | align(z, center, 0.7) | align(y, max, -0.145) | mat("slate", color=(0.11,0.15,0.22), roughness=0.6)
+# --- deck pad on the rooftop
+deck = box(2.3, 2.1, 0.04, at=(0, 0.05, 0), z0=0) | bevel(vertical, 0.04) | mat("concreteDark", color=(0.24,0.25,0.32), roughness=0.9)
+hazard_line = box(0.6, 0.05, 0.006, at=[(-0.55, -0.82, 0), (0.55, -0.82, 0)], z0=0.04) | mat("paint_amber", color=(1.0,0.70,0.22), roughness=0.7)
 
-# roll-up shutter door
-shutter_frame = box(0.66, 0.05, 0.52, at=(-0.28,-0.105,0), z0=0.06) | mat("dark", color=(0.18,0.23,0.33), roughness=0.6)
-shutter = box(0.58, 0.04, 0.46, at=(-0.28,-0.125,0), z0=0.06) | mat("mid_metal", color=(0.65,0.71,0.79), metallic=0.4, roughness=0.45)
-shutter_slats = box(0.58, 0.03, 0.025, at=[(-0.28,-0.15,0.12 + i*0.07) for i in range(6)]) | mat("stone_metal", color=(0.91,0.89,0.85), metallic=0.3, roughness=0.5)
-shutter_box = cyl(0.045, 0.66, segs=12, axis=x, at=(-0.28,-0.14,0.6)) | mat("dark", color=(0.18,0.23,0.33), roughness=0.6)
-office_window = box(0.38, 0.03, 0.2, at=(0.38,-0.105,0.38)) | mat("glow_window", color=(0.54,0.84,1.0), emissive=(0.55,0.82,1.0), emissive_strength=1.5, roughness=0.2)
-side_windows = box(0.03, 0.18, 0.14, at=[(0.765,0.1 + i*0.3,0.5) for i in range(3)]) | mat("glow_window", color=(0.54,0.84,1.0), emissive=(0.55,0.82,1.0), emissive_strength=1.5, roughness=0.2)
+# --- lower container: the shop, with a cut-out lit counter opening
+_oc = box(1.1, 0.4, 0.66, at=(0.25, -0.17, 0), z0=0.14)
+container_low = box(2.0, 0.95, 0.95, at=(0.0, 0.33, 0), z0=0.04) | bevel(vertical, 0.02) | cut(_oc) | mat("rust", color=(0.55,0.33,0.26), roughness=0.85)
+ribs_low = [box(0.035, 0.03, 0.85, at=(x, -0.155, 0.5)) for x in [-0.92, -0.8, -0.68, -0.56, -0.44]] + [box(0.03, 0.035, 0.85, at=(1.015, y, 0.5)) for y in [0.0, 0.16, 0.32, 0.48, 0.64]] | mat("rustDark", color=(0.42,0.25,0.21), roughness=0.85)
+glow_window_warm = box(1.06, 0.03, 0.62, at=(0.25, 0.04, 0), z0=0.16) | mat("glow_window_warm", color=(1.0,0.80,0.45), emissive=(1.0,0.80,0.45), emissive_strength=1.4, roughness=0.3)
+counter = box(1.0, 0.2, 0.3, at=(0.25, -0.08, 0), z0=0.14) | bevel(vertical, 0.02) | mat("steel", color=(0.52,0.56,0.64), roughness=0.6)
+counter_top = box(1.08, 0.26, 0.04, at=(0.25, -0.1, 0), z0=0.44) | mat("wood", color=(0.55,0.38,0.26), roughness=0.85)
+shelf_parts = [cyl(0.05, 0.09, segs=10, axis=y, at=(x, 0.0, 0.62)) for x in [-0.15, 0.05, 0.25, 0.45, 0.65]] | mat("steel", color=(0.52,0.56,0.64), roughness=0.6)
+shutter_roll = cyl(0.06, 1.14, segs=12, axis=x, at=(0.25, -0.2, 0.86)) | mat("steel", color=(0.52,0.56,0.64), roughness=0.6)
+glow_lamps = [sphere(0.04, segs=10, at=(x, -0.25, 0.72)) for x in [-0.1, 0.25, 0.6]] | mat("glow_neon_amber", color=(1.0,0.70,0.22), emissive=(1.0,0.70,0.22), emissive_strength=2.5, roughness=0.3)
+lamp_cords = [cyl(0.008, 0.1, segs=5, at=(x, -0.25, 0), z0=0.76) for x in [-0.1, 0.25, 0.6]] | mat("asphalt", color=(0.17,0.17,0.22), roughness=0.8)
+side_door = box(0.36, 0.04, 0.6, at=(-0.7, -0.16, 0), z0=0.06) | mat("glow_window_cool", color=(0.62,0.82,1.0), emissive=(0.62,0.82,1.0), emissive_strength=1.2, roughness=0.3)
 
-# stacked crates
-crates = [box(0.22,0.22,0.2, at=(0.42,-0.42,0), z0=0.06), box(0.22,0.22,0.2, at=(0.66,-0.4,0), z0=0.06), box(0.2,0.2,0.18, at=(0.54,-0.42,0), z0=0.26), box(0.2,0.2,0.18, at=(0.84,-0.68,0), z0=0.06)] | mat("wood", color=(0.78,0.56,0.33), roughness=0.85)
-crate_straps = [box(0.23,0.23,0.03, at=(0.42,-0.42,0.16)), box(0.23,0.23,0.03, at=(0.66,-0.4,0.16)), box(0.21,0.21,0.03, at=(0.54,-0.42,0.35)), box(0.21,0.21,0.03, at=(0.84,-0.68,0.15))] | mat("woodDark", color=(0.43,0.28,0.19), roughness=0.85)
+# --- neon sign on the lower container fascia, raised above the shop
+sign_board = box(1.3, 0.06, 0.28, at=(0.3, -0.2, 1.1)) | bevel(vertical, 0.02) | mat("signBoard", color=(0.09,0.09,0.13), roughness=0.8)
+sign_text = text3d("SOBATPART", height=0.16, depth=0.04) | rot(90, 0, 0) | align(x, center, 0.3) | align(z, center, 1.1) | align(y, max, -0.225) | mat("glow_neon_amber", color=(1.0,0.70,0.22), emissive=(1.0,0.70,0.22), emissive_strength=2.5, roughness=0.3)
+sign_tube = tube([(-0.32, -0.24, 0.98), (0.92, -0.24, 0.98), (0.92, -0.24, 1.22), (-0.32, -0.24, 1.22)], r=0.016, closed=true) | mat("glow_neon_cyan", color=(0.22,0.90,0.95), emissive=(0.22,0.90,0.95), emissive_strength=2.5, roughness=0.3)
+sign_legs = box(0.04, 0.04, 0.24, at=[(-0.2, -0.19, 0.93), (0.8, -0.19, 0.93)]) | mat("steel", color=(0.52,0.56,0.64), roughness=0.6)
 
-# mini excavator (faces -Y, toward the street)
-exc_tracks = [box(0.12, 0.5, 0.12, at=(-0.96,-0.55,0), z0=0.06), box(0.12, 0.5, 0.12, at=(-0.68,-0.55,0), z0=0.06)] | bevel(vertical, 0.04, segs=2) | mat("slate_track", color=(0.11,0.15,0.22), roughness=0.8)
-exc_body = box(0.38, 0.4, 0.16, at=(-0.82,-0.5,0), z0=0.18) | bevel(vertical, 0.04) | mat("yellow", color=(0.98,0.80,0.08), roughness=0.45)
-exc_cab = box(0.2, 0.2, 0.24, at=(-0.90,-0.6,0), z0=0.34) | bevel(vertical, 0.03) | mat("yellow", color=(0.98,0.80,0.08), roughness=0.45)
-exc_glass = [box(0.16, 0.02, 0.15, at=(-0.90,-0.705,0.48)), box(0.02, 0.15, 0.15, at=(-1.01,-0.6,0.48)), box(0.02, 0.15, 0.15, at=(-0.79,-0.6,0.48))] | mat("glow_cab", color=(0.54,0.84,1.0), emissive=(0.5,0.8,1.0), emissive_strength=1.2, roughness=0.2)
-exc_counterweight = box(0.36, 0.1, 0.14, at=(-0.82,-0.27,0), z0=0.2) | mat("dark", color=(0.18,0.23,0.33), roughness=0.6)
-exc_boom = tube([(-0.72,-0.62,0.32),(-0.72,-0.82,0.62),(-0.72,-1.0,0.5),(-0.72,-1.06,0.3)], r=0.045) | mat("yellow", color=(0.98,0.80,0.08), roughness=0.45)
-exc_bucket = extrude2d([(0,0),(0.18,0.0),(0.2,0.16),(0.05,0.13)], -0.1, 0.1) | rot(90,0,90) | move(-0.72,-1.1,0.1) | mat("dark_metal", color=(0.18,0.23,0.33), metallic=0.5, roughness=0.5)
+# --- upper container: office, offset back-left
+container_up = box(1.5, 0.85, 0.8, at=(-0.3, 0.5, 0), z0=0.99) | bevel(vertical, 0.02) | mat("steelBlue", color=(0.30,0.36,0.46), roughness=0.8)
+ribs_up = [box(0.03, 0.035, 0.7, at=(-1.055, y, 1.39)) for y in [0.2, 0.36, 0.52, 0.68, 0.84]] | mat("tile", color=(0.30,0.33,0.42), roughness=0.8)
+glow_window_cool = box(1.1, 0.03, 0.26, at=(-0.35, 0.065, 1.5)) | mat("glow_window_cool", color=(0.62,0.82,1.0), emissive=(0.62,0.82,1.0), emissive_strength=1.3, roughness=0.3)
+window_bars = [box(0.035, 0.05, 0.3, at=(x, 0.06, 1.5)) for x in [-0.72, -0.35, 0.02]] | mat("tile", color=(0.30,0.33,0.42), roughness=0.8)
 
-# Kubernetes server racks
-racks = [box(0.2, 0.24, 0.56, at=(0.98,0.0,0), z0=0.06), box(0.2, 0.24, 0.56, at=(0.98,0.3,0), z0=0.06)] | bevel(vertical, 0.02) | mat("slate_rack", color=(0.11,0.15,0.22), roughness=0.5)
-rack_leds = [box(0.14, 0.02, 0.025, at=(0.98, -0.125, 0.16 + i*0.09)) for i in range(5)] + [box(0.14, 0.02, 0.025, at=(0.98, 0.175, 0.16 + i*0.09)) for i in range(5)] | mat("glow_led", color=(0.2,0.95,0.55), emissive=(0.2,1.0,0.55), emissive_strength=2.5)
-rack_leds_side = [box(0.02, 0.16, 0.025, at=(1.085, 0.0, 0.16 + i*0.09)) for i in range(5)] + [box(0.02, 0.16, 0.025, at=(1.085, 0.3, 0.16 + i*0.09)) for i in range(5)] | mat("glow_led_blue", color=(0.48,0.71,1.0), emissive=(0.4,0.7,1.0), emissive_strength=2.5)
-anim_spin_k8s = cyl(0.09, 0.03, segs=7, at=(0.98,0.15,0), z0=0.66) | cut(cyl(0.05, 0.1, segs=7, at=(0.98,0.15,0.66))) | mat("cobalt", color=(0.17,0.39,0.94), roughness=0.4)
+# --- signature: excavator-arm sculpture on the upper container
+arm_base = cyl(0.2, 0.1, segs=16, at=(-0.55, 0.55, 0), z0=1.79) | mat("asphalt", color=(0.17,0.17,0.22), roughness=0.8)
+arm_house = box(0.34, 0.3, 0.2, at=(-0.55, 0.6, 0), z0=1.89) | bevel(vertical, 0.04) | mat("paint_amber", color=(1.0,0.70,0.22), roughness=0.7)
+arm_boom = tube([(-0.52, 0.5, 2.0), (-0.48, 0.3, 2.6), (-0.45, 0.12, 2.85)], r=0.06) | mat("paint_amber", color=(1.0,0.70,0.22), roughness=0.7)
+arm_stick = tube([(-0.45, 0.12, 2.85), (-0.42, -0.05, 2.5)], r=0.045) | mat("paint_amber", color=(1.0,0.70,0.22), roughness=0.7)
+arm_piston = tube([(-0.53, 0.55, 2.08), (-0.47, 0.25, 2.5)], r=0.025) | mat("steel", color=(0.52,0.56,0.64), roughness=0.6)
+arm_bucket = extrude2d([(0, 0), (0.2, 0.02), (0.22, 0.2), (0.06, 0.16)], -0.13, 0.13) | rot(90, 0, 90) | move(-0.42, -0.1, 2.3) | mat("asphalt", color=(0.17,0.17,0.22), roughness=0.8)
+glow_bucket_teeth = [box(0.035, 0.05, 0.04, at=(-0.42 + d, -0.13, 2.3)) for d in [-0.08, 0.0, 0.08]] | mat("glow_neon_amber", color=(1.0,0.70,0.22), emissive=(1.0,0.70,0.22), emissive_strength=2.0, roughness=0.3)
+
+# --- signature: big gear standing on the lower roof, rolling around the Y axis
+anim_roll_y_gear = gear(14, module=0.045, h=0.07, bore=0.06) | rot(90, 0, 0) | move(0.78, 0.55, 1.45) | mat("steel", color=(0.52,0.56,0.64), roughness=0.55, metallic=0.3)
+gear_stand = [box(0.05, 0.05, 0.42, at=(0.78, y, 0), z0=0.99) for y in [0.47, 0.63]] + [cyl(0.035, 0.22, segs=10, axis=y, at=(0.78, 0.55, 1.45))] | mat("asphalt", color=(0.17,0.17,0.22), roughness=0.8)
+
+# --- parts crates out front (left), strapped
+crates = [box(0.3, 0.28, 0.26, at=(-0.82, -0.5, 0), z0=0.04), box(0.26, 0.26, 0.24, at=(-0.5, -0.56, 0), z0=0.04), box(0.26, 0.24, 0.22, at=(-0.78, -0.48, 0), z0=0.3)] | mat("wood", color=(0.55,0.38,0.26), roughness=0.85)
+crate_straps = [box(0.31, 0.29, 0.03, at=(-0.82, -0.5, 0.17)), box(0.27, 0.27, 0.03, at=(-0.5, -0.56, 0.16)), box(0.27, 0.25, 0.03, at=(-0.78, -0.48, 0.41))] | mat("asphalt", color=(0.17,0.17,0.22), roughness=0.8)
+glow_crate_tags = [box(0.12, 0.02, 0.07, at=(-0.82, -0.645, 0.1)), box(0.1, 0.02, 0.06, at=(-0.5, -0.695, 0.1))] | mat("glow_neon_lime", color=(0.62,1.0,0.35), emissive=(0.62,1.0,0.35), emissive_strength=2.0, roughness=0.3)
+hydraulic = [cyl(0.05, 0.4, segs=12, axis=x, at=(0.85, -0.6, 0.09)), cyl(0.05, 0.4, segs=12, axis=x, at=(0.85, -0.6, 0.19))] | mat("steel", color=(0.52,0.56,0.64), roughness=0.6)
+
+# --- rooftop details: AC with fan, antenna with blinking tip, cable
+ac_unit = box(0.34, 0.3, 0.2, at=(0.12, 0.7, 0), z0=1.79) | bevel(vertical, 0.02) | mat("steel", color=(0.52,0.56,0.64), roughness=0.6)
+anim_spin_fan = [box(0.24, 0.05, 0.015), box(0.05, 0.24, 0.015)] | move(0.12, 0.7, 2.0) | mat("asphalt", color=(0.17,0.17,0.22), roughness=0.8)
+antenna = cyl(0.02, 0.7, segs=8, at=(-0.95, 0.82, 0), z0=1.79) | mat("steel", color=(0.52,0.56,0.64), roughness=0.6)
+glow_blink_tip = sphere(0.04, segs=10, at=(-0.95, 0.82, 2.51)) | mat("glow_blink_red", color=(1.0,0.30,0.30), emissive=(1.0,0.30,0.30), emissive_strength=3.0, roughness=0.3)
+cable = tube([(0.12, 0.86, 1.85), (0.3, 0.95, 1.6), (0.4, 0.95, 1.0)], r=0.012) | mat("asphalt", color=(0.17,0.17,0.22), roughness=0.8)
+water_puddle = cyl(0.24, 0.004, segs=20, z0=0.041) | scale(1.5, 1, 1) | move(0.3, -0.75, 0) | mat("water_puddle", color=(0.30,0.36,0.55,0.8), alpha=0.8, roughness=0.1)
