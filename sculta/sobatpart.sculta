@@ -1,59 +1,140 @@
-# SobatPart — heavy-equipment spare-parts marketplace. Rooftop night city: stacked shipping-container parts shop
-# Signature: excavator-arm sculpture on the top container + a big rolling gear, parts crates out front.
-# Front faces -Y (plaza). Footprint x,y in [-1.2,1.2]. Neon: amber.
+# SobatPart — heavy-equipment spare-parts marketplace. Misty cliff-island hamlet: timber parts barn with a slate
+# gable facing the path; signature: the big iron gear turning in the gable and a yellow mini excavator with its
+# arm raised, parts crates and a lit parts counter at the open barn door.
+# Front faces -Y (path). Footprint x,y in [-1.2,1.2], height ~2.0.
 
-# --- deck pad on the rooftop
-deck = box(2.3, 2.1, 0.04, at=(0, 0.05, 0), z0=0) | bevel(vertical, 0.04) | mat("concreteDark", color=(0.24,0.25,0.32), roughness=0.9)
-hazard_line = box(0.6, 0.05, 0.006, at=[(-0.55, -0.82, 0), (0.55, -0.82, 0)], z0=0.04) | mat("paint_amber", color=(1.0,0.70,0.22), roughness=0.7)
+# ---- shared cliff-hamlet kit (same block in all nine project buildings; palette from CLIFF-STYLE.md)
+def m_plaster(p) = p | mat("plaster", color=(0.94,0.91,0.84), roughness=0.9)
+def m_wood(p) = p | mat("wood", color=(0.66,0.48,0.32), roughness=0.85)
+def m_woodDark(p) = p | mat("woodDark", color=(0.40,0.28,0.20), roughness=0.85)
+def m_stone(p) = p | mat("stone", color=(0.80,0.78,0.73), roughness=0.9)
+def m_cliff(p) = p | mat("cliff", color=(0.62,0.58,0.55), roughness=0.95)
+def m_cliffWarm(p) = p | mat("cliffWarm", color=(0.74,0.64,0.54), roughness=0.95)
+def m_rope(p) = p | mat("rope", color=(0.80,0.70,0.52), roughness=0.9)
+def m_earth(p) = p | mat("earth", color=(0.58,0.45,0.34), roughness=0.95)
+def m_teal(p) = p | mat("roofTeal", color=(0.27,0.50,0.56), roughness=0.8)
+def m_slate(p) = p | mat("roofSlate", color=(0.30,0.34,0.42), roughness=0.8)
+def m_red(p) = p | mat("roofRed", color=(0.72,0.33,0.28), roughness=0.8)
+def m_window(p) = p | mat("glow_window_warm", color=(1.0,0.80,0.45), emissive=(1.0,0.80,0.45), emissive_strength=1.4, roughness=0.6)
+def m_lantern(p) = p | mat("glow_lantern", color=(1.0,0.78,0.45), emissive=(1.0,0.78,0.45), emissive_strength=2.2, roughness=0.6)
+def m_cream(p) = p | mat("signCream", color=(0.94,0.91,0.84), roughness=0.8)
+def m_leaf(p) = p | mat("leaf_bush", color=(0.36,0.58,0.38), roughness=0.9)
+def m_leafLight(p) = p | mat("leaf_grass", color=(0.60,0.82,0.50), roughness=0.9)
+def m_water(p) = p | mat("water_barrel", color=(0.45,0.78,0.92), roughness=0.3)
 
-# --- lower container: the shop, with a cut-out lit counter opening
-_oc = box(1.1, 0.4, 0.66, at=(0.25, -0.17, 0), z0=0.14)
-container_low = box(2.0, 0.95, 0.95, at=(0.0, 0.33, 0), z0=0.04) | bevel(vertical, 0.02) | cut(_oc) | mat("rust", color=(0.55,0.33,0.26), roughness=0.85)
-ribs_low = [box(0.035, 0.03, 0.85, at=(x, -0.155, 0.5)) for x in [-0.92, -0.8, -0.68, -0.56, -0.44]] + [box(0.03, 0.035, 0.85, at=(1.015, y, 0.5)) for y in [0.0, 0.16, 0.32, 0.48, 0.64]] | mat("rustDark", color=(0.42,0.25,0.21), roughness=0.85)
-glow_window_warm = box(1.06, 0.03, 0.62, at=(0.25, 0.04, 0), z0=0.16) | mat("glow_window_warm", color=(1.0,0.80,0.45), emissive=(1.0,0.80,0.45), emissive_strength=1.4, roughness=0.3)
-counter = box(1.0, 0.2, 0.3, at=(0.25, -0.08, 0), z0=0.14) | bevel(vertical, 0.02) | mat("steel", color=(0.52,0.56,0.64), roughness=0.6)
-counter_top = box(1.08, 0.26, 0.04, at=(0.25, -0.1, 0), z0=0.44) | mat("wood", color=(0.55,0.38,0.26), roughness=0.85)
-shelf_parts = [cyl(0.05, 0.09, segs=10, axis=y, at=(x, 0.0, 0.62)) for x in [-0.15, 0.05, 0.25, 0.45, 0.65]] | mat("steel", color=(0.52,0.56,0.64), roughness=0.6)
-shutter_roll = cyl(0.06, 1.14, segs=12, axis=x, at=(0.25, -0.2, 0.86)) | mat("steel", color=(0.52,0.56,0.64), roughness=0.6)
-glow_lamps = [sphere(0.04, segs=10, at=(x, -0.25, 0.72)) for x in [-0.1, 0.25, 0.6]] | mat("glow_neon_amber", color=(1.0,0.70,0.22), emissive=(1.0,0.70,0.22), emissive_strength=2.5, roughness=0.3)
-lamp_cords = [cyl(0.008, 0.1, segs=5, at=(x, -0.25, 0), z0=0.76) for x in [-0.1, 0.25, 0.6]] | mat("asphalt", color=(0.17,0.17,0.22), roughness=0.8)
-side_door = box(0.36, 0.04, 0.6, at=(-0.7, -0.16, 0), z0=0.06) | mat("glow_window_cool", color=(0.62,0.82,1.0), emissive=(0.62,0.82,1.0), emissive_strength=1.2, roughness=0.3)
+# roofs. gable(): ridge along X, span w (y, eaves included), length d (x), rise h, slab t; eave underside at z=-t
+def gable(w, d, h, t) = extrude2d([(-w/2,0),(0,h),(w/2,0),(w/2,-t),(0,h-t*1.4),(-w/2,-t)], -d/2, d/2) | rot(90,0,0) | rot(0,0,90)
+# gable_y(): same with the ridge along Y, so the gable end faces the front
+def gable_y(w, d, h, t) = extrude2d([(-w/2,0),(0,h),(w/2,0),(w/2,-t),(0,h-t*1.4),(-w/2,-t)], -d/2, d/2) | rot(90,0,0)
+# wall infill under a gable roof of span W and rise h, for a wall span w and depth d (ridge along X / along Y)
+def gable_fill(w, d, W, h, t) = extrude2d([(-w/2,0),(w/2,0),(w/2,-t+(h-t*0.4)*(1-w/W)),(0,h-t*1.4),(-w/2,-t+(h-t*0.4)*(1-w/W))], -d/2, d/2) | rot(90,0,0) | rot(0,0,90)
+def gable_fill_y(w, d, W, h, t) = extrude2d([(-w/2,0),(w/2,0),(w/2,-t+(h-t*0.4)*(1-w/W)),(0,h-t*1.4),(-w/2,-t+(h-t*0.4)*(1-w/W))], -d/2, d/2) | rot(90,0,0)
+def hip(w, d, h, k) = cone(0.7071, 0.7071*k, h, segs=4) | rot(0,0,45) | scale(w, d, 1) | align_z0(0)
 
-# --- neon sign on the lower container fascia, raised above the shop
-sign_board = box(1.3, 0.06, 0.28, at=(0.3, -0.2, 1.1)) | bevel(vertical, 0.02) | mat("signBoard", color=(0.09,0.09,0.13), roughness=0.8)
-sign_text = text3d("SOBATPART", height=0.16, depth=0.04) | rot(90, 0, 0) | align(x, center, 0.3) | align(z, center, 1.1) | align(y, max, -0.225) | mat("glow_neon_amber", color=(1.0,0.70,0.22), emissive=(1.0,0.70,0.22), emissive_strength=2.5, roughness=0.3)
-sign_tube = tube([(-0.32, -0.24, 0.98), (0.92, -0.24, 0.98), (0.92, -0.24, 1.22), (-0.32, -0.24, 1.22)], r=0.016, closed=true) | mat("glow_neon_cyan", color=(0.22,0.90,0.95), emissive=(0.22,0.90,0.95), emissive_strength=2.5, roughness=0.3)
-sign_legs = box(0.04, 0.04, 0.24, at=[(-0.2, -0.19, 0.93), (0.8, -0.19, 0.93)]) | mat("steel", color=(0.52,0.56,0.64), roughness=0.6)
+# name sign: two short posts and a beam with a little roof cap, board hung below on two rope lines
+def sign_posts(cx, cy, w, H) = [box(0.07, 0.07, H, at=(cx + s*(w/2 + 0.07), cy, 0), z0=0) | bevel(vertical, 0.015) for s in [-1, 1]] + [box(w + 0.3, 0.08, 0.07, at=(cx, cy, H - 0.035))]
+def sign_cap(cx, cy, w, H) = gable(0.2, w + 0.42, 0.08, 0.03) | move(cx, cy, H + 0.03)
+def sign_ropes(cx, cy, zc, w, h, H) = [cyl(0.009, H - 0.07 - zc - h/2 + 0.02, segs=6, at=(cx + s*(w/2 - 0.08), cy, 0), z0=zc + h/2 - 0.01) for s in [-1, 1]]
+def sign_board(cx, cy, zc, w, h) = box(w, 0.05, h, at=(cx, cy, zc)) | bevel(vertical, 0.02)
+def sign_rim(cx, cy, zc, w, h) = box(w + 0.05, 0.035, h + 0.05, at=(cx, cy + 0.02, zc)) | bevel(vertical, 0.015)
+def sign_text(name, cx, cy, zc, th) = text3d(name, height=th, depth=0.03) | rot(90, 0, 0) | align(x, center, cx) | align(z, center, zc) | align(y, max, cy - 0.02)
 
-# --- upper container: office, offset back-left
-container_up = box(1.5, 0.85, 0.8, at=(-0.3, 0.5, 0), z0=0.99) | bevel(vertical, 0.02) | mat("steelBlue", color=(0.30,0.36,0.46), roughness=0.8)
-ribs_up = [box(0.03, 0.035, 0.7, at=(-1.055, y, 1.39)) for y in [0.2, 0.36, 0.52, 0.68, 0.84]] | mat("tile", color=(0.30,0.33,0.42), roughness=0.8)
-glow_window_cool = box(1.1, 0.03, 0.26, at=(-0.35, 0.065, 1.5)) | mat("glow_window_cool", color=(0.62,0.82,1.0), emissive=(0.62,0.82,1.0), emissive_strength=1.3, roughness=0.3)
-window_bars = [box(0.035, 0.05, 0.3, at=(x, 0.06, 1.5)) for x in [-0.72, -0.35, 0.02]] | mat("tile", color=(0.30,0.33,0.42), roughness=0.8)
+# paper lantern hanging from z=ztop, body centred at (px,py,pz)
+def lantern(px, py, pz) = cyl(0.055, 0.12, segs=8, at=(px, py, pz)) | smooth(angle=50)
+def lantern_caps(px, py, pz, ztop) = [cyl(0.042, 0.025, segs=8, at=(px, py, 0), z0=pz + 0.055), cyl(0.042, 0.025, segs=8, at=(px, py, 0), z0=pz - 0.08), cyl(0.006, ztop - pz - 0.075, segs=4, at=(px, py, 0), z0=pz + 0.075)]
 
-# --- signature: excavator-arm sculpture on the upper container
-arm_base = cyl(0.2, 0.1, segs=16, at=(-0.55, 0.55, 0), z0=1.79) | mat("asphalt", color=(0.17,0.17,0.22), roughness=0.8)
-arm_house = box(0.34, 0.3, 0.2, at=(-0.55, 0.6, 0), z0=1.89) | bevel(vertical, 0.04) | mat("paint_amber", color=(1.0,0.70,0.22), roughness=0.7)
-arm_boom = tube([(-0.52, 0.5, 2.0), (-0.48, 0.3, 2.6), (-0.45, 0.12, 2.85)], r=0.06) | mat("paint_amber", color=(1.0,0.70,0.22), roughness=0.7)
-arm_stick = tube([(-0.45, 0.12, 2.85), (-0.42, -0.05, 2.5)], r=0.045) | mat("paint_amber", color=(1.0,0.70,0.22), roughness=0.7)
-arm_piston = tube([(-0.53, 0.55, 2.08), (-0.47, 0.25, 2.5)], r=0.025) | mat("steel", color=(0.52,0.56,0.64), roughness=0.6)
-arm_bucket = extrude2d([(0, 0), (0.2, 0.02), (0.22, 0.2), (0.06, 0.16)], -0.13, 0.13) | rot(90, 0, 90) | move(-0.42, -0.1, 2.3) | mat("asphalt", color=(0.17,0.17,0.22), roughness=0.8)
-glow_bucket_teeth = [box(0.035, 0.05, 0.04, at=(-0.42 + d, -0.13, 2.3)) for d in [-0.08, 0.0, 0.08]] | mat("glow_neon_amber", color=(1.0,0.70,0.22), emissive=(1.0,0.70,0.22), emissive_strength=2.0, roughness=0.3)
+# prayer-flag string from a to b (sagging); k picks every third flag so each colour is its own part
+def flag_at(xa, ya, za, xb, yb, zb, t) = extrude2d([(-0.035,0),(0.035,0),(0,-0.085)], 0, 0.008) | rot(90,0,0) | rot(0,0,atan2(yb-ya, xb-xa)*180/pi) | move(xa+(xb-xa)*t, ya+(yb-ya)*t, za+(zb-za)*t-0.08*sin(pi*t))
+def flags(xa, ya, za, xb, yb, zb, k, n) = [flag_at(xa, ya, za, xb, yb, zb, (3*i + k + 0.5)/n) for i in range(n // 3)]
+def flag_line(xa, ya, za, xb, yb, zb) = tube([(xa+(xb-xa)*t, ya+(yb-ya)*t, za+(zb-za)*t-0.08*sin(pi*t)) for t in [0, 0.2, 0.4, 0.6, 0.8, 1]], r=0.007, segs=6)
 
-# --- signature: big gear standing on the lower roof, rolling around the Y axis
-anim_roll_y_gear = gear(14, module=0.045, h=0.07, bore=0.06) | rot(90, 0, 0) | move(0.78, 0.55, 1.45) | mat("steel", color=(0.52,0.56,0.64), roughness=0.55, metallic=0.3)
-gear_stand = [box(0.05, 0.05, 0.42, at=(0.78, y, 0), z0=0.99) for y in [0.47, 0.63]] + [cyl(0.035, 0.22, segs=10, axis=y, at=(0.78, 0.55, 1.45))] | mat("asphalt", color=(0.17,0.17,0.22), roughness=0.8)
+# island touches
+def pot(px, py, r) = cone(r*0.78, r, r*1.4, segs=10, at=(px, py, 0)) | align_z0(0)
+def pot_plant(px, py, r) = icosphere(r*1.25, subdiv=1, at=(px, py, r*2.0)) | smooth(angle=80)
+def logs(px, py) = [cyl(0.036, 0.34, segs=8, axis=x, at=(px, py + dy, dz)) for (dy, dz) in [(-0.075,0.036),(0,0.036),(0.075,0.036),(-0.037,0.1),(0.037,0.1),(0,0.164)]]
+def barrel(px, py) = cyl(0.1, 0.26, segs=12, at=(px, py, 0), z0=0) | cut(cyl(0.082, 0.2, segs=12, at=(px, py, 0), z0=0.2)) | smooth(angle=40)
+def barrel_bands(px, py) = [cyl(0.106, 0.03, segs=12, at=(px, py, 0), z0=z) for z in [0.04, 0.19]]
+def barrel_water(px, py) = cyl(0.084, 0.04, segs=12, at=(px, py, 0), z0=0.19)
+def chime(px, py, pz) = [cyl(0.04, 0.018, segs=8, at=(px, py, 0), z0=pz), cyl(0.005, 0.06, segs=4, at=(px, py, 0), z0=pz + 0.015)] + [cyl(0.008, 0.1 + 0.03*(i % 2), segs=4, at=(px + 0.025*cos(i*pi/2), py + 0.025*sin(i*pi/2), 0), z0=pz - 0.1 - 0.03*(i % 2)) for i in range(4)]
+def stones(pts) = [cyl(r, 0.025, segs=8, at=(px, py, 0), z0=0) for (px, py, r) in pts]
+# ---- end kit
 
-# --- parts crates out front (left), strapped
-crates = [box(0.3, 0.28, 0.26, at=(-0.82, -0.5, 0), z0=0.04), box(0.26, 0.26, 0.24, at=(-0.5, -0.56, 0), z0=0.04), box(0.26, 0.24, 0.22, at=(-0.78, -0.48, 0), z0=0.3)] | mat("wood", color=(0.55,0.38,0.26), roughness=0.85)
-crate_straps = [box(0.31, 0.29, 0.03, at=(-0.82, -0.5, 0.17)), box(0.27, 0.27, 0.03, at=(-0.5, -0.56, 0.16)), box(0.27, 0.25, 0.03, at=(-0.78, -0.48, 0.41))] | mat("asphalt", color=(0.17,0.17,0.22), roughness=0.8)
-glow_crate_tags = [box(0.12, 0.02, 0.07, at=(-0.82, -0.645, 0.1)), box(0.1, 0.02, 0.06, at=(-0.5, -0.695, 0.1))] | mat("glow_neon_lime", color=(0.62,1.0,0.35), emissive=(0.62,1.0,0.35), emissive_strength=2.0, roughness=0.3)
-hydraulic = [cyl(0.05, 0.4, segs=12, axis=x, at=(0.85, -0.6, 0.09)), cyl(0.05, 0.4, segs=12, axis=x, at=(0.85, -0.6, 0.19))] | mat("steel", color=(0.52,0.56,0.64), roughness=0.6)
+# --- barn
+_hx = 0.12
+_hy = 0.36
+_fy = _hy - 0.55
+foundation = m_stone(box(1.42, 1.22, 0.14, at=(_hx, _hy, 0), z0=0) | bevel(vertical, 0.04))
+walls = m_plaster(box(1.3, 1.1, 0.9, at=(_hx, _hy, 0), z0=0.14))
+gable_walls = m_wood(gable_fill_y(1.3, 1.1, 1.7, 0.72, 0.05) | move(_hx, _hy, 1.04))
+roof = m_slate(gable_y(1.7, 1.42, 0.72, 0.05) | move(_hx, _hy, 1.04))
+roof_ridge = m_woodDark(box(0.1, 1.48, 0.06, at=(_hx, _hy, 0), z0=1.72))
+frame = m_woodDark([box(1.36, 1.16, 0.08, at=(_hx, _hy, 0), z0=0.98)]
+  + [box(0.08, 0.08, 0.9, at=(_hx + sx*0.65, _hy + sy*0.55, 0), z0=0.14) for (sx, sy) in [(1,1),(1,-1),(-1,1),(-1,-1)]]
+  + [box(0.06, 0.06, 0.84, at=(_hx + sx*0.66, _hy, 0), z0=0.14) for sx in [-1, 1]])
+barn_door_light = m_window(box(0.66, 0.03, 0.62, at=(_hx, _fy - 0.005, 0), z0=0.14))
+glow_window_warm = m_window([box(0.03, 0.22, 0.22, at=(_hx + 0.665, _hy + dy, 0.58)) for dy in [-0.27, 0.27]] + [box(0.03, 0.22, 0.22, at=(_hx - 0.665, _hy + 0.27, 0.58))])
+window_frames = m_wood([box(0.035, 0.27, 0.27, at=(_hx + 0.66, _hy + dy, 0.58)) for dy in [-0.27, 0.27]] + [box(0.035, 0.27, 0.27, at=(_hx - 0.66, _hy + 0.27, 0.58))])
+door_frame = m_woodDark([box(0.07, 0.06, 0.66, at=(_hx + dx, _fy - 0.02, 0), z0=0.14) for dx in [-0.36, 0.36]] + [box(0.8, 0.06, 0.07, at=(_hx, _fy - 0.02, 0.8))])
+barn_doors = m_wood([box(0.28, 0.04, 0.62, at=(_hx + dx, _fy - 0.05, 0), z0=0.15) for dx in [-0.52, 0.52]])
+door_braces = m_woodDark([box(0.035, 0.03, 0.64) | rot(0, s*24, 0) | move(_hx + s*0.52, _fy - 0.075, 0.46) for s in [-1, 1]]
+  + [box(0.28, 0.03, 0.04, at=(_hx + s*0.52, _fy - 0.075, 0.22)) for s in [-1, 1]] + [box(0.28, 0.03, 0.04, at=(_hx + s*0.52, _fy - 0.075, 0.71)) for s in [-1, 1]])
 
-# --- rooftop details: AC with fan, antenna with blinking tip, cable
-ac_unit = box(0.34, 0.3, 0.2, at=(0.12, 0.7, 0), z0=1.79) | bevel(vertical, 0.02) | mat("steel", color=(0.52,0.56,0.64), roughness=0.6)
-anim_spin_fan = [box(0.24, 0.05, 0.015), box(0.05, 0.24, 0.015)] | move(0.12, 0.7, 2.0) | mat("asphalt", color=(0.17,0.17,0.22), roughness=0.8)
-antenna = cyl(0.02, 0.7, segs=8, at=(-0.95, 0.82, 0), z0=1.79) | mat("steel", color=(0.52,0.56,0.64), roughness=0.6)
-glow_blink_tip = sphere(0.04, segs=10, at=(-0.95, 0.82, 2.51)) | mat("glow_blink_red", color=(1.0,0.30,0.30), emissive=(1.0,0.30,0.30), emissive_strength=3.0, roughness=0.3)
-cable = tube([(0.12, 0.86, 1.85), (0.3, 0.95, 1.6), (0.4, 0.95, 1.0)], r=0.012) | mat("asphalt", color=(0.17,0.17,0.22), roughness=0.8)
-water_puddle = cyl(0.24, 0.004, segs=20, z0=0.041) | scale(1.5, 1, 1) | move(0.3, -0.75, 0) | mat("water_puddle", color=(0.30,0.36,0.55,0.8), alpha=0.8, roughness=0.1)
+# parts counter in the doorway, with small gears and bolts on it
+counter = m_wood(box(0.62, 0.2, 0.3, at=(_hx, _fy - 0.14, 0), z0=0.0) | bevel(vertical, 0.02))
+counter_top = m_woodDark(box(0.68, 0.26, 0.04, at=(_hx, _fy - 0.14, 0), z0=0.3))
+counter_parts = [cyl(0.075, 0.035, segs=10, axis=y, at=(_hx - 0.18, _fy - 0.16, 0.43)), cyl(0.06, 0.035, segs=10, axis=y, at=(_hx + 0.02, _fy - 0.16, 0.41)), cyl(0.04, 0.06, segs=8, at=(_hx + 0.2, _fy - 0.14, 0), z0=0.34)] | mat("iron", color=(0.45,0.43,0.45), roughness=0.7)
+
+# --- signature: big iron gear turning in the front gable (rolls about the front axis)
+anim_roll_y_gear = gear(12, m=0.034, h=0.05, bore=0.06) | rot(90, 0, 0) | move(_hx, _fy - 0.04, 1.36) | mat("iron", color=(0.45,0.43,0.45), roughness=0.7)
+  | add(m_woodDark(cyl(0.05, 0.08, segs=10, axis=y, at=(_hx, _fy - 0.04, 1.36))))
+  | pivot("center")
+gear_axle = m_woodDark(box(0.06, 0.06, 0.06, at=(_hx, _fy + 0.0, 1.36)))
+
+# --- signature: yellow mini excavator, arm raised toward the path
+_ex = -0.78
+_ey = -0.42
+exc_tracks = [box(0.12, 0.5, 0.12, at=(_ex + dx, _ey, 0), z0=0) | bevel(vertical, 0.04, segs=2) for dx in [-0.14, 0.14]] | mat("track", color=(0.30,0.34,0.42), roughness=0.9)
+exc_body = box(0.38, 0.4, 0.16, at=(_ex, _ey + 0.04, 0), z0=0.12) | bevel(vertical, 0.04) | mat("paintYellow", color=(0.97,0.80,0.36), roughness=0.8)
+exc_cab = box(0.2, 0.2, 0.24, at=(_ex - 0.07, _ey - 0.04, 0), z0=0.28) | bevel(vertical, 0.03) | mat("paintYellow", color=(0.97,0.80,0.36), roughness=0.8)
+exc_cab_roof = m_woodDark(box(0.24, 0.24, 0.03, at=(_ex - 0.07, _ey - 0.04, 0), z0=0.52))
+exc_glass = [box(0.16, 0.02, 0.15, at=(_ex - 0.07, _ey - 0.145, 0.42)), box(0.02, 0.15, 0.15, at=(_ex - 0.175, _ey - 0.04, 0.42))] | mat("glass", color=(0.62,0.82,0.90), roughness=0.3)
+exc_counterweight = m_slate(box(0.36, 0.1, 0.14, at=(_ex, _ey + 0.24, 0), z0=0.14))
+exc_boom = tube([(_ex + 0.08, _ey - 0.1, 0.26), (_ex + 0.1, _ey - 0.32, 0.66), (_ex + 0.1, _ey - 0.56, 0.6), (_ex + 0.1, _ey - 0.64, 0.38)], r=0.04, segs=8) | mat("paintYellow", color=(0.97,0.80,0.36), roughness=0.8)
+exc_piston = m_stone(tube([(_ex + 0.08, _ey - 0.02, 0.3), (_ex + 0.1, _ey - 0.26, 0.56)], r=0.018, segs=6))
+exc_bucket = extrude2d([(0,0),(0.18,0.0),(0.2,0.16),(0.05,0.13)], -0.1, 0.1) | rot(90, 0, 90) | move(_ex + 0.1, _ey - 0.7, 0.2) | mat("iron", color=(0.45,0.43,0.45), roughness=0.7)
+
+# --- crates of parts (front right), firewood, barrel, lanterns
+_crate = box(0.24, 0.22, 0.2, z0=0) | bevel(vertical, 0.02)
+crates = m_wood([_crate | move(0.95, -0.38, 0), _crate | move(0.95, -0.12, 0), _crate | scale(0.9, 0.9, 0.9) | move(0.95, -0.25, 0.2)])
+crate_slats = m_woodDark([box(0.25, 0.23, 0.035, at=(0.95, -0.38, 0.14)), box(0.25, 0.23, 0.035, at=(0.95, -0.12, 0.14)), box(0.23, 0.21, 0.03, at=(0.95, -0.25, 0.33))])
+firewood = m_wood(logs(-0.2, 1.06)) | smooth(angle=50)
+water_barrel = m_wood(barrel(-0.72, 0.36))
+barrel_bands = m_woodDark(barrel_bands(-0.72, 0.36))
+water_barrel_top = m_water(barrel_water(-0.72, 0.36))
+lantern_arms = m_woodDark([box(0.04, 0.16, 0.04, at=(_hx + dx, _fy - 0.08, 0.86)) for dx in [-0.46, 0.46]])
+glow_lantern = m_lantern([lantern(_hx - 0.46, _fy - 0.14, 0.68), lantern(_hx + 0.46, _fy - 0.14, 0.68)])
+lantern_caps = m_woodDark(lantern_caps(_hx - 0.46, _fy - 0.14, 0.68, 0.84) + lantern_caps(_hx + 0.46, _fy - 0.14, 0.68, 0.84))
+
+# --- name sign (front right) and prayer flags from the gable to the sign
+_sx = 0.5
+_sy = -0.9
+_sw = 0.92
+_sh = 0.2
+_sH = 0.98
+_sz = 0.72
+sign_posts = m_wood(sign_posts(_sx, _sy, _sw, _sH))
+sign_cap = m_slate(sign_cap(_sx, _sy, _sw, _sH))
+sign_ropes = m_rope(sign_ropes(_sx, _sy, _sz, _sw, _sh, _sH))
+sign_board = m_woodDark(sign_board(_sx, _sy, _sz, _sw, _sh))
+sign_rim = m_wood(sign_rim(_sx, _sy, _sz, _sw, _sh))
+sign_text = m_cream(sign_text("SOBATPART", _sx, _sy - 0.025, _sz, 0.1))
+flag_line = m_rope(flag_line(_hx - 0.82, _fy - 0.16, 0.92, _ex - 0.1, _ey - 0.2, 0.72))
+leaf_flag_red = flags(_hx - 0.82, _fy - 0.16, 0.92, _ex - 0.1, _ey - 0.2, 0.72, 0, 6) | mat("leaf_flag_red", color=(0.88,0.35,0.30), roughness=0.85)
+leaf_flag_yellow = flags(_hx - 0.82, _fy - 0.16, 0.92, _ex - 0.1, _ey - 0.2, 0.72, 1, 6) | mat("leaf_flag_yellow", color=(0.97,0.80,0.36), roughness=0.85)
+leaf_flag_blue = flags(_hx - 0.82, _fy - 0.16, 0.92, _ex - 0.1, _ey - 0.2, 0.72, 2, 6) | mat("leaf_flag_blue", color=(0.36,0.58,0.88), roughness=0.85)
+flag_pole = m_woodDark(cyl(0.025, 0.74, segs=6, at=(_ex - 0.1, _ey - 0.2, 0), z0=0))
+pots = m_red([pot(-0.1, -0.36, 0.065)])
+leaf_pot_plants = m_leaf([pot_plant(-0.1, -0.36, 0.065)])
+stepping_stones = m_stone(stones([(_hx, -0.62, 0.09), (_hx - 0.05, -0.82, 0.08), (_hx + 0.02, -1.02, 0.085)]))
+ridge_finial = m_woodDark(cyl(0.02, 0.12, segs=6, at=(_hx, _fy - 0.08, 0), z0=1.74))
+ridge_nut = cyl(0.07, 0.05, segs=6, at=(_hx, _fy - 0.08, 0), z0=1.85) | cut(cyl(0.03, 0.2, segs=8, at=(_hx, _fy - 0.08, 0), z0=1.8)) | mat("iron", color=(0.45,0.43,0.45), roughness=0.7)

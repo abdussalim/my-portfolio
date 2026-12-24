@@ -1,60 +1,142 @@
-# Instrumeta — IoT & robotics studio on a night-city rooftop: dark two-level studio with a glass workshop front,
-# glowing circuit traces on the side wall, a robot arm on the terrace, test drone, antenna and AC on the loft roof.
-# Stands on a rooftop at z=0, front (-Y) has the lit glass front and entrance. Footprint x,y in [-1.2,1.2], height ~2.7.
+# Instrumeta — IoT & robotics studio. Misty cliff-island hamlet: timber workshop with a slate gable roof, a wide
+# lit workbench window and a small porch; signature: the robot arm on a stone plinth out front, plus a little
+# windmill and an antenna mast with spinning signal rings (the studio's sensors and links).
+# Front faces -Y (path). Footprint x,y in [-1.2,1.2], height ~2.4.
 
-deck = box(2.2, 2.1, 0.04, z0=0) | bevel(vertical, 0.03) | mat("tile", color=(0.30,0.33,0.42), roughness=0.9)
-deck_lines = union([box(0.02, 2.0, 0.01, at=(x, 0, 0), z0=0.04) for x in [-0.5, 0.5]] + [box(2.1, 0.02, 0.01, at=(0, -0.6, 0), z0=0.04)]) | mat("concreteDark", color=(0.24,0.25,0.32), roughness=0.9)
-water_puddle = cyl(0.22, 0.004, segs=16, z0=0.051) | scale(1.7, 0.7, 1) | move(-0.45,-0.78,0) | mat("water_puddle", color=(0.30,0.36,0.55,0.8), alpha=0.8, roughness=0.1)
+# ---- shared cliff-hamlet kit (same block in all nine project buildings; palette from CLIFF-STYLE.md)
+def m_plaster(p) = p | mat("plaster", color=(0.94,0.91,0.84), roughness=0.9)
+def m_wood(p) = p | mat("wood", color=(0.66,0.48,0.32), roughness=0.85)
+def m_woodDark(p) = p | mat("woodDark", color=(0.40,0.28,0.20), roughness=0.85)
+def m_stone(p) = p | mat("stone", color=(0.80,0.78,0.73), roughness=0.9)
+def m_cliff(p) = p | mat("cliff", color=(0.62,0.58,0.55), roughness=0.95)
+def m_cliffWarm(p) = p | mat("cliffWarm", color=(0.74,0.64,0.54), roughness=0.95)
+def m_rope(p) = p | mat("rope", color=(0.80,0.70,0.52), roughness=0.9)
+def m_earth(p) = p | mat("earth", color=(0.58,0.45,0.34), roughness=0.95)
+def m_teal(p) = p | mat("roofTeal", color=(0.27,0.50,0.56), roughness=0.8)
+def m_slate(p) = p | mat("roofSlate", color=(0.30,0.34,0.42), roughness=0.8)
+def m_red(p) = p | mat("roofRed", color=(0.72,0.33,0.28), roughness=0.8)
+def m_window(p) = p | mat("glow_window_warm", color=(1.0,0.80,0.45), emissive=(1.0,0.80,0.45), emissive_strength=1.4, roughness=0.6)
+def m_lantern(p) = p | mat("glow_lantern", color=(1.0,0.78,0.45), emissive=(1.0,0.78,0.45), emissive_strength=2.2, roughness=0.6)
+def m_cream(p) = p | mat("signCream", color=(0.94,0.91,0.84), roughness=0.8)
+def m_leaf(p) = p | mat("leaf_bush", color=(0.36,0.58,0.38), roughness=0.9)
+def m_leafLight(p) = p | mat("leaf_grass", color=(0.60,0.82,0.50), roughness=0.9)
+def m_water(p) = p | mat("water_barrel", color=(0.45,0.78,0.92), roughness=0.3)
 
-# lower workshop (front face y=-0.35) and set-back loft
-lower = box(1.9, 1.3, 1.1, z0=0.04, at=(0,0.3,0)) | bevel(vertical, 0.04) | mat("concreteDark", color=(0.24,0.25,0.32), roughness=0.85)
-lower_cap = box(1.96, 1.36, 0.06, z0=1.12, at=(0,0.3,0)) | bevel(vertical, 0.02) | mat("asphalt", color=(0.17,0.17,0.22), roughness=0.85)
-loft = box(1.2, 0.86, 0.86, z0=1.18, at=(0.3,0.5,0)) | bevel(vertical, 0.04) | mat("concrete", color=(0.36,0.38,0.46), roughness=0.85)
-loft_cap = box(1.26, 0.92, 0.06, z0=2.04, at=(0.3,0.5,0)) | bevel(vertical, 0.02) | mat("asphalt", color=(0.17,0.17,0.22), roughness=0.85)
+# roofs. gable(): ridge along X, span w (y, eaves included), length d (x), rise h, slab t; eave underside at z=-t
+def gable(w, d, h, t) = extrude2d([(-w/2,0),(0,h),(w/2,0),(w/2,-t),(0,h-t*1.4),(-w/2,-t)], -d/2, d/2) | rot(90,0,0) | rot(0,0,90)
+# gable_y(): same with the ridge along Y, so the gable end faces the front
+def gable_y(w, d, h, t) = extrude2d([(-w/2,0),(0,h),(w/2,0),(w/2,-t),(0,h-t*1.4),(-w/2,-t)], -d/2, d/2) | rot(90,0,0)
+# wall infill under a gable roof of span W and rise h, for a wall span w and depth d (ridge along X / along Y)
+def gable_fill(w, d, W, h, t) = extrude2d([(-w/2,0),(w/2,0),(w/2,-t+(h-t*0.4)*(1-w/W)),(0,h-t*1.4),(-w/2,-t+(h-t*0.4)*(1-w/W))], -d/2, d/2) | rot(90,0,0) | rot(0,0,90)
+def gable_fill_y(w, d, W, h, t) = extrude2d([(-w/2,0),(w/2,0),(w/2,-t+(h-t*0.4)*(1-w/W)),(0,h-t*1.4),(-w/2,-t+(h-t*0.4)*(1-w/W))], -d/2, d/2) | rot(90,0,0)
+def hip(w, d, h, k) = cone(0.7071, 0.7071*k, h, segs=4) | rot(0,0,45) | scale(w, d, 1) | align_z0(0)
 
-# glass workshop front (cool), loft window band, warm door
-glow_window_cool = union([box(1.18, 0.03, 0.66, at=(-0.3,-0.36,0), z0=0.26), box(0.03, 0.6, 0.2, at=(0.905,0.5,0), z0=1.6)]) | mat("glow_window_cool", color=(0.62,0.82,1.0), emissive=(0.62,0.82,1.0), roughness=0.3)
-glow_window_warm = union([box(0.36, 0.03, 0.82, at=(0.62,-0.36,0), z0=0.08), box(0.34, 0.03, 0.22, at=(-0.62,0.97,0), z0=0.6)]) | mat("glow_window_warm", color=(1.0,0.80,0.45), emissive=(1.0,0.80,0.45), roughness=0.3)
-mullions = union([box(0.04, 0.05, 0.7, at=(-0.3 + dx, -0.375, 0), z0=0.24) for dx in [-0.6, -0.2, 0.2, 0.6]] + [box(1.22, 0.05, 0.04, at=(-0.3,-0.375,0), z0=0.24), box(1.22, 0.05, 0.04, at=(-0.3,-0.375,0), z0=0.92), box(0.04, 0.05, 0.86, at=(0.42,-0.375,0), z0=0.06), box(0.04, 0.05, 0.86, at=(0.82,-0.375,0), z0=0.06), box(0.44, 0.05, 0.04, at=(0.62,-0.375,0), z0=0.9)]) | mat("steel", color=(0.52,0.56,0.64), roughness=0.6)
-glass_band = box(1.18, 0.02, 0.1, at=(-0.3,-0.385,0), z0=0.5) | mat("concreteDark", color=(0.24,0.25,0.32), roughness=0.8)
-canopy = box(0.6, 0.34, 0.04, z0=0.98, at=(0.62,-0.5,0)) | bevel(vertical, 0.015) | mat("steel", color=(0.52,0.56,0.64), roughness=0.6)
-glow_canopy_edge = box(0.6, 0.02, 0.02, at=(0.62,-0.675,0.99)) | mat("glow_neon_cyan", color=(0.22,0.90,0.95), emissive=(0.22,0.90,0.95), roughness=0.4)
+# name sign: two short posts and a beam with a little roof cap, board hung below on two rope lines
+def sign_posts(cx, cy, w, H) = [box(0.07, 0.07, H, at=(cx + s*(w/2 + 0.07), cy, 0), z0=0) | bevel(vertical, 0.015) for s in [-1, 1]] + [box(w + 0.3, 0.08, 0.07, at=(cx, cy, H - 0.035))]
+def sign_cap(cx, cy, w, H) = gable(0.2, w + 0.42, 0.08, 0.03) | move(cx, cy, H + 0.03)
+def sign_ropes(cx, cy, zc, w, h, H) = [cyl(0.009, H - 0.07 - zc - h/2 + 0.02, segs=6, at=(cx + s*(w/2 - 0.08), cy, 0), z0=zc + h/2 - 0.01) for s in [-1, 1]]
+def sign_board(cx, cy, zc, w, h) = box(w, 0.05, h, at=(cx, cy, zc)) | bevel(vertical, 0.02)
+def sign_rim(cx, cy, zc, w, h) = box(w + 0.05, 0.035, h + 0.05, at=(cx, cy + 0.02, zc)) | bevel(vertical, 0.015)
+def sign_text(name, cx, cy, zc, th) = text3d(name, height=th, depth=0.03) | rot(90, 0, 0) | align(x, center, cx) | align(z, center, zc) | align(y, max, cy - 0.02)
 
-# signature: glowing circuit traces on the +X side wall (pads + right-angle traces)
-_cx = 0.955
-glow_circuit = union([box(0.012, 0.9, 0.025, at=(_cx, 0.25, 0.85)), box(0.012, 0.025, 0.5, at=(_cx, -0.2, 0.6)), box(0.012, 0.5, 0.025, at=(_cx, 0.05, 0.35)), box(0.012, 0.025, 0.3, at=(_cx, 0.3, 0.2)), box(0.012, 0.025, 0.42, at=(_cx, 0.7, 0.64)), box(0.012, 0.3, 0.025, at=(_cx, 0.55, 0.43)), box(0.012, 0.4, 0.025, at=(_cx, 0.6, 0.18)), box(0.012, 0.025, 0.25, at=(_cx, 0.1, 0.72))] + [cyl(0.035, 0.014, segs=10, axis=x, at=(_cx, y, z)) for (y, z) in [(-0.2, 0.35), (0.3, 0.35), (0.7, 0.85), (0.4, 0.18), (0.8, 0.18), (0.1, 0.6), (-0.2, 0.85), (0.7, 0.43)]]) | mat("glow_circuit", color=(0.22,0.90,0.95), emissive=(0.22,0.90,0.95), roughness=0.4)
-chip = box(0.02, 0.24, 0.24, at=(0.955, 0.3, 0.6)) | mat("asphalt", color=(0.17,0.17,0.22), roughness=0.7)
-glow_chip_core = box(0.025, 0.1, 0.1, at=(0.96, 0.3, 0.6)) | mat("glow_neon_violet", color=(0.66,0.48,1.0), emissive=(0.66,0.48,1.0), roughness=0.4)
+# paper lantern hanging from z=ztop, body centred at (px,py,pz)
+def lantern(px, py, pz) = cyl(0.055, 0.12, segs=8, at=(px, py, pz)) | smooth(angle=50)
+def lantern_caps(px, py, pz, ztop) = [cyl(0.042, 0.025, segs=8, at=(px, py, 0), z0=pz + 0.055), cyl(0.042, 0.025, segs=8, at=(px, py, 0), z0=pz - 0.08), cyl(0.006, ztop - pz - 0.075, segs=4, at=(px, py, 0), z0=pz + 0.075)]
 
-# neon sign on the loft front: dark board, cyan lettering, amber tube outline
-sign_board = box(1.36, 0.06, 0.32, at=(0.26,0.04,1.68)) | bevel(vertical, 0.02) | mat("asphalt", color=(0.17,0.17,0.22), roughness=0.8)
-glow_sign_text = text3d("INSTRUMETA", height=0.13, depth=0.03) | rot(90, 0, 0) | move(0.26,0.006,1.68) | mat("glow_neon_cyan", color=(0.22,0.90,0.95), emissive=(0.22,0.90,0.95), roughness=0.4)
-glow_sign_tube = tube([(-0.36,-0.005,1.55), (0.88,-0.005,1.55), (0.88,-0.005,1.81), (-0.36,-0.005,1.81), (-0.36,-0.005,1.55)], r=0.014, segs=6) | mat("glow_neon_amber", color=(1.0,0.70,0.22), emissive=(1.0,0.70,0.22), roughness=0.4)
+# prayer-flag string from a to b (sagging); k picks every third flag so each colour is its own part
+def flag_at(xa, ya, za, xb, yb, zb, t) = extrude2d([(-0.035,0),(0.035,0),(0,-0.085)], 0, 0.008) | rot(90,0,0) | rot(0,0,atan2(yb-ya, xb-xa)*180/pi) | move(xa+(xb-xa)*t, ya+(yb-ya)*t, za+(zb-za)*t-0.08*sin(pi*t))
+def flags(xa, ya, za, xb, yb, zb, k, n) = [flag_at(xa, ya, za, xb, yb, zb, (3*i + k + 0.5)/n) for i in range(n // 3)]
+def flag_line(xa, ya, za, xb, yb, zb) = tube([(xa+(xb-xa)*t, ya+(yb-ya)*t, za+(zb-za)*t-0.08*sin(pi*t)) for t in [0, 0.2, 0.4, 0.6, 0.8, 1]], r=0.007, segs=6)
 
-# terrace railing on the lower roof
-railing = union([box(1.9, 0.03, 0.03, at=(0,-0.33,1.42)), box(0.03, 0.66, 0.03, at=(-0.93,0.0,1.42))] + [box(0.03, 0.03, 0.26, at=(x, -0.33, 0), z0=1.18) for x in [-0.9, -0.45, 0.0, 0.45, 0.9]] + [box(0.03, 0.03, 0.26, at=(-0.93, y, 0), z0=1.18) for y in [0.0, 0.3]]) | mat("steel", color=(0.52,0.56,0.64), roughness=0.6)
+# island touches
+def pot(px, py, r) = cone(r*0.78, r, r*1.4, segs=10, at=(px, py, 0)) | align_z0(0)
+def pot_plant(px, py, r) = icosphere(r*1.25, subdiv=1, at=(px, py, r*2.0)) | smooth(angle=80)
+def logs(px, py) = [cyl(0.036, 0.34, segs=8, axis=x, at=(px, py + dy, dz)) for (dy, dz) in [(-0.075,0.036),(0,0.036),(0.075,0.036),(-0.037,0.1),(0.037,0.1),(0,0.164)]]
+def barrel(px, py) = cyl(0.1, 0.26, segs=12, at=(px, py, 0), z0=0) | cut(cyl(0.082, 0.2, segs=12, at=(px, py, 0), z0=0.2)) | smooth(angle=40)
+def barrel_bands(px, py) = [cyl(0.106, 0.03, segs=12, at=(px, py, 0), z0=z) for z in [0.04, 0.19]]
+def barrel_water(px, py) = cyl(0.084, 0.04, segs=12, at=(px, py, 0), z0=0.19)
+def chime(px, py, pz) = [cyl(0.04, 0.018, segs=8, at=(px, py, 0), z0=pz), cyl(0.005, 0.06, segs=4, at=(px, py, 0), z0=pz + 0.015)] + [cyl(0.008, 0.1 + 0.03*(i % 2), segs=4, at=(px + 0.025*cos(i*pi/2), py + 0.025*sin(i*pi/2), 0), z0=pz - 0.1 - 0.03*(i % 2)) for i in range(4)]
+def stones(pts) = [cyl(r, 0.025, segs=8, at=(px, py, 0), z0=0) for (px, py, r) in pts]
+# ---- end kit
 
-# robot arm on the terrace (signature): base, two links, wrist and gripper holding a small board
-_bx = -0.55
-_by = 0.05
-arm_base = union([cyl(0.15, 0.06, segs=16, z0=1.18, at=(_bx,_by,0)), cyl(0.09, 0.14, segs=14, z0=1.24, at=(_bx,_by,0))]) | mat("asphalt", color=(0.17,0.17,0.22), roughness=0.6)
-arm_links = union([tube([(_bx,_by,1.38), (_bx + 0.06,_by - 0.05,1.78)], r=0.045, segs=10), tube([(_bx + 0.06,_by - 0.05,1.78), (_bx + 0.3,_by - 0.28,1.62)], r=0.038, segs=10)]) | mat("arm_orange", color=(1.0,0.55,0.2), roughness=0.6)
-arm_joints = sphere(0.065, segs=12, rings=8, at=[(_bx,_by,1.38), (_bx + 0.06,_by - 0.05,1.78)]) | mat("steel", color=(0.52,0.56,0.64), roughness=0.5)
-glow_arm_leds = sphere(0.025, segs=8, rings=6, at=[(_bx - 0.02,_by - 0.06,1.42), (_bx + 0.04,_by - 0.11,1.8)]) | mat("glow_neon_cyan", color=(0.22,0.90,0.95), emissive=(0.22,0.90,0.95), roughness=0.4)
-gripper = union([box(0.08, 0.08, 0.08, at=(_bx + 0.32,_by - 0.3,1.58)), box(0.025, 0.06, 0.1, at=(_bx + 0.3,_by - 0.35,1.5)), box(0.025, 0.06, 0.1, at=(_bx + 0.36,_by - 0.32,1.5))]) | mat("steel", color=(0.52,0.56,0.64), roughness=0.5)
-held_board = box(0.12, 0.08, 0.015, at=(_bx + 0.33,_by - 0.34,1.44)) | mat("pcb_green", color=(0.15,0.42,0.30), roughness=0.7)
+# --- workshop
+_hx = -0.12
+_hy = 0.36
+_fy = _hy - 0.5
+foundation = m_stone(box(1.6, 1.12, 0.14, at=(_hx, _hy, 0), z0=0) | bevel(vertical, 0.04))
+walls = m_plaster(box(1.5, 1.0, 0.76, at=(_hx, _hy, 0), z0=0.14))
+gable_walls = m_plaster(gable_fill(1.0, 1.5, 1.36, 0.55, 0.05) | move(_hx, _hy, 0.9))
+roof = m_slate(gable(1.36, 1.78, 0.55, 0.05) | move(_hx, _hy, 0.9))
+roof_ridge = m_woodDark(box(1.84, 0.1, 0.06, at=(_hx, _hy, 0), z0=1.39))
+frame = m_woodDark([box(1.56, 1.06, 0.08, at=(_hx, _hy, 0), z0=0.84)]
+  + [box(0.07, 0.07, 0.76, at=(_hx + sx*0.74, _hy + sy*0.49, 0), z0=0.14) for (sx, sy) in [(1,1),(1,-1),(-1,1),(-1,-1)]]
+  + [box(0.06, 0.04, 0.76, at=(_hx + dx, _fy - 0.01, 0), z0=0.14) for dx in [-0.02]]
+  + [box(0.03, 0.04, 0.62) | rot(s*50, 0, 0) | move(_hx + 0.755, _hy + s*0.24, 0.5) for s in [-1, 1]])
+glow_window_warm = m_window([box(0.6, 0.03, 0.34, at=(_hx - 0.38, _fy - 0.01, 0.5)), box(0.3, 0.03, 0.5, at=(_hx + 0.38, _fy - 0.01, 0), z0=0.14)]
+  + [box(0.03, 0.24, 0.24, at=(_hx - 0.755, _hy + dy, 0.52)) for dy in [-0.2, 0.22]])
+window_frames = m_wood([box(0.66, 0.035, 0.4, at=(_hx - 0.38, _fy - 0.005, 0.5)), box(0.36, 0.035, 0.54, at=(_hx + 0.38, _fy - 0.005, 0), z0=0.14)])
+mullions = m_woodDark([box(0.025, 0.045, 0.34, at=(_hx - 0.38 + dx, _fy - 0.02, 0.5)) for dx in [-0.15, 0.0, 0.15]] + [box(0.6, 0.045, 0.025, at=(_hx - 0.38, _fy - 0.02, 0.5))])
+workbench = m_wood(box(0.62, 0.16, 0.05, at=(_hx - 0.38, _fy - 0.1, 0), z0=0.3))
+bench_legs = m_woodDark([box(0.04, 0.04, 0.3, at=(_hx - 0.38 + dx, _fy - 0.1, 0), z0=0.0) for dx in [-0.27, 0.27]])
+bench_board = box(0.14, 0.1, 0.02, at=(_hx - 0.5, _fy - 0.1, 0), z0=0.35) | mat("pcbGreen", color=(0.36,0.58,0.38), roughness=0.7)
+glow_bench_leds = box(0.025, 0.025, 0.02, at=[(_hx - 0.53, _fy - 0.13, 0.37), (_hx - 0.47, _fy - 0.08, 0.37)]) | mat("glow_led", color=(0.36,0.58,0.88), emissive=(0.36,0.58,0.88), emissive_strength=2.2, roughness=0.5)
+porch_roof = m_slate(box(0.5, 0.36, 0.04) | rot(-16, 0, 0) | move(_hx + 0.38, _fy - 0.16, 0.8))
+porch_posts = m_woodDark([box(0.05, 0.05, 0.75, at=(_hx + 0.38 + dx, _fy - 0.3, 0), z0=0) for dx in [-0.22, 0.22]])
+porch_step = m_stone(box(0.4, 0.2, 0.06, at=(_hx + 0.38, _fy - 0.12, 0), z0=0))
+glow_lantern = m_lantern([lantern(_hx + 0.16, _fy - 0.3, 0.58)])
+lantern_caps = m_woodDark(lantern_caps(_hx + 0.16, _fy - 0.3, 0.58, 0.74))
 
-# loft roof: antenna with blinking tip, AC with spinning fan, small dish
-mast = union([cyl(0.022, 0.62, segs=8, z0=2.1, at=(0.72,0.75,0)), cyl(0.07, 0.05, segs=10, z0=2.1, at=(0.72,0.75,0)), box(0.2, 0.02, 0.02, at=(0.72,0.75,2.5)), box(0.14, 0.02, 0.02, at=(0.72,0.75,2.6))]) | mat("steel", color=(0.52,0.56,0.64), roughness=0.5)
-glow_blink_tip = sphere(0.035, segs=10, rings=6, at=(0.72,0.75,2.74)) | mat("glow_blink_red", color=(1.0,0.30,0.30), emissive=(1.0,0.30,0.30), roughness=0.3)
-ac_box = box(0.42, 0.34, 0.26, z0=2.1, at=(0.1,0.6,0)) | bevel(vertical, 0.02) | mat("steel", color=(0.52,0.56,0.64), roughness=0.7)
-ac_grille = cyl(0.14, 0.02, segs=16, z0=2.36, at=(0.1,0.6,0)) | cut(cyl(0.12, 0.1, segs=16, z0=2.33, at=(0.1,0.6,0))) | mat("asphalt", color=(0.17,0.17,0.22), roughness=0.7)
-anim_spin_ac_fan = union([box(0.22, 0.045, 0.012, at=(0.1,0.6,2.365)), box(0.045, 0.22, 0.012, at=(0.1,0.6,2.365))]) | mat("concreteDark", color=(0.24,0.25,0.32), roughness=0.7)
-dish = union([cyl(0.02, 0.16, segs=8, z0=2.1, at=(0.5,0.3,0)), revolve([(0, 0), (0.13, 0.05), (0.14, 0.07), (0, 0.03)], segs=14) | rot(-40, 0, 0) | move(0.5,0.28,2.26)]) | mat("cream", color=(0.92,0.88,0.80), roughness=0.7)
+# --- signature: robot arm on a stone plinth (front right), holding a small board
+_bx = 0.78
+_by = -0.62
+arm_plinth = m_cliff(box(0.34, 0.34, 0.18, at=(_bx, _by, 0), z0=0) | bevel(vertical, 0.04))
+arm_base = m_slate([cyl(0.13, 0.06, segs=12, at=(_bx, _by, 0), z0=0.18), cyl(0.08, 0.12, segs=10, at=(_bx, _by, 0), z0=0.24)])
+arm_links = tube([(_bx, _by, 0.36), (_bx - 0.04, _by + 0.02, 0.74)], r=0.045, segs=8) | add(tube([(_bx - 0.04, _by + 0.02, 0.74), (_bx - 0.28, _by - 0.16, 0.62)], r=0.038, segs=8)) | mat("armPaint", color=(0.97,0.80,0.36), roughness=0.75)
+arm_joints = m_slate(sphere(0.062, segs=8, rings=5, at=[(_bx, _by, 0.36), (_bx - 0.04, _by + 0.02, 0.74)]))
+arm_wrist = m_slate(cyl(0.04, 0.06, segs=8, at=(_bx - 0.29, _by - 0.17, 0), z0=0.56))
+gripper = m_stone([box(0.02, 0.05, 0.08, at=(_bx - 0.29 + dx, _by - 0.17, 0.52)) for dx in [-0.035, 0.035]])
+held_board = box(0.12, 0.08, 0.015, at=(_bx - 0.29, _by - 0.17, 0.5)) | mat("pcbGreen", color=(0.36,0.58,0.38), roughness=0.7)
+glow_arm_led = box(0.04, 0.03, 0.04, at=(_bx - 0.04, _by - 0.035, 0.74)) | mat("glow_led", color=(0.36,0.58,0.88), emissive=(0.36,0.58,0.88), emissive_strength=2.2, roughness=0.5)
 
-# test drone hovering by the terrace (bobs)
-anim_bob_drone = union([box(0.14, 0.14, 0.04, at=(-0.95,-0.62,1.95)) | bevel(vertical, 0.02) | mat("asphalt", color=(0.17,0.17,0.22), roughness=0.6), cyl(0.05, 0.01, segs=10, at=[(-1.04,-0.71,1.98), (-0.86,-0.71,1.98), (-1.04,-0.53,1.98), (-0.86,-0.53,1.98)]) | mat("steel", color=(0.52,0.56,0.64), roughness=0.6), sphere(0.02, segs=8, rings=6, at=(-0.95,-0.7,1.94)) | mat("glow_neon_lime", color=(0.62,1.0,0.35), emissive=(0.62,1.0,0.35), roughness=0.4)])
+# --- little windmill on a timber trestle (back left), blades roll about the front axis
+_wx = -0.8
+_wy = 0.86
+mill_legs = m_woodDark([tube([(_wx + sx*0.16, _wy + sy*0.12, 0), (_wx + sx*0.04, _wy + sy*0.04, 1.6)], r=0.025, segs=6) for (sx, sy) in [(1,1),(1,-1),(-1,1),(-1,-1)]])
+mill_braces = m_wood([box(0.3, 0.24, 0.04, at=(_wx, _wy, 0), z0=z) | cut(box(0.2, 0.14, 0.2, at=(_wx, _wy, z))) for z in [0.5, 1.05]])
+mill_head = m_wood(box(0.14, 0.24, 0.12, at=(_wx, _wy, 0), z0=1.58) | bevel(vertical, 0.03))
+mill_tail = m_plaster(box(0.02, 0.18, 0.14, at=(_wx, _wy + 0.2, 1.64)))
+anim_roll_y_blades = [box(0.07, 0.02, 0.3, at=(0, 0, 0.18)) | rot(0, a, 0) for a in [0, 90, 180, 270]] | move(_wx, _wy - 0.14, 1.64) | mat("bladeCream", color=(0.94,0.91,0.84), roughness=0.8)
+  | add(m_woodDark(cyl(0.04, 0.05, segs=8, axis=y, at=(_wx, _wy - 0.14, 1.64))))
+  | pivot("center")
 
-# planter by the entrance
-planter = box(0.22, 0.46, 0.2, z0=0.04, at=(1.04,-0.6,0)) | bevel(vertical, 0.02) | mat("wood", color=(0.55,0.38,0.26), roughness=0.85)
-leaf_planter = icosphere(0.13, subdiv=1, at=[(1.04,-0.72,0.3), (1.04,-0.48,0.32)]) | mat("leaf_planter", color=(0.30,0.62,0.38), roughness=0.85)
+# --- antenna mast on the roof with spinning signal rings
+_ax = _hx + 0.62
+mast = m_woodDark(cyl(0.025, 1.0, segs=6, at=(_ax, _hy, 0), z0=1.2))
+anim_spin_antenna = [torus(0.14, 0.018, segs=12, rings=4, at=(_ax, _hy, 1.72)), torus(0.1, 0.018, segs=12, rings=4, at=(_ax, _hy, 1.9)), box(0.3, 0.025, 0.025, at=(_ax, _hy, 1.72)), box(0.025, 0.3, 0.025, at=(_ax, _hy, 1.72))] | mat("ringBrass", color=(0.97,0.80,0.36), roughness=0.6)
+  | pivot("center")
+glow_beacon = m_lantern(icosphere(0.045, subdiv=1, at=(_ax, _hy, 2.24)) | smooth(angle=80))
+
+# --- name sign (front left), flags, island touches
+_sx = -0.47
+_sy = -0.92
+_sw = 0.98
+_sh = 0.2
+_sH = 1.0
+_sz = 0.74
+sign_posts = m_wood(sign_posts(_sx, _sy, _sw, _sH))
+sign_cap = m_slate(sign_cap(_sx, _sy, _sw, _sH))
+sign_ropes = m_rope(sign_ropes(_sx, _sy, _sz, _sw, _sh, _sH))
+sign_board = m_woodDark(sign_board(_sx, _sy, _sz, _sw, _sh))
+sign_rim = m_wood(sign_rim(_sx, _sy, _sz, _sw, _sh))
+sign_text = m_cream(sign_text("INSTRUMETA", _sx, _sy - 0.025, _sz, 0.095))
+flag_line = m_rope(flag_line(_wx, _wy - 0.04, 1.5, _ax, _hy, 1.62))
+leaf_flag_red = flags(_wx, _wy - 0.04, 1.5, _ax, _hy, 1.62, 0, 12) | mat("leaf_flag_red", color=(0.88,0.35,0.30), roughness=0.85)
+leaf_flag_yellow = flags(_wx, _wy - 0.04, 1.5, _ax, _hy, 1.62, 1, 12) | mat("leaf_flag_yellow", color=(0.97,0.80,0.36), roughness=0.85)
+leaf_flag_blue = flags(_wx, _wy - 0.04, 1.5, _ax, _hy, 1.62, 2, 12) | mat("leaf_flag_blue", color=(0.36,0.58,0.88), roughness=0.85)
+pots = m_red([pot(_hx + 0.7, _fy - 0.12, 0.065)])
+leaf_pot_plants = m_leaf([pot_plant(_hx + 0.7, _fy - 0.12, 0.065)])
+firewood = m_wood(logs(0.9, 0.5) | rot(0, 0, 0)) | smooth(angle=50)
+water_barrel = m_wood(barrel(0.9, 0.95))
+barrel_bands = m_woodDark(barrel_bands(0.9, 0.95))
+water_barrel_top = m_water(barrel_water(0.9, 0.95))
+stepping_stones = m_stone(stones([(_hx + 0.38, -0.46, 0.085), (_hx + 0.32, -0.68, 0.08), (_hx + 0.38, -0.9, 0.085)]))

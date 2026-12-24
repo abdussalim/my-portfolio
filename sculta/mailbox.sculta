@@ -1,32 +1,29 @@
-# mailbox — contact point: city mail / parcel locker with a glowing amber mail slot, keypad screen, door LEDs,
-# a neon envelope on its side and a parcel waiting beside it.
-# Front faces -Y. Slot / front face centre at about z = 0.9 (doors and keypad around 0.62).
-_fy = -0.19
-plinth = box(0.62, 0.46, 0.06, z0=0) | bevel(vertical, 0.02) | mat("concreteDark", color=(0.24,0.25,0.32), roughness=0.9)
-body = box(0.52, 0.38, 1.2, z0=0.06) | bevel(vertical, 0.025) | mat("asphalt", color=(0.17,0.17,0.22), roughness=0.75)
-cap = box(0.58, 0.44, 0.05, z0=1.26) | bevel(vertical, 0.02) | mat("concreteDark", color=(0.24,0.25,0.32), roughness=0.8)
-glow_neon_strip = box(0.54, 0.02, 0.025, at=(0, -0.222, 1.285)) | mat("glow_neon_amber", color=(1.0,0.70,0.22), emissive=(1.0,0.70,0.22), roughness=0.4)
+# mailbox — contact post box: Japanese-style red cylindrical post box with a raised flag and a parcel
+# Front faces -Y. Slot / front face centre at about z = 0.9 (door at 0.62).
+_r = 0.21
+plinth = cyl(0.25, 0.07, segs=20, z0=0) | bevel(top_rim, 0.02) | mat("stone", color=(0.91,0.89,0.85), roughness=0.9)
+foot = cyl(0.15, 0.24, segs=20, z0=0.07) | mat("slate", color=(0.11,0.15,0.22), roughness=0.6)
+_slot = box(0.2, 0.12, 0.035, at=(0, -_r, 0.93))
+body = cyl(_r, 0.82, segs=24, z0=0.3) | bevel(bottom_rim, 0.02) | cut(_slot) | mat("post_red", color=(0.90,0.27,0.23), roughness=0.45)
+slot_dark = box(0.19, 0.02, 0.03, at=(0, -_r + 0.05, 0.93)) | mat("slate", color=(0.11,0.15,0.22), roughness=0.6)
+slot_hood = box(0.24, 0.06, 0.025, at=(0, -_r + 0.005, 0.965)) | bevel(vertical, 0.01) | mat("post_red_dark", color=(0.72,0.17,0.15), roughness=0.45)
+bands = union([torus(_r, 0.014, segs=24, rings=6, at=(0, 0, 1.1)), torus(_r, 0.014, segs=24, rings=6, at=(0, 0, 0.34))]) | mat("post_red_dark", color=(0.72,0.17,0.15), roughness=0.45)
+cap = revolve([(0, 1.1), (_r + 0.025, 1.1), (_r + 0.025, 1.13), (_r - 0.01, 1.18), (0.14, 1.23), (0.06, 1.26), (0, 1.265)], segs=24) | mat("post_red", color=(0.90,0.27,0.23), roughness=0.45)
+knob = sphere(0.035, segs=10, rings=6, at=(0, 0, 1.28)) | mat("post_red_dark", color=(0.72,0.17,0.15), roughness=0.45)
 
-# locker doors: left column three small, upper row two, right column one big parcel door
-_doors = [(-0.125, 0.22, 0.22), (-0.125, 0.47, 0.22), (-0.125, 0.72, 0.22), (-0.125, 1.11, 0.22), (0.125, 1.11, 0.22), (0.125, 0.33, 0.44)]
-doors = union([box(0.22, 0.02, h, at=(x, _fy - 0.005, z)) | bevel(vertical, 0.006) for (x, z, h) in _doors]) | mat("steel", color=(0.52,0.56,0.64), roughness=0.6)
-handles = union([box(0.012, 0.02, 0.06, at=(x + 0.085, _fy - 0.02, z)) for (x, z, h) in _doors]) | mat("asphalt", color=(0.17,0.17,0.22), roughness=0.6)
-glow_door_leds = union([box(0.02, 0.01, 0.02, at=(x - 0.08, _fy - 0.018, z + h * 0.5 - 0.03)) for (x, z, h) in _doors]) | mat("glow_neon_lime", color=(0.62,1.0,0.35), emissive=(0.62,1.0,0.35), roughness=0.4)
+# front collection door with a blank white label plate and keyhole
+door = box(0.22, 0.04, 0.34, at=(0, -_r + 0.01, 0.62)) | bevel(vertical, 0.015) | mat("post_red_dark", color=(0.72,0.17,0.15), roughness=0.45)
+door_plate = box(0.14, 0.01, 0.09, at=(0, -_r - 0.012, 0.72)) | mat("white", color=(1,0.99,0.97), roughness=0.6)
+door_bars = box(0.09, 0.006, 0.012, at=[(0, -_r - 0.017, 0.735), (0, -_r - 0.017, 0.705)]) | mat("ink", color=(0.18,0.23,0.33), roughness=0.7)
+keyhole = cyl(0.016, 0.02, segs=10, axis=y, at=(0.06, -_r - 0.012, 0.55)) | mat("brass", color=(0.82,0.66,0.28), metallic=0.8, roughness=0.35)
 
-# mail slot band (signature): dark recess, glowing amber slot, hood above
-slot_band = box(0.48, 0.02, 0.12, at=(0, _fy - 0.004, 0.9)) | mat("concreteDark", color=(0.24,0.25,0.32), roughness=0.8)
-glow_slot = box(0.3, 0.012, 0.03, at=(0, _fy - 0.018, 0.89)) | mat("glow_slot", color=(1.0,0.70,0.22), emissive=(1.0,0.70,0.22), roughness=0.4)
-slot_hood = box(0.36, 0.04, 0.015, at=(0, _fy - 0.025, 0.945)) | bevel(vertical, 0.008) | mat("steel", color=(0.52,0.56,0.64), roughness=0.6)
+# raised signal flag on the right side (pivot plate stays, flag bobs)
+flag_pivot = cyl(0.03, 0.03, segs=10, axis=x, at=(_r + 0.01, 0.04, 0.88)) | mat("slate", color=(0.11,0.15,0.22), roughness=0.6)
+anim_bob_flag = union([box(0.025, 0.02, 0.32, at=(_r + 0.035, 0.04, 0), z0=0.86) | mat("slate", color=(0.11,0.15,0.22), roughness=0.6), box(0.13, 0.02, 0.085, at=(_r + 0.11, 0.04, 0), z0=1.09) | bevel(vertical, 0.008) | mat("flag_yellow", color=(0.98,0.80,0.08), roughness=0.5)])
 
-# keypad screen in the right column
-keypad_frame = box(0.2, 0.02, 0.22, at=(0.125, _fy - 0.005, 0.7)) | mat("concreteDark", color=(0.24,0.25,0.32), roughness=0.8)
-glow_screen = box(0.16, 0.01, 0.08, at=(0.125, _fy - 0.018, 0.76)) | mat("glow_screen", color=(0.62,0.82,1.0), emissive=(0.62,0.82,1.0), roughness=0.3)
-keys = union([box(0.03, 0.012, 0.025, at=(0.085 + 0.04 * (i % 3), _fy - 0.019, 0.68 - 0.035 * (i // 3))) for i in range(6)]) | mat("cream", color=(0.92,0.88,0.80), roughness=0.7)
-
-# neon envelope on the +X side
-env_plate = box(0.02, 0.28, 0.2, at=(0.265, 0, 1.0)) | mat("concreteDark", color=(0.24,0.25,0.32), roughness=0.8)
-glow_envelope = union([tube([(0.28, -0.11, 0.92), (0.28, 0.11, 0.92), (0.28, 0.11, 1.08), (0.28, -0.11, 1.08), (0.28, -0.11, 0.92)], r=0.01, segs=6), tube([(0.28, -0.11, 1.08), (0.28, 0.0, 0.99), (0.28, 0.11, 1.08)], r=0.01, segs=6)]) | mat("glow_neon_pink", color=(1.0,0.32,0.65), emissive=(1.0,0.32,0.65), roughness=0.4)
-
-# little parcel waiting on the left
-parcel = box(0.17, 0.14, 0.15, z0=0) | bevel(vertical, 0.01) | rot(0, 0, 25) | move(-0.38, -0.18, 0.0) | mat("kraft", color=(0.55,0.38,0.26), roughness=0.9)
-parcel_tape = union([box(0.176, 0.03, 0.156, z0=-0.003), box(0.03, 0.146, 0.156, z0=-0.003)]) | rot(0, 0, 25) | move(-0.38, -0.18, 0.0) | mat("tape_cyan", color=(0.22,0.60,0.70), roughness=0.7)
+# little parcel leaning on the left
+_pw = 0.17
+_pd = 0.13
+_ph = 0.17
+parcel = box(_pw, _pd, _ph, z0=0) | bevel(vertical, 0.012) | rot(0, -10, 0) | rot(0, 0, 40) | move(-0.25, -0.215, 0.016) | mat("kraft", color=(0.82,0.64,0.42), roughness=0.85)
+parcel_tape = union([box(_pw + 0.006, 0.035, _ph + 0.006, z0=-0.003), box(0.035, _pd + 0.006, _ph + 0.006, z0=-0.003)]) | rot(0, -10, 0) | rot(0, 0, 40) | move(-0.25, -0.215, 0.016) | mat("tape_blue", color=(0.17,0.39,0.94), roughness=0.6)

@@ -1,63 +1,144 @@
-# Heliyon research — rooftop glass-pod lab in the night city (river-sediment heavy-metal study):
-# round glass lab under a dome, neon flask sign, outdoor microscope bench, rack of layered river-sediment sample tubes.
-# Stands on a rooftop at z=0, front (-Y) has the lit entrance vestibule. Footprint x,y in [-1.2,1.2], height ~2.5.
+# Heliyon research — river-sediment heavy-metal study. Misty cliff-island hamlet: plaster lab cottage with a red
+# gable roof and a side veranda; signature: the lab flasks (round and conical, glowing liquid) on the veranda
+# bench, a rack of layered sediment-core tubes, a sample pond with a bobbing buoy, and a flask weathervane.
+# Front faces -Y (path). Footprint x,y in [-1.2,1.2], height ~2.2.
 
-deck = box(2.2, 2.1, 0.04, z0=0) | bevel(vertical, 0.03) | mat("tile", color=(0.30,0.33,0.42), roughness=0.9)
-deck_lines = union([box(0.02, 2.0, 0.01, at=(x, 0, 0), z0=0.04) for x in [-0.55, 0.55]] + [box(2.1, 0.02, 0.01, at=(0, -0.6, 0), z0=0.04)]) | mat("concreteDark", color=(0.24,0.25,0.32), roughness=0.9)
-water_puddle = cyl(0.2, 0.004, segs=16, z0=0.051) | scale(1.8, 0.7, 1) | move(0.1,-0.95,0) | mat("water_puddle", color=(0.30,0.36,0.55,0.8), alpha=0.8, roughness=0.1)
+# ---- shared cliff-hamlet kit (same block in all nine project buildings; palette from CLIFF-STYLE.md)
+def m_plaster(p) = p | mat("plaster", color=(0.94,0.91,0.84), roughness=0.9)
+def m_wood(p) = p | mat("wood", color=(0.66,0.48,0.32), roughness=0.85)
+def m_woodDark(p) = p | mat("woodDark", color=(0.40,0.28,0.20), roughness=0.85)
+def m_stone(p) = p | mat("stone", color=(0.80,0.78,0.73), roughness=0.9)
+def m_cliff(p) = p | mat("cliff", color=(0.62,0.58,0.55), roughness=0.95)
+def m_cliffWarm(p) = p | mat("cliffWarm", color=(0.74,0.64,0.54), roughness=0.95)
+def m_rope(p) = p | mat("rope", color=(0.80,0.70,0.52), roughness=0.9)
+def m_earth(p) = p | mat("earth", color=(0.58,0.45,0.34), roughness=0.95)
+def m_teal(p) = p | mat("roofTeal", color=(0.27,0.50,0.56), roughness=0.8)
+def m_slate(p) = p | mat("roofSlate", color=(0.30,0.34,0.42), roughness=0.8)
+def m_red(p) = p | mat("roofRed", color=(0.72,0.33,0.28), roughness=0.8)
+def m_window(p) = p | mat("glow_window_warm", color=(1.0,0.80,0.45), emissive=(1.0,0.80,0.45), emissive_strength=1.4, roughness=0.6)
+def m_lantern(p) = p | mat("glow_lantern", color=(1.0,0.78,0.45), emissive=(1.0,0.78,0.45), emissive_strength=2.2, roughness=0.6)
+def m_cream(p) = p | mat("signCream", color=(0.94,0.91,0.84), roughness=0.8)
+def m_leaf(p) = p | mat("leaf_bush", color=(0.36,0.58,0.38), roughness=0.9)
+def m_leafLight(p) = p | mat("leaf_grass", color=(0.60,0.82,0.50), roughness=0.9)
+def m_water(p) = p | mat("water_barrel", color=(0.45,0.78,0.92), roughness=0.3)
 
-# glass pod: concrete plinth ring, cool glass drum with steel mullions, top ring and dome
-_px = 0.0
-_py = 0.22
-plinth = cyl(0.8, 0.38, segs=20, z0=0.04, at=(_px,_py,0)) | bevel(top_rim, 0.03) | mat("concrete", color=(0.36,0.38,0.46), roughness=0.85)
-glow_window_cool = cyl(0.72, 0.86, segs=20, z0=0.42, at=(_px,_py,0)) | mat("glow_window_cool", color=(0.62,0.82,1.0), emissive=(0.62,0.82,1.0), roughness=0.3)
-mullions = union([box(0.05, 0.05, 0.86, at=(_px + 0.73 * cos(2 * pi * k / 10 + pi / 10), _py + 0.73 * sin(2 * pi * k / 10 + pi / 10), 0), z0=0.42) for k in range(10)] + [torus(0.73, 0.02, segs=20, rings=4, at=(_px,_py,0.86))]) | mat("steel", color=(0.52,0.56,0.64), roughness=0.6)
-top_ring = cyl(0.8, 0.07, segs=20, z0=1.28, at=(_px,_py,0)) | mat("asphalt", color=(0.17,0.17,0.22), roughness=0.85)
-dome = revolve([(0, 0), (0.76, 0), (0.76, 0.05), (0.7, 0.2), (0.56, 0.34), (0.32, 0.44), (0, 0.47)], segs=20) | move(_px,_py,1.35) | mat("concreteDark", color=(0.24,0.25,0.32), roughness=0.8)
-glow_dome_ring = torus(0.66, 0.018, segs=20, rings=4, at=(_px,_py,1.58)) | mat("glow_neon_violet", color=(0.66,0.48,1.0), emissive=(0.66,0.48,1.0), roughness=0.4)
-glow_skylight = cyl(0.24, 0.04, segs=16, z0=1.79, at=(_px,_py,0)) | mat("glow_window_cool", color=(0.62,0.82,1.0), emissive=(0.62,0.82,1.0), roughness=0.3)
+# roofs. gable(): ridge along X, span w (y, eaves included), length d (x), rise h, slab t; eave underside at z=-t
+def gable(w, d, h, t) = extrude2d([(-w/2,0),(0,h),(w/2,0),(w/2,-t),(0,h-t*1.4),(-w/2,-t)], -d/2, d/2) | rot(90,0,0) | rot(0,0,90)
+# gable_y(): same with the ridge along Y, so the gable end faces the front
+def gable_y(w, d, h, t) = extrude2d([(-w/2,0),(0,h),(w/2,0),(w/2,-t),(0,h-t*1.4),(-w/2,-t)], -d/2, d/2) | rot(90,0,0)
+# wall infill under a gable roof of span W and rise h, for a wall span w and depth d (ridge along X / along Y)
+def gable_fill(w, d, W, h, t) = extrude2d([(-w/2,0),(w/2,0),(w/2,-t+(h-t*0.4)*(1-w/W)),(0,h-t*1.4),(-w/2,-t+(h-t*0.4)*(1-w/W))], -d/2, d/2) | rot(90,0,0) | rot(0,0,90)
+def gable_fill_y(w, d, W, h, t) = extrude2d([(-w/2,0),(w/2,0),(w/2,-t+(h-t*0.4)*(1-w/W)),(0,h-t*1.4),(-w/2,-t+(h-t*0.4)*(1-w/W))], -d/2, d/2) | rot(90,0,0)
+def hip(w, d, h, k) = cone(0.7071, 0.7071*k, h, segs=4) | rot(0,0,45) | scale(w, d, 1) | align_z0(0)
 
-# entrance vestibule (front) with warm glass door
-vestibule = box(0.62, 0.42, 0.94, z0=0.04, at=(0,-0.6,0)) | bevel(vertical, 0.03) | mat("concrete", color=(0.36,0.38,0.46), roughness=0.85)
-vest_cap = box(0.68, 0.48, 0.05, z0=0.98, at=(0,-0.6,0)) | mat("asphalt", color=(0.17,0.17,0.22), roughness=0.85)
-glow_window_warm = union([box(0.36, 0.03, 0.76, at=(0,-0.815,0), z0=0.08), box(0.03, 0.2, 0.3, at=(0.315,-0.62,0), z0=0.5)]) | mat("glow_window_warm", color=(1.0,0.80,0.45), emissive=(1.0,0.80,0.45), roughness=0.3)
-door_frame = box(0.42, 0.04, 0.8, z0=0.06, at=(0,-0.82,0)) | cut(box(0.34, 0.2, 0.72, z0=0.1, at=(0,-0.82,0))) | mat("steel", color=(0.52,0.56,0.64), roughness=0.6)
-step = box(0.6, 0.2, 0.05, z0=0.04, at=(0,-0.9,0)) | mat("concreteDark", color=(0.24,0.25,0.32), roughness=0.9)
+# name sign: two short posts and a beam with a little roof cap, board hung below on two rope lines
+def sign_posts(cx, cy, w, H) = [box(0.07, 0.07, H, at=(cx + s*(w/2 + 0.07), cy, 0), z0=0) | bevel(vertical, 0.015) for s in [-1, 1]] + [box(w + 0.3, 0.08, 0.07, at=(cx, cy, H - 0.035))]
+def sign_cap(cx, cy, w, H) = gable(0.2, w + 0.42, 0.08, 0.03) | move(cx, cy, H + 0.03)
+def sign_ropes(cx, cy, zc, w, h, H) = [cyl(0.009, H - 0.07 - zc - h/2 + 0.02, segs=6, at=(cx + s*(w/2 - 0.08), cy, 0), z0=zc + h/2 - 0.01) for s in [-1, 1]]
+def sign_board(cx, cy, zc, w, h) = box(w, 0.05, h, at=(cx, cy, zc)) | bevel(vertical, 0.02)
+def sign_rim(cx, cy, zc, w, h) = box(w + 0.05, 0.035, h + 0.05, at=(cx, cy + 0.02, zc)) | bevel(vertical, 0.015)
+def sign_text(name, cx, cy, zc, th) = text3d(name, height=th, depth=0.03) | rot(90, 0, 0) | align(x, center, cx) | align(z, center, zc) | align(y, max, cy - 0.02)
 
-# neon sign on the vestibule roof: lime lettering + violet flask icon (signature) and violet tube outline
-sign_legs = box(0.04, 0.04, 0.12, z0=1.02, at=[(-0.5,-0.62,0), (0.5,-0.62,0)]) | mat("steel", color=(0.52,0.56,0.64), roughness=0.6)
-sign_board = box(1.44, 0.07, 0.34, at=(0,-0.66,1.29)) | bevel(vertical, 0.02) | mat("asphalt", color=(0.17,0.17,0.22), roughness=0.8)
-glow_sign_text = text3d("HELIYON", height=0.17, depth=0.03) | rot(90, 0, 0) | move(-0.14,-0.696,1.29) | mat("glow_neon_lime", color=(0.62,1.0,0.35), emissive=(0.62,1.0,0.35), roughness=0.4)
-_fx = 0.5
-_fy = -0.705
-glow_sign_flask = tube([(_fx - 0.025, _fy, 1.42), (_fx - 0.025, _fy, 1.34), (_fx - 0.1, _fy, 1.17), (_fx + 0.1, _fy, 1.17), (_fx + 0.025, _fy, 1.34), (_fx + 0.025, _fy, 1.42)], r=0.012, segs=6) | mat("glow_neon_violet", color=(0.66,0.48,1.0), emissive=(0.66,0.48,1.0), roughness=0.4)
-glow_sign_tube = tube([(-0.68,-0.705,1.14), (0.68,-0.705,1.14), (0.68,-0.705,1.44), (-0.68,-0.705,1.44), (-0.68,-0.705,1.14)], r=0.014, segs=6) | mat("glow_neon_violet", color=(0.66,0.48,1.0), emissive=(0.66,0.48,1.0), roughness=0.4)
+# paper lantern hanging from z=ztop, body centred at (px,py,pz)
+def lantern(px, py, pz) = cyl(0.055, 0.12, segs=8, at=(px, py, pz)) | smooth(angle=50)
+def lantern_caps(px, py, pz, ztop) = [cyl(0.042, 0.025, segs=8, at=(px, py, 0), z0=pz + 0.055), cyl(0.042, 0.025, segs=8, at=(px, py, 0), z0=pz - 0.08), cyl(0.006, ztop - pz - 0.075, segs=4, at=(px, py, 0), z0=pz + 0.075)]
 
-# outdoor lab bench (front right): microscope + glowing flasks
-bench = union([box(0.5, 0.3, 0.04, z0=0.62, at=(0.78,-0.72,0)), box(0.04, 0.26, 0.58, z0=0.04, at=[(0.57,-0.72,0), (0.99,-0.72,0)])]) | mat("steel", color=(0.52,0.56,0.64), roughness=0.6)
-microscope = union([box(0.12, 0.14, 0.03, z0=0.66, at=(0.68,-0.7,0)), box(0.03, 0.03, 0.22, z0=0.68, at=(0.68,-0.64,0)), cyl(0.025, 0.14, segs=10, at=(0, 0, 0)) | rot(-25, 0, 0) | move(0.68,-0.69,0.86), box(0.08, 0.06, 0.02, z0=0.75, at=(0.68,-0.71,0))]) | mat("cream", color=(0.92,0.88,0.80), roughness=0.7)
-flask_glass = union([revolve([(0, 0), (0.06, 0), (0.06, 0.01), (0.02, 0.1), (0.02, 0.15), (0, 0.15)], segs=12) | move(0.86,-0.7,0.66), revolve([(0, 0), (0.045, 0), (0.045, 0.01), (0.015, 0.08), (0.015, 0.12), (0, 0.12)], segs=12) | move(0.95,-0.78,0.66)]) | mat("flask_glass", color=(0.62,0.82,1.0), roughness=0.3)
-glow_flask_liquid = union([cyl(0.052, 0.04, segs=12, z0=0.665, at=(0.86,-0.7,0)), cyl(0.038, 0.035, segs=12, z0=0.665, at=(0.95,-0.78,0))]) | mat("glow_neon_lime", color=(0.62,1.0,0.35), emissive=(0.62,1.0,0.35), roughness=0.4)
+# prayer-flag string from a to b (sagging); k picks every third flag so each colour is its own part
+def flag_at(xa, ya, za, xb, yb, zb, t) = extrude2d([(-0.035,0),(0.035,0),(0,-0.085)], 0, 0.008) | rot(90,0,0) | rot(0,0,atan2(yb-ya, xb-xa)*180/pi) | move(xa+(xb-xa)*t, ya+(yb-ya)*t, za+(zb-za)*t-0.08*sin(pi*t))
+def flags(xa, ya, za, xb, yb, zb, k, n) = [flag_at(xa, ya, za, xb, yb, zb, (3*i + k + 0.5)/n) for i in range(n // 3)]
+def flag_line(xa, ya, za, xb, yb, zb) = tube([(xa+(xb-xa)*t, ya+(yb-ya)*t, za+(zb-za)*t-0.08*sin(pi*t)) for t in [0, 0.2, 0.4, 0.6, 0.8, 1]], r=0.007, segs=6)
 
-# river-sediment sample tube rack (front left): layered sediment cores capped with glowing river water
-rack = union([box(0.5, 0.18, 0.04, z0=0.04, at=(-0.82,-0.74,0)), box(0.5, 0.18, 0.03, z0=0.36, at=(-0.82,-0.74,0)), box(0.03, 0.16, 0.35, z0=0.04, at=[(-1.06,-0.74,0), (-0.58,-0.74,0)])]) | mat("steel", color=(0.52,0.56,0.64), roughness=0.6)
-_tubes = [-1.0, -0.91, -0.82, -0.73, -0.64]
-sediment_dark = cyl(0.03, 0.14, segs=10, z0=0.08, at=[(x, -0.74, 0) for x in _tubes]) | mat("sediment", color=(0.35,0.24,0.18), roughness=0.9)
-sediment_light = cyl(0.03, 0.08, segs=10, z0=0.22, at=[(x, -0.74, 0) for x in _tubes]) | mat("rust", color=(0.55,0.33,0.26), roughness=0.9)
-glow_sample_water = cyl(0.03, 0.12, segs=10, z0=0.3, at=[(x, -0.74, 0) for x in _tubes]) | mat("glow_sample_water", color=(0.22,0.90,0.95), emissive=(0.22,0.90,0.95), roughness=0.4)
-tube_caps = cyl(0.034, 0.03, segs=10, z0=0.42, at=[(x, -0.74, 0) for x in _tubes]) | mat("cream", color=(0.92,0.88,0.80), roughness=0.7)
+# island touches
+def pot(px, py, r) = cone(r*0.78, r, r*1.4, segs=10, at=(px, py, 0)) | align_z0(0)
+def pot_plant(px, py, r) = icosphere(r*1.25, subdiv=1, at=(px, py, r*2.0)) | smooth(angle=80)
+def logs(px, py) = [cyl(0.036, 0.34, segs=8, axis=x, at=(px, py + dy, dz)) for (dy, dz) in [(-0.075,0.036),(0,0.036),(0.075,0.036),(-0.037,0.1),(0.037,0.1),(0,0.164)]]
+def barrel(px, py) = cyl(0.1, 0.26, segs=12, at=(px, py, 0), z0=0) | cut(cyl(0.082, 0.2, segs=12, at=(px, py, 0), z0=0.2)) | smooth(angle=40)
+def barrel_bands(px, py) = [cyl(0.106, 0.03, segs=12, at=(px, py, 0), z0=z) for z in [0.04, 0.19]]
+def barrel_water(px, py) = cyl(0.084, 0.04, segs=12, at=(px, py, 0), z0=0.19)
+def chime(px, py, pz) = [cyl(0.04, 0.018, segs=8, at=(px, py, 0), z0=pz), cyl(0.005, 0.06, segs=4, at=(px, py, 0), z0=pz + 0.015)] + [cyl(0.008, 0.1 + 0.03*(i % 2), segs=4, at=(px + 0.025*cos(i*pi/2), py + 0.025*sin(i*pi/2), 0), z0=pz - 0.1 - 0.03*(i % 2)) for i in range(4)]
+def stones(pts) = [cyl(r, 0.025, segs=8, at=(px, py, 0), z0=0) for (px, py, r) in pts]
+# ---- end kit
 
-# utility annex (back right) with AC fan and water tank; antenna on the dome with a blinking tip
-annex = box(0.5, 0.5, 0.62, z0=0.04, at=(0.85,0.78,0)) | bevel(vertical, 0.03) | mat("concreteDark", color=(0.24,0.25,0.32), roughness=0.85)
-ac_box = box(0.4, 0.34, 0.24, z0=0.66, at=(0.85,0.78,0)) | bevel(vertical, 0.02) | mat("steel", color=(0.52,0.56,0.64), roughness=0.7)
-ac_grille = cyl(0.13, 0.02, segs=16, z0=0.9, at=(0.85,0.78,0)) | cut(cyl(0.11, 0.1, segs=16, z0=0.87, at=(0.85,0.78,0))) | mat("asphalt", color=(0.17,0.17,0.22), roughness=0.7)
-anim_spin_ac_fan = union([box(0.2, 0.04, 0.012, at=(0.85,0.78,0.905)), box(0.04, 0.2, 0.012, at=(0.85,0.78,0.905))]) | mat("concreteDark", color=(0.24,0.25,0.32), roughness=0.7)
-tank = cyl(0.2, 0.52, segs=16, z0=0.04, at=(-0.88,0.8,0)) | bevel(top_rim, 0.03) | mat("cream", color=(0.92,0.88,0.80), roughness=0.75)
-tank_bands = union([torus(0.2, 0.012, segs=16, rings=4, at=(-0.88,0.8,0.2)), torus(0.2, 0.012, segs=16, rings=4, at=(-0.88,0.8,0.42))]) | mat("rust", color=(0.55,0.33,0.26), roughness=0.85)
-pipe = tube([(-0.7,0.8,0.3), (-0.6,0.72,0.3), (-0.6,0.72,0.12)], r=0.025, segs=8) | mat("steel", color=(0.52,0.56,0.64), roughness=0.6)
-mast = union([cyl(0.02, 0.55, segs=8, z0=1.8, at=(_px,_py,0)), box(0.18, 0.02, 0.02, at=(_px,_py,2.2)), box(0.02, 0.12, 0.02, at=(_px,_py,2.28))]) | mat("steel", color=(0.52,0.56,0.64), roughness=0.5)
-glow_blink_tip = sphere(0.035, segs=10, rings=6, at=(_px,_py,2.38)) | mat("glow_blink_red", color=(1.0,0.30,0.30), emissive=(1.0,0.30,0.30), roughness=0.3)
+def m_glass(p) = p | mat("labGlass", color=(0.80,0.92,0.96, 0.45), alpha=0.45, roughness=0.2)
+def m_liquid(p) = p | mat("glow_liquid", color=(0.40,0.85,0.80), emissive=(0.40,0.85,0.80), emissive_strength=1.2, roughness=0.4)
+def cflask(px, py, pz, k) = revolve([(0, 0), (0.12*k, 0), (0.12*k, 0.02*k), (0.035*k, 0.2*k), (0.035*k, 0.3*k), (0, 0.3*k)], segs=12) | move(px, py, pz)
+def cliquid(px, py, pz, k) = revolve([(0, 0.006), (0.11*k, 0.006), (0.075*k, 0.09*k), (0, 0.09*k)], segs=12) | move(px, py, pz)
+def rflask(px, py, pz, k) = sphere(0.1*k, segs=12, rings=8, at=(px, py, pz + 0.1*k)) | add(cyl(0.03*k, 0.16*k, segs=8, at=(px, py, 0), z0=pz + 0.17*k))
+def rliquid(px, py, pz, k) = sphere(0.085*k, segs=12, rings=6, at=(px, py, pz + 0.1*k)) | intersect(box(0.3*k, 0.3*k, 0.09*k, at=(px, py, 0), z0=pz))
 
-# planter at the side of the pod
-planter = box(0.26, 0.5, 0.2, z0=0.04, at=(-0.98,-0.1,0)) | bevel(vertical, 0.02) | mat("wood", color=(0.55,0.38,0.26), roughness=0.85)
-leaf_planter = icosphere(0.14, subdiv=1, at=[(-0.98,-0.24,0.3), (-0.98,0.04,0.32), (-0.96,-0.1,0.42)]) | mat("leaf_planter", color=(0.30,0.62,0.38), roughness=0.85)
+# --- lab cottage (gable faces the path)
+_hx = -0.3
+_hy = 0.42
+_fy = _hy - 0.45
+foundation = m_stone(box(1.42, 1.02, 0.14, at=(_hx, _hy, 0), z0=0) | bevel(vertical, 0.04))
+walls = m_plaster(box(1.3, 0.9, 0.7, at=(_hx, _hy, 0), z0=0.14))
+gable_walls = m_plaster(gable_fill_y(1.3, 0.9, 1.66, 0.62, 0.05) | move(_hx, _hy, 0.84))
+roof = m_red(gable_y(1.66, 1.2, 0.62, 0.05) | move(_hx, _hy, 0.84))
+roof_ridge = m_woodDark(box(0.1, 1.26, 0.06, at=(_hx, _hy, 0), z0=1.42))
+frame = m_woodDark([box(1.36, 0.96, 0.07, at=(_hx, _hy, 0), z0=0.8)]
+  + [box(0.07, 0.07, 0.7, at=(_hx + sx*0.64, _hy + sy*0.44, 0), z0=0.14) for (sx, sy) in [(1,1),(1,-1),(-1,1),(-1,-1)]]
+  + [box(0.05, 0.035, 0.66) | rot(0, -s*48, 0) | move(_hx + s*0.36, _fy - 0.01, 1.0) for s in [-1, 1]])
+glow_window_warm = m_window([box(0.22, 0.03, 0.26, at=(_hx + dx, _fy - 0.01, 0.5)) for dx in [-0.42, 0.42]] + [box(0.3, 0.03, 0.5, at=(_hx, _fy - 0.01, 0), z0=0.14)]
+  + [cyl(0.09, 0.03, segs=12, axis=y, at=(_hx, _fy - 0.01, 1.08))] + [box(0.03, 0.24, 0.24, at=(_hx - 0.655, _hy + dy, 0.5)) for dy in [-0.15, 0.2]])
+window_frames = m_wood([box(0.28, 0.035, 0.32, at=(_hx + dx, _fy - 0.005, 0.5)) for dx in [-0.42, 0.42]] + [box(0.36, 0.035, 0.54, at=(_hx, _fy - 0.005, 0), z0=0.14), cyl(0.115, 0.035, segs=12, axis=y, at=(_hx, _fy - 0.005, 1.08))])
+door_step = m_stone(box(0.4, 0.16, 0.06, at=(_hx, _fy - 0.1, 0), z0=0))
+glow_lantern = m_lantern([lantern(_hx - 0.22, _fy - 0.16, 0.6)])
+lantern_caps = m_woodDark(lantern_caps(_hx - 0.22, _fy - 0.16, 0.6, 0.78) + [box(0.04, 0.14, 0.04, at=(_hx - 0.22, _fy - 0.09, 0.78))])
+
+# --- flask weathervane on the ridge
+vane_mast = m_woodDark(cyl(0.02, 0.5, segs=6, at=(_hx, _hy + 0.35, 0), z0=1.4))
+anim_spin_vane = [cflask(_hx + 0.12, _hy + 0.35, 1.84, 0.6), box(0.28, 0.02, 0.02, at=(_hx + 0.02, _hy + 0.35, 1.86)), cone(0.05, 0.0, 0.08, segs=4) | rot(0, -90, 0) | move(_hx - 0.14, _hy + 0.35, 1.86)] | mat("vaneIron", color=(0.45,0.43,0.45), roughness=0.7)
+  | pivot("center")
+
+# --- side veranda with the flask bench (signature) and the sediment-core rack
+_vx = 0.72
+_vy = 0.36
+veranda_deck = m_wood(box(0.66, 0.92, 0.06, at=(_vx, _vy, 0), z0=0.08) | bevel(vertical, 0.02))
+veranda_posts = m_woodDark([box(0.06, 0.06, 0.74, at=(_vx + 0.3, _vy + dy, 0), z0=0) for dy in [-0.42, 0.42]])
+veranda_roof = m_red(box(0.8, 1.06, 0.045) | rot(0, 14, 0) | move(_vx - 0.02, _vy, 0.83))
+veranda_beam = m_woodDark(box(0.07, 0.92, 0.07, at=(_vx + 0.3, _vy, 0.74)))
+bench = m_wood(box(0.5, 0.2, 0.05, at=(_vx - 0.02, _vy - 0.3, 0), z0=0.36))
+bench_legs = m_woodDark([box(0.04, 0.04, 0.22, at=(_vx - 0.02 + dx, _vy - 0.3, 0), z0=0.14) for dx in [-0.21, 0.21]])
+flasks = m_glass([cflask(_vx - 0.14, _vy - 0.3, 0.41, 1.0), rflask(_vx + 0.1, _vy - 0.32, 0.41, 0.8), cflask(_vx + 0.2, _vy - 0.26, 0.41, 0.6)])
+glow_liquid = m_liquid([cliquid(_vx - 0.14, _vy - 0.3, 0.41, 1.0), rliquid(_vx + 0.1, _vy - 0.32, 0.41, 0.8), cliquid(_vx + 0.2, _vy - 0.26, 0.41, 0.6)])
+core_rack = m_woodDark([box(0.05, 0.05, 0.62, at=(_vx + 0.18, py, 0), z0=0.14) for py in [0.02, 0.7]] + [box(0.05, 0.72, 0.05, at=(_vx + 0.18, _vy, z)) for z in [0.4, 0.7]] + [box(0.18, 0.72, 0.04, at=(_vx + 0.18, _vy, 0), z0=0.14)])
+cores = [cyl(0.04, 0.24 + 0.08*(i % 2), segs=8, at=(_vx + 0.18, 0.14 + 0.12*i, 0), z0=0.18) for i in range(5)] | mat("peat", color=(0.48,0.36,0.27), roughness=0.95)
+core_bands = [cyl(0.043, 0.06, segs=8, at=(_vx + 0.18, 0.14 + 0.12*i, 0), z0=0.26 + 0.04*(i % 3)) for i in range(5)] | mat("clayBand", color=(0.74,0.64,0.54), roughness=0.9)
+core_tubes = m_glass([cyl(0.048, 0.5, segs=8, at=(_vx + 0.18, 0.14 + 0.12*i, 0), z0=0.18) for i in range(5)])
+core_caps = m_red([cyl(0.052, 0.03, segs=8, at=(_vx + 0.18, 0.14 + 0.12*i, 0), z0=0.68) for i in range(5)])
+
+# --- sample pond with a bobbing buoy and reeds (front left)
+_px = -0.74
+_py = -0.64
+pond_rim = m_stone(cyl(0.36, 0.05, segs=14, at=(_px, _py, 0), z0=0) | cut(cyl(0.3, 0.1, segs=14, at=(_px, _py, 0), z0=0.02)))
+water_pond = m_water(cyl(0.305, 0.035, segs=14, at=(_px, _py, 0), z0=0))
+anim_bob_buoy = cone(0.08, 0.06, 0.08, segs=10, at=(_px + 0.06, _py, 0), z0=0.03) | mat("buoyRed", color=(0.88,0.35,0.30), roughness=0.8)
+  | add(m_plaster(cyl(0.062, 0.05, segs=10, at=(_px + 0.06, _py, 0), z0=0.11)))
+  | add(m_lantern(icosphere(0.03, subdiv=1, at=(_px + 0.06, _py, 0.19)) | smooth(angle=80)))
+  | pivot("center")
+leaf_reeds = [cyl(0.012, 0.2 + 0.06*(i % 2), segs=5, at=(_px + 0.33*cos(1.2 + 0.3*i), _py + 0.33*sin(1.2 + 0.3*i), 0), z0=0.02) for i in range(5)] | mat("leaf_reeds", color=(0.47,0.74,0.45), roughness=0.9)
+sample_jar_rope = m_rope(tube([(_px - 0.36, _py + 0.1, 0.05), (_px - 0.2, _py + 0.05, 0.04), (_px - 0.05, _py, 0.03)], r=0.008, segs=6))
+
+# --- name sign (front right), flags, island touches
+_sx = 0.52
+_sy = -0.92
+_sw = 0.78
+_sh = 0.2
+_sH = 1.0
+_sz = 0.74
+sign_posts = m_wood(sign_posts(_sx, _sy, _sw, _sH))
+sign_cap = m_red(sign_cap(_sx, _sy, _sw, _sH))
+sign_ropes = m_rope(sign_ropes(_sx, _sy, _sz, _sw, _sh, _sH))
+sign_board = m_woodDark(sign_board(_sx, _sy, _sz, _sw, _sh))
+sign_rim = m_wood(sign_rim(_sx, _sy, _sz, _sw, _sh))
+sign_text = m_cream(sign_text("HELIYON", _sx, _sy - 0.025, _sz, 0.11))
+flag_line = m_rope(flag_line(_hx, _fy - 0.06, 1.42, _vx + 0.3, _vy - 0.42, 0.78))
+leaf_flag_red = flags(_hx, _fy - 0.06, 1.42, _vx + 0.3, _vy - 0.42, 0.78, 0, 9) | mat("leaf_flag_red", color=(0.88,0.35,0.30), roughness=0.85)
+leaf_flag_yellow = flags(_hx, _fy - 0.06, 1.42, _vx + 0.3, _vy - 0.42, 0.78, 1, 9) | mat("leaf_flag_yellow", color=(0.97,0.80,0.36), roughness=0.85)
+leaf_flag_blue = flags(_hx, _fy - 0.06, 1.42, _vx + 0.3, _vy - 0.42, 0.78, 2, 9) | mat("leaf_flag_blue", color=(0.36,0.58,0.88), roughness=0.85)
+pots = m_red([pot(_hx + 0.3, _fy - 0.14, 0.065)])
+leaf_pot_plants = m_leaf([pot_plant(_hx + 0.3, _fy - 0.14, 0.065)])
+leaf_chime = chime(_vx + 0.3, _vy - 0.5, 0.6) | mat("leaf_chime", color=(0.80,0.78,0.73), roughness=0.6)
+trunk = m_woodDark(cyl(0.045, 0.36, segs=8, at=(-0.95, 0.95, 0), z0=0))
+leaf_tree = [icosphere(0.22, subdiv=1, at=(-0.95, 0.95, 0.52)), icosphere(0.15, subdiv=1, at=(-0.87, 0.85, 0.7))] | smooth(angle=80) | mat("leaf_tree", color=(0.36,0.58,0.38), roughness=0.9)
+stepping_stones = m_stone(stones([(_hx + 0.04, -0.3, 0.085), (_hx - 0.02, -0.52, 0.08), (_hx + 0.05, -0.74, 0.085), (_hx + 0.12, -0.96, 0.08)]))

@@ -1,63 +1,129 @@
-# Zaina shop — rooftop corner kiosk in the night city (household shop: POS counter, WhatsApp-style chat storefront, visitor camera)
-# Stands on a rooftop at z=0, front (-Y) has the lit serving counter and glass door. Footprint x,y in [-1.2,1.2], height ~2.3.
+# Zaina shop — household goods shop. Misty cliff-island hamlet: two-storey timber shop house with a teal gable
+# roof; signature: the open shop counter under a red-and-cream striped awning, with a phone POS, jars and
+# produce crates, plus a little visitor-counter camera on a bracket.
+# Front faces -Y (path). Footprint x,y in [-1.2,1.2], height ~2.2.
 
-# rooftop deck pad + after-rain puddle
-deck = box(2.2, 2.0, 0.04, z0=0) | bevel(vertical, 0.03) | mat("tile", color=(0.30,0.33,0.42), roughness=0.9)
-deck_lines = union([box(0.02, 1.9, 0.01, at=(x, 0, 0), z0=0.04) for x in [-0.55, 0.0, 0.55]] + [box(2.1, 0.02, 0.01, at=(0, y, 0), z0=0.04) for y in [-0.5, 0.45]]) | mat("concreteDark", color=(0.24,0.25,0.32), roughness=0.9)
-water_puddle = cyl(0.26, 0.004, segs=16, z0=0.051, at=(0,0,0)) | scale(1.6, 0.7, 1) | move(0.15,-0.82,0) | mat("water_puddle", color=(0.30,0.36,0.55,0.8), alpha=0.8, roughness=0.1)
+# ---- shared cliff-hamlet kit (same block in all nine project buildings; palette from CLIFF-STYLE.md)
+def m_plaster(p) = p | mat("plaster", color=(0.94,0.91,0.84), roughness=0.9)
+def m_wood(p) = p | mat("wood", color=(0.66,0.48,0.32), roughness=0.85)
+def m_woodDark(p) = p | mat("woodDark", color=(0.40,0.28,0.20), roughness=0.85)
+def m_stone(p) = p | mat("stone", color=(0.80,0.78,0.73), roughness=0.9)
+def m_cliff(p) = p | mat("cliff", color=(0.62,0.58,0.55), roughness=0.95)
+def m_cliffWarm(p) = p | mat("cliffWarm", color=(0.74,0.64,0.54), roughness=0.95)
+def m_rope(p) = p | mat("rope", color=(0.80,0.70,0.52), roughness=0.9)
+def m_earth(p) = p | mat("earth", color=(0.58,0.45,0.34), roughness=0.95)
+def m_teal(p) = p | mat("roofTeal", color=(0.27,0.50,0.56), roughness=0.8)
+def m_slate(p) = p | mat("roofSlate", color=(0.30,0.34,0.42), roughness=0.8)
+def m_red(p) = p | mat("roofRed", color=(0.72,0.33,0.28), roughness=0.8)
+def m_window(p) = p | mat("glow_window_warm", color=(1.0,0.80,0.45), emissive=(1.0,0.80,0.45), emissive_strength=1.4, roughness=0.6)
+def m_lantern(p) = p | mat("glow_lantern", color=(1.0,0.78,0.45), emissive=(1.0,0.78,0.45), emissive_strength=2.2, roughness=0.6)
+def m_cream(p) = p | mat("signCream", color=(0.94,0.91,0.84), roughness=0.8)
+def m_leaf(p) = p | mat("leaf_bush", color=(0.36,0.58,0.38), roughness=0.9)
+def m_leafLight(p) = p | mat("leaf_grass", color=(0.60,0.82,0.50), roughness=0.9)
+def m_water(p) = p | mat("water_barrel", color=(0.45,0.78,0.92), roughness=0.3)
 
-# kiosk body (front face at y=-0.35) with the serving opening cut out
-body = box(1.7, 1.2, 1.55, z0=0.04, at=(0,0.25,0)) | bevel(vertical, 0.04) | cut(box(0.98, 0.3, 0.7, at=(-0.3,-0.3,0), z0=0.62)) | mat("concrete", color=(0.36,0.38,0.46), roughness=0.85)
-parapet = box(1.78, 1.28, 0.08, z0=1.59, at=(0,0.25,0)) | bevel(vertical, 0.03) | mat("concreteDark", color=(0.24,0.25,0.32), roughness=0.85)
-base_band = box(1.74, 1.24, 0.12, z0=0.04, at=(0,0.25,0)) | mat("asphalt", color=(0.17,0.17,0.22), roughness=0.9)
+# roofs. gable(): ridge along X, span w (y, eaves included), length d (x), rise h, slab t; eave underside at z=-t
+def gable(w, d, h, t) = extrude2d([(-w/2,0),(0,h),(w/2,0),(w/2,-t),(0,h-t*1.4),(-w/2,-t)], -d/2, d/2) | rot(90,0,0) | rot(0,0,90)
+# gable_y(): same with the ridge along Y, so the gable end faces the front
+def gable_y(w, d, h, t) = extrude2d([(-w/2,0),(0,h),(w/2,0),(w/2,-t),(0,h-t*1.4),(-w/2,-t)], -d/2, d/2) | rot(90,0,0)
+# wall infill under a gable roof of span W and rise h, for a wall span w and depth d (ridge along X / along Y)
+def gable_fill(w, d, W, h, t) = extrude2d([(-w/2,0),(w/2,0),(w/2,-t+(h-t*0.4)*(1-w/W)),(0,h-t*1.4),(-w/2,-t+(h-t*0.4)*(1-w/W))], -d/2, d/2) | rot(90,0,0) | rot(0,0,90)
+def gable_fill_y(w, d, W, h, t) = extrude2d([(-w/2,0),(w/2,0),(w/2,-t+(h-t*0.4)*(1-w/W)),(0,h-t*1.4),(-w/2,-t+(h-t*0.4)*(1-w/W))], -d/2, d/2) | rot(90,0,0)
+def hip(w, d, h, k) = cone(0.7071, 0.7071*k, h, segs=4) | rot(0,0,45) | scale(w, d, 1) | align_z0(0)
 
-# lit shop interior behind the counter, side/back windows, glass door
-glow_window_warm = union([box(0.96, 0.03, 0.68, at=(-0.3,-0.16,0), z0=0.63), box(0.05, 0.5, 0.42, at=(0.86,0.4,0), z0=0.8), box(0.42, 0.05, 0.34, at=(-0.35,0.86,0), z0=0.95), box(0.38, 0.04, 0.86, at=(0.48,-0.355,0), z0=0.2)]) | mat("glow_window_warm", color=(1.0,0.80,0.45), emissive=(1.0,0.80,0.45), roughness=0.4)
-glow_window_cool = box(0.05, 0.5, 0.42, at=(-0.86,0.4,0), z0=0.8) | mat("glow_window_cool", color=(0.62,0.82,1.0), emissive=(0.62,0.82,1.0), roughness=0.4)
-shelves = box(0.9, 0.12, 0.025, at=[(-0.3,-0.2,0.9), (-0.3,-0.2,1.08)]) | mat("wood", color=(0.55,0.38,0.26), roughness=0.85)
-goods = union([box(0.1, 0.08, 0.12, at=(-0.68 + 0.16 * i, -0.21, 0), z0=0.915) for i in range(5)] + [cyl(0.04, 0.13, segs=8, at=(-0.62 + 0.16 * i, -0.21, 0), z0=1.095) for i in range(5)]) | mat("goods", color=(0.62,0.82,1.0), roughness=0.7)
-goods2 = union([box(0.06, 0.07, 0.09, at=(-0.6 + 0.16 * i, -0.21, 0), z0=0.915) for i in range(4)]) | mat("goods_red", color=(1.0,0.30,0.30), roughness=0.7)
+# name sign: two short posts and a beam with a little roof cap, board hung below on two rope lines
+def sign_posts(cx, cy, w, H) = [box(0.07, 0.07, H, at=(cx + s*(w/2 + 0.07), cy, 0), z0=0) | bevel(vertical, 0.015) for s in [-1, 1]] + [box(w + 0.3, 0.08, 0.07, at=(cx, cy, H - 0.035))]
+def sign_cap(cx, cy, w, H) = gable(0.2, w + 0.42, 0.08, 0.03) | move(cx, cy, H + 0.03)
+def sign_ropes(cx, cy, zc, w, h, H) = [cyl(0.009, H - 0.07 - zc - h/2 + 0.02, segs=6, at=(cx + s*(w/2 - 0.08), cy, 0), z0=zc + h/2 - 0.01) for s in [-1, 1]]
+def sign_board(cx, cy, zc, w, h) = box(w, 0.05, h, at=(cx, cy, zc)) | bevel(vertical, 0.02)
+def sign_rim(cx, cy, zc, w, h) = box(w + 0.05, 0.035, h + 0.05, at=(cx, cy + 0.02, zc)) | bevel(vertical, 0.015)
+def sign_text(name, cx, cy, zc, th) = text3d(name, height=th, depth=0.03) | rot(90, 0, 0) | align(x, center, cx) | align(z, center, zc) | align(y, max, cy - 0.02)
 
-# serving counter with POS terminal and the phone chat storefront stand (signature)
-counter = box(1.06, 0.28, 0.6, z0=0.04, at=(-0.3,-0.48,0)) | bevel(vertical, 0.03) | mat("wood", color=(0.55,0.38,0.26), roughness=0.85)
-counter_top = box(1.12, 0.34, 0.04, z0=0.64, at=(-0.3,-0.47,0)) | bevel(vertical, 0.015) | mat("cream", color=(0.92,0.88,0.80), roughness=0.7)
-glow_counter_strip = box(1.07, 0.02, 0.04, at=(-0.3,-0.625,0.5)) | mat("glow_neon_amber", color=(1.0,0.70,0.22), emissive=(1.0,0.70,0.22), roughness=0.4)
-pos_body = union([box(0.2, 0.16, 0.05, z0=0.68, at=(-0.62,-0.5,0)), box(0.05, 0.04, 0.12, z0=0.7, at=(-0.62,-0.44,0))]) | mat("asphalt", color=(0.17,0.17,0.22), roughness=0.6)
-glow_screen_pos = box(0.18, 0.02, 0.12) | rot(-20, 0, 0) | move(-0.62,-0.43,0.84) | mat("glow_screen", color=(0.62,0.82,1.0), emissive=(0.62,0.82,1.0), roughness=0.3)
-phone_stand = union([box(0.16, 0.12, 0.03, z0=0.68, at=(-0.12,-0.5,0)), box(0.03, 0.03, 0.12, z0=0.7, at=(-0.12,-0.47,0)), box(0.17, 0.03, 0.3, at=(-0.12,-0.47,0.94))]) | mat("steel", color=(0.52,0.56,0.64), roughness=0.6)
-glow_chat = box(0.13, 0.01, 0.26, at=(-0.12,-0.49,0.94)) | mat("glow_chat", color=(0.62,1.0,0.35), emissive=(0.62,1.0,0.35), roughness=0.3)
-chat_bubbles = union([box(0.08, 0.008, 0.04, at=(-0.15,-0.497,1.01)), box(0.07, 0.008, 0.04, at=(-0.09,-0.497,0.94)), box(0.08, 0.008, 0.04, at=(-0.15,-0.497,0.87))]) | mat("cream", color=(0.92,0.88,0.80), roughness=0.7)
-parcels = union([box(0.22, 0.2, 0.16, z0=0.04, at=(-0.97,-0.62,0)), box(0.18, 0.16, 0.13, z0=0.2, at=(-0.97,-0.6,0)), box(0.24, 0.2, 0.14, z0=0.04, at=(-0.97,-0.38,0))]) | mat("kraft", color=(0.55,0.38,0.26), roughness=0.9)
+# paper lantern hanging from z=ztop, body centred at (px,py,pz)
+def lantern(px, py, pz) = cyl(0.055, 0.12, segs=8, at=(px, py, pz)) | smooth(angle=50)
+def lantern_caps(px, py, pz, ztop) = [cyl(0.042, 0.025, segs=8, at=(px, py, 0), z0=pz + 0.055), cyl(0.042, 0.025, segs=8, at=(px, py, 0), z0=pz - 0.08), cyl(0.006, ztop - pz - 0.075, segs=4, at=(px, py, 0), z0=pz + 0.075)]
 
-# door frame, handle and step
-door_frame = box(0.46, 0.04, 0.94, z0=0.16, at=(0.48,-0.345,0)) | cut(box(0.38, 0.2, 0.86, z0=0.2, at=(0.48,-0.345,0))) | mat("asphalt", color=(0.17,0.17,0.22), roughness=0.6)
-door_handle = box(0.03, 0.04, 0.22, at=(0.36,-0.385,0.62)) | mat("steel", color=(0.52,0.56,0.64), roughness=0.5)
-step = box(0.56, 0.24, 0.06, z0=0.04, at=(0.48,-0.47,0)) | mat("concreteDark", color=(0.24,0.25,0.32), roughness=0.9)
+# prayer-flag string from a to b (sagging); k picks every third flag so each colour is its own part
+def flag_at(xa, ya, za, xb, yb, zb, t) = extrude2d([(-0.035,0),(0.035,0),(0,-0.085)], 0, 0.008) | rot(90,0,0) | rot(0,0,atan2(yb-ya, xb-xa)*180/pi) | move(xa+(xb-xa)*t, ya+(yb-ya)*t, za+(zb-za)*t-0.08*sin(pi*t))
+def flags(xa, ya, za, xb, yb, zb, k, n) = [flag_at(xa, ya, za, xb, yb, zb, (3*i + k + 0.5)/n) for i in range(n // 3)]
+def flag_line(xa, ya, za, xb, yb, zb) = tube([(xa+(xb-xa)*t, ya+(yb-ya)*t, za+(zb-za)*t-0.08*sin(pi*t)) for t in [0, 0.2, 0.4, 0.6, 0.8, 1]], r=0.007, segs=6)
 
-# striped canvas awning over the counter, string of bulbs under it
-def stripe(i) = box(0.17, 0.52, 0.03, at=(-0.765 + 0.17 * i, 0, 0)) | rot(24, 0, 0) | move(0, -0.58, 1.45)
-awning_pink = union([stripe(2 * i) for i in range(5)] + [box(1.72, 0.03, 0.1, at=(0,-0.83,1.31))]) | mat("awning_pink", color=(0.82,0.26,0.52), roughness=0.85)
-awning_cream = union([stripe(2 * i + 1) for i in range(5)]) | mat("cream", color=(0.92,0.88,0.80), roughness=0.85)
-string_cord = tube([(-0.84,-0.85,1.24), (-0.42,-0.86,1.18), (0.0,-0.86,1.16), (0.42,-0.86,1.18), (0.84,-0.85,1.24)], r=0.006, segs=6) | mat("asphalt", color=(0.17,0.17,0.22), roughness=0.8)
-glow_bulbs = icosphere(0.028, subdiv=1, at=[(-0.7,-0.86,1.19), (-0.42,-0.86,1.155), (-0.14,-0.86,1.14), (0.14,-0.86,1.14), (0.42,-0.86,1.155), (0.7,-0.86,1.19)]) | mat("glow_bulb", color=(1.0,0.80,0.45), emissive=(1.0,0.80,0.45), roughness=0.4)
+# island touches
+def pot(px, py, r) = cone(r*0.78, r, r*1.4, segs=10, at=(px, py, 0)) | align_z0(0)
+def pot_plant(px, py, r) = icosphere(r*1.25, subdiv=1, at=(px, py, r*2.0)) | smooth(angle=80)
+def logs(px, py) = [cyl(0.036, 0.34, segs=8, axis=x, at=(px, py + dy, dz)) for (dy, dz) in [(-0.075,0.036),(0,0.036),(0.075,0.036),(-0.037,0.1),(0.037,0.1),(0,0.164)]]
+def barrel(px, py) = cyl(0.1, 0.26, segs=12, at=(px, py, 0), z0=0) | cut(cyl(0.082, 0.2, segs=12, at=(px, py, 0), z0=0.2)) | smooth(angle=40)
+def barrel_bands(px, py) = [cyl(0.106, 0.03, segs=12, at=(px, py, 0), z0=z) for z in [0.04, 0.19]]
+def barrel_water(px, py) = cyl(0.084, 0.04, segs=12, at=(px, py, 0), z0=0.19)
+def chime(px, py, pz) = [cyl(0.04, 0.018, segs=8, at=(px, py, 0), z0=pz), cyl(0.005, 0.06, segs=4, at=(px, py, 0), z0=pz + 0.015)] + [cyl(0.008, 0.1 + 0.03*(i % 2), segs=4, at=(px + 0.025*cos(i*pi/2), py + 0.025*sin(i*pi/2), 0), z0=pz - 0.1 - 0.03*(i % 2)) for i in range(4)]
+def stones(pts) = [cyl(r, 0.025, segs=8, at=(px, py, 0), z0=0) for (px, py, r) in pts]
+# ---- end kit
 
-# rooftop neon sign: dark backing board, pink lettering, cyan tube outline
-sign_legs = box(0.05, 0.05, 0.34, z0=1.6, at=[(-0.6,-0.3,0), (0.6,-0.3,0)]) | mat("steel", color=(0.52,0.56,0.64), roughness=0.6)
-sign_board = box(1.66, 0.07, 0.4, at=(0,-0.33,2.07)) | bevel(vertical, 0.02) | mat("asphalt", color=(0.17,0.17,0.22), roughness=0.8)
-glow_sign_text = text3d("ZAINA SHOP", height=0.16, depth=0.03) | rot(90, 0, 0) | move(0,-0.366,2.07) | mat("glow_neon_pink", color=(1.0,0.32,0.65), emissive=(1.0,0.32,0.65), roughness=0.4)
-glow_sign_tube = tube([(-0.78,-0.375,1.9), (0.78,-0.375,1.9), (0.78,-0.375,2.24), (-0.78,-0.375,2.24), (-0.78,-0.375,1.9)], r=0.016, segs=6) | mat("glow_neon_cyan", color=(0.22,0.90,0.95), emissive=(0.22,0.90,0.95), roughness=0.4)
+# --- shop house
+_hy = 0.28
+_fy = _hy - 0.55
+foundation = m_stone(box(1.72, 1.22, 0.14, at=(0, _hy, 0), z0=0) | bevel(vertical, 0.04))
+walls = m_plaster([box(1.6, 1.1, 0.8, at=(0, _hy, 0), z0=0.14), box(1.5, 1.0, 0.6, at=(0, _hy, 0), z0=1.0)])
+gable_walls = m_plaster(gable_fill(1.0, 1.5, 1.42, 0.5, 0.05) | move(0, _hy, 1.6))
+roof = m_teal(gable(1.42, 1.86, 0.5, 0.05) | move(0, _hy, 1.6))
+roof_ridge = m_woodDark(box(1.92, 0.1, 0.06, at=(0, _hy, 0), z0=2.04))
+frame = m_woodDark([box(1.66, 1.16, 0.08, at=(0, _hy, 0), z0=0.92), box(1.56, 1.06, 0.06, at=(0, _hy, 0), z0=1.56)]
+  + [box(0.07, 0.07, 0.8, at=(sx*0.79, _hy + sy*0.54, 0), z0=0.14) for (sx, sy) in [(1,1),(1,-1),(-1,1),(-1,-1)]]
+  + [box(0.07, 0.07, 0.6, at=(sx*0.74, _hy + sy*0.49, 0), z0=1.0) for (sx, sy) in [(1,1),(1,-1),(-1,1),(-1,-1)]]
+  + [box(0.06, 0.04, 0.6, at=(dx, _fy + 0.04, 0), z0=1.0) for dx in [-0.3, 0.3]])
+glow_window_warm = m_window([box(0.92, 0.03, 0.5, at=(-0.25, _fy - 0.005, 0), z0=0.34), box(0.36, 0.03, 0.56, at=(0.52, _fy - 0.005, 0), z0=0.14)]
+  + [box(0.22, 0.03, 0.26, at=(dx, _fy + 0.035, 1.3)) for dx in [-0.55, 0.55]] + [box(0.03, 0.26, 0.24, at=(0.805, _hy + dy, 0.55)) for dy in [-0.2, 0.25]])
+window_frames = m_wood([box(0.98, 0.035, 0.56, at=(-0.25, _fy, 0), z0=0.31), box(0.42, 0.035, 0.6, at=(0.52, _fy, 0), z0=0.14)] + [box(0.27, 0.035, 0.31, at=(dx, _fy + 0.04, 1.3)) for dx in [-0.55, 0.55]])
+shutters = m_teal([box(0.1, 0.03, 0.3, at=(dx, _fy + 0.03, 1.3)) for dx in [-0.74, -0.36, 0.36, 0.74]])
+noren = [box(0.1, 0.02, 0.2, at=(0.52 + dx, _fy - 0.03, 0.6)) for dx in [-0.11, 0, 0.11]] | mat("leaf_noren", color=(0.36,0.58,0.88), roughness=0.9)
+noren_rod = m_woodDark(cyl(0.015, 0.4, segs=6, axis=x, at=(0.52, _fy - 0.03, 0.71)))
 
-# rooftop: AC condenser with spinning fan, water tank on legs, planter
-ac_box = box(0.46, 0.36, 0.3, z0=1.63, at=(-0.45,0.5,0)) | bevel(vertical, 0.02) | mat("steel", color=(0.52,0.56,0.64), roughness=0.7)
-ac_grille = cyl(0.15, 0.02, segs=16, z0=1.93, at=(-0.45,0.5,0)) | cut(cyl(0.13, 0.1, segs=16, z0=1.9, at=(-0.45,0.5,0))) | mat("asphalt", color=(0.17,0.17,0.22), roughness=0.7)
-anim_spin_ac_fan = union([box(0.24, 0.05, 0.012, at=(-0.45,0.5,1.935)), box(0.05, 0.24, 0.012, at=(-0.45,0.5,1.935))]) | mat("concreteDark", color=(0.24,0.25,0.32), roughness=0.7)
-tank_legs = box(0.04, 0.04, 0.22, z0=1.63, at=[(0.32,0.38,0), (0.62,0.38,0), (0.32,0.66,0), (0.62,0.66,0)]) | mat("rust", color=(0.55,0.33,0.26), roughness=0.85)
-tank = cyl(0.2, 0.4, segs=18, z0=1.85, at=(0.47,0.52,0)) | bevel(top_rim, 0.03) | mat("cream", color=(0.92,0.88,0.80), roughness=0.75)
-tank_bands = union([torus(0.2, 0.012, segs=18, rings=4, at=(0.47,0.52,1.95)), torus(0.2, 0.012, segs=18, rings=4, at=(0.47,0.52,2.15))]) | mat("rust", color=(0.55,0.33,0.26), roughness=0.85)
-planter = box(0.24, 0.5, 0.2, z0=0.04, at=(0.98,-0.55,0)) | bevel(vertical, 0.02) | mat("wood", color=(0.55,0.38,0.26), roughness=0.85)
-leaf_planter = icosphere(0.14, subdiv=1, at=[(0.98,-0.7,0.3), (0.98,-0.42,0.32), (1.0,-0.56,0.42)]) | mat("leaf_planter", color=(0.30,0.62,0.38), roughness=0.85)
+# --- signature: open shop counter with goods, phone POS, striped awning
+counter = m_wood(box(1.0, 0.24, 0.32, at=(-0.25, _fy - 0.14, 0), z0=0.0) | bevel(vertical, 0.02))
+counter_top = m_woodDark(box(1.06, 0.3, 0.04, at=(-0.25, _fy - 0.14, 0), z0=0.32))
+jars = [cyl(0.045, 0.1, segs=8, at=(px, _fy - 0.12, 0), z0=0.36) | smooth(angle=50) for px in [-0.66, -0.55, -0.44]] | mat("jarGlass", color=(0.62,0.82,0.90), roughness=0.3)
+jar_lids = m_red([cyl(0.048, 0.025, segs=8, at=(px, _fy - 0.12, 0), z0=0.46) for px in [-0.66, -0.55, -0.44]])
+pos_phone = m_slate(box(0.12, 0.2, 0.025) | rot(-25, 0, 0) | move(0.02, _fy - 0.15, 0.39))
+glow_pos_screen = box(0.09, 0.15, 0.01) | rot(-25, 0, 0) | move(0.02, _fy - 0.156, 0.403) | mat("glow_screen", color=(0.60,0.82,0.50), emissive=(0.60,0.82,0.50), emissive_strength=1.4, roughness=0.5)
+goods_box = m_wood([box(0.16, 0.12, 0.1, at=(-0.18, _fy - 0.12, 0), z0=0.36), box(0.12, 0.1, 0.08, at=(-0.18, _fy - 0.12, 0), z0=0.46)])
+def stripe(i) = box(0.126, 0.5, 0.035, at=(-0.75 + 0.125*i + 0.0625, 0, 0)) | rot(24, 0, 0) | move(0, _fy - 0.22, 0.9)
+awning_red = [stripe(2*i) for i in range(4)] + [box(1.04, 0.03, 0.08, at=(-0.25, _fy - 0.45, 0.78))] | mat("awning_red", color=(0.88,0.35,0.30), roughness=0.9)
+awning_cream = [stripe(2*i + 1) for i in range(4)] | mat("awning_cream", color=(0.94,0.91,0.84), roughness=0.9)
+awning_posts = m_woodDark([box(0.05, 0.05, 0.8, at=(px, _fy - 0.44, 0), z0=0) for px in [-0.75, 0.25]])
 
-# visitor-counter camera on a pole at the front-left corner, blinking red LED
-cam_pole = union([cyl(0.025, 1.5, segs=10, z0=0.04, at=(-1.02,-0.72,0)), cyl(0.07, 0.04, segs=12, z0=0.04, at=(-1.02,-0.72,0)), box(0.04, 0.16, 0.04, at=(-1.02,-0.79,1.5))]) | mat("steel", color=(0.52,0.56,0.64), roughness=0.6)
-camera = box(0.1, 0.2, 0.1) | bevel(vertical, 0.02) | rot(-18, 0, 0) | move(-1.02,-0.9,1.47) | mat("cream", color=(0.92,0.88,0.80), roughness=0.7)
-glow_blink_cam = cyl(0.025, 0.03, segs=10, axis=y, at=(-1.02,-1.0,1.44)) | mat("glow_blink_led", color=(1.0,0.30,0.30), emissive=(1.0,0.30,0.30), roughness=0.3)
+# --- name board hung from a beam on two brackets in front of the upper floor
+_sz = 1.3
+_sw = 1.0
+_sh = 0.2
+sign_brackets = m_woodDark([box(0.05, 0.2, 0.05, at=(dx, _fy - 0.05, 1.5)) for dx in [-0.42, 0.42]] + [box(1.04, 0.06, 0.06, at=(0, _fy - 0.13, 1.5))])
+sign_ropes = m_rope(sign_ropes(0, _fy - 0.13, _sz, _sw, _sh, 1.54))
+sign_board = m_woodDark(sign_board(0, _fy - 0.13, _sz, _sw, _sh))
+sign_rim = m_wood(sign_rim(0, _fy - 0.13, _sz, _sw, _sh))
+sign_text = m_cream(sign_text("ZAINA SHOP", 0, _fy - 0.155, _sz, 0.1))
+
+# --- visitor-counter camera on a bracket (front right corner)
+cam_bracket = m_woodDark([box(0.04, 0.16, 0.04, at=(0.79, _fy - 0.06, 0.88)), box(0.04, 0.04, 0.08, at=(0.79, _fy - 0.13, 0.84))])
+cam_body = m_plaster(box(0.09, 0.16, 0.09, at=(0.79, _fy - 0.2, 0.78)) | bevel(vertical, 0.02))
+cam_lens = m_slate(cyl(0.032, 0.04, segs=8, axis=y, at=(0.79, _fy - 0.29, 0.78)))
+glow_cam_led = icosphere(0.014, subdiv=1, at=(0.82, _fy - 0.285, 0.81)) | mat("glow_led", color=(0.88,0.35,0.30), emissive=(0.88,0.35,0.30), emissive_strength=2.0, roughness=0.5)
+
+# --- produce crates out front, lantern, flags, plants, barrel
+_crate = box(0.28, 0.2, 0.14, z0=0) | bevel(vertical, 0.02)
+crates = m_wood([_crate | move(-0.95, -0.62, 0), _crate | move(-0.95, -0.86, 0), _crate | move(0.62, -0.62, 0)])
+produce_red = [icosphere(0.045, subdiv=1, at=(-0.95 + dx, -0.62 + dy, 0.17)) for (dx, dy) in [(-0.07,-0.04),(0.02,0.04),(0.08,-0.03),(-0.05,0.05)]] | smooth(angle=80) | mat("fruitRed", color=(0.88,0.35,0.30), roughness=0.7)
+produce_yellow = [icosphere(0.045, subdiv=1, at=(-0.95 + dx, -0.86 + dy, 0.17)) for (dx, dy) in [(-0.07,-0.04),(0.02,0.04),(0.08,-0.03),(-0.05,0.05)]] | smooth(angle=80) | mat("fruitYellow", color=(0.97,0.80,0.36), roughness=0.7)
+leaf_produce = [icosphere(0.05, subdiv=1, at=(0.62 + dx, -0.62 + dy, 0.17)) for (dx, dy) in [(-0.07,-0.03),(0.03,0.04),(0.08,-0.04)]] | smooth(angle=80) | mat("leaf_greens", color=(0.60,0.82,0.50), roughness=0.8)
+glow_lantern = m_lantern([lantern(0.25, _fy - 0.44, 0.66)])
+lantern_caps = m_woodDark(lantern_caps(0.25, _fy - 0.44, 0.66, 0.8))
+leaf_chime = chime(-0.75, _fy - 0.44, 0.72) | mat("leaf_chime", color=(0.80,0.78,0.73), roughness=0.6)
+flag_pole = m_woodDark(cyl(0.025, 1.05, segs=6, at=(-1.1, -0.35, 0), z0=0))
+flag_line = m_rope(flag_line(-1.1, -0.35, 1.04, -0.79, _fy + 0.02, 1.6))
+leaf_flag_red = flags(-1.1, -0.35, 1.04, -0.79, _fy + 0.02, 1.6, 0, 6) | mat("leaf_flag_red", color=(0.88,0.35,0.30), roughness=0.85)
+leaf_flag_yellow = flags(-1.1, -0.35, 1.04, -0.79, _fy + 0.02, 1.6, 1, 6) | mat("leaf_flag_yellow", color=(0.97,0.80,0.36), roughness=0.85)
+leaf_flag_blue = flags(-1.1, -0.35, 1.04, -0.79, _fy + 0.02, 1.6, 2, 6) | mat("leaf_flag_blue", color=(0.36,0.58,0.88), roughness=0.85)
+pots = m_red([pot(0.92, -0.42, 0.07)])
+leaf_pot_plants = m_leaf([pot_plant(0.92, -0.42, 0.07)])
+water_barrel = m_wood(barrel(0.98, 1.0))
+barrel_bands = m_woodDark(barrel_bands(0.98, 1.0))
+water_barrel_top = m_water(barrel_water(0.98, 1.0))
+stepping_stones = m_stone(stones([(0.52, -0.62, 0.08), (0.45, -0.84, 0.085), (0.5, -1.05, 0.08)]))

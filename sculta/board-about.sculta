@@ -1,39 +1,60 @@
-# board-about — rooftop billboard at the city plaza (profile / about me): dark metal frame on legs, glowing screen with a
-# stylised portrait silhouette and UI bars, neon outline and two billboard lamps on arms.
-# Front faces -Y. Screen/panel area centre at z = 1.2 (panel 1.6 x 0.86). No text: abstract UI bars stand in for writing.
+# board-about — big welcome board at the village plaza (profile / about me)
+# Front faces -Y. Paper area centre at z = 1.2 (panel 1.6 x 0.86). No text: dark bars stand in for writing.
 _pc = 1.2
-_px = 0.72
-footings = box(0.18, 0.18, 0.05, at=[(-_px, 0.05, 0), (_px, 0.05, 0)], z0=0) | bevel(vertical, 0.02) | mat("concreteDark", color=(0.24,0.25,0.32), roughness=0.9)
-legs = box(0.08, 0.08, 0.74, at=[(-_px, 0.05, 0), (_px, 0.05, 0)], z0=0.05) | bevel(vertical, 0.012) | mat("steel", color=(0.52,0.56,0.64), roughness=0.6)
-braces = union([box(1.36, 0.04, 0.05, at=(0, 0.05, 0.45)), tube([(-_px + 0.04, 0.05, 0.12), (_px - 0.04, 0.05, 0.74)], r=0.016, segs=6), tube([(_px - 0.04, 0.05, 0.12), (-_px + 0.04, 0.05, 0.74)], r=0.016, segs=6)]) | mat("steel", color=(0.52,0.56,0.64), roughness=0.6)
-back_truss = box(1.44, 0.06, 0.06, at=[(0, 0.08, _pc - 0.25), (0, 0.08, _pc + 0.25)]) | mat("asphalt", color=(0.17,0.17,0.22), roughness=0.8)
+_px = 0.78
+footings = box(0.16, 0.16, 0.06, at=[(-_px, 0.05, 0), (_px, 0.05, 0)], z0=0) | bevel(vertical, 0.02) | mat("stone", color=(0.91,0.89,0.85), roughness=0.9)
+posts = box(0.09, 0.09, 1.72, at=[(-_px, 0.05, 0), (_px, 0.05, 0)], z0=0.04) | bevel(vertical, 0.015) | mat("woodDark", color=(0.43,0.28,0.19), roughness=0.8)
+rails = union([box(1.5, 0.05, 0.06, at=(0, 0.05, 0.6)), box(1.66, 0.07, 0.07, at=(0, 0.05, 0), z0=1.66)]) | mat("wood", color=(0.78,0.56,0.33), roughness=0.8)
 
-# dark metal frame + back plate
-frame = box(1.6, 0.07, 0.86, at=(0, 0, _pc)) | bevel(vertical, 0.025) | cut(box(1.5, 0.3, 0.76, at=(0, 0, _pc))) | mat("asphalt", color=(0.17,0.17,0.22), roughness=0.75)
-back_plate = box(1.52, 0.04, 0.78, at=(0, 0.01, _pc)) | mat("concreteDark", color=(0.24,0.25,0.32), roughness=0.8)
-glow_screen = box(1.5, 0.02, 0.76, at=(0, -0.012, _pc)) | mat("glow_screen", color=(0.62,0.82,1.0), emissive=(0.62,0.82,1.0), roughness=0.3)
+# framed dark-green panel
+frame = box(1.6, 0.07, 0.86, at=(0, 0, _pc)) | bevel(vertical, 0.025) | cut(box(1.5, 0.3, 0.76, at=(0, 0, _pc))) | mat("wood", color=(0.78,0.56,0.33), roughness=0.8)
+panel = box(1.52, 0.04, 0.78, at=(0, 0.005, _pc)) | mat("board_green", color=(0.12,0.36,0.29), roughness=0.9)
 
-# stylised portrait silhouette (signature): violet glowing disc, dark head + shoulders, neon ring
-_cx = -0.42
-_cz = 1.2
-_uy = -0.025
-glow_portrait_bg = cyl(0.3, 0.006, segs=24, axis=y, at=(_cx, -0.024, _cz)) | mat("glow_neon_violet", color=(0.66,0.48,1.0), emissive=(0.66,0.48,1.0), roughness=0.4)
-silhouette = union([cyl(0.1, 0.008, segs=18, axis=y, at=(_cx, -0.029, _cz + 0.07)), box(0.07, 0.008, 0.08, at=(_cx, -0.029, _cz - 0.06)), cyl(0.2, 0.008, segs=20, axis=y, at=(_cx, -0.029, _cz - 0.27)) | intersect(cyl(0.3, 0.1, segs=24, axis=y, at=(_cx, -0.029, _cz))), cyl(0.118, 0.008, segs=18, axis=y, at=(_cx, -0.031, _cz + 0.08)) | intersect(box(0.3, 0.1, 0.13, at=(_cx, -0.031, _cz + 0.155))), extrude2d([(-0.118, 0.0), (0.118, 0.0), (0.09, -0.07), (0.05, -0.02), (0.0, -0.08), (-0.05, -0.02), (-0.1, -0.09)], -0.004, 0.004) | rot(90, 0, 0) | move(_cx, -0.031, _cz + 0.1)]) | mat("ui_dark", color=(0.24,0.25,0.32), roughness=0.7)
-glow_portrait_ring = cyl(0.32, 0.006, segs=24, axis=y, at=(_cx, -0.022, _cz)) | cut(cyl(0.3, 0.1, segs=24, axis=y, at=(_cx, -0.022, _cz))) | mat("glow_neon_pink", color=(1.0,0.32,0.65), emissive=(1.0,0.32,0.65), roughness=0.4)
+# central profile sheet + side notes
+_py = -0.0175
+papers = union([
+  box(0.52, 0.009, 0.66, at=(0, _py, _pc)) | mat("paper_cream", color=(0.98,0.95,0.88), roughness=0.8),
+  box(0.28, 0.009, 0.3) | rot(0, -4, 0) | move(-0.54, _py, 1.34) | mat("paper_white", color=(1,0.99,0.97), roughness=0.8),
+  box(0.26, 0.009, 0.24) | rot(0, 3, 0) | move(-0.52, _py, 1.0) | mat("paper_yellow", color=(1.0,0.93,0.62), roughness=0.8),
+  box(0.27, 0.009, 0.26) | rot(0, 3, 0) | move(0.53, _py, 1.36) | mat("paper_blue", color=(0.78,0.88,1.0), roughness=0.8),
+  box(0.28, 0.009, 0.28) | rot(0, -3, 0) | move(0.54, _py, 1.02) | mat("paper_pink", color=(1.0,0.86,0.91), roughness=0.8)])
 
-# UI bars on the right: name bar, role bar, body rows, chips
-ui_bars = union([box(0.56, 0.006, 0.08, at=(0.3, _uy, _pc + 0.26)), box(0.4, 0.006, 0.04, at=(0.22, _uy, _pc + 0.16))] + [box(0.6 - (i % 3) * 0.1, 0.006, 0.026, at=(0.3 - (i % 3) * 0.05, _uy, _pc + 0.06 - i * 0.055)) for i in range(5)]) | mat("ui_dark", color=(0.24,0.25,0.32), roughness=0.7)
-glow_ui_chips = box(0.14, 0.006, 0.05, at=[(0.08, -0.027, _pc - 0.29), (0.26, -0.027, _pc - 0.29), (0.44, -0.027, _pc - 0.29)]) | mat("glow_neon_cyan", color=(0.22,0.90,0.95), emissive=(0.22,0.90,0.95), roughness=0.4)
+# profile sheet: round portrait at the top, header bars beside it, body lines below
+_cx = -0.12
+_cz = 1.39
+_circle = cyl(0.1, 0.008, segs=20, axis=y, at=(_cx, -0.025, _cz))
+portrait = union([_circle | mat("portrait_bg", color=(0.48,0.71,1.0), roughness=0.6), cyl(0.04, 0.008, segs=16, axis=y, at=(_cx, -0.029, _cz + 0.025)) | mat("portrait_fg", color=(0.11,0.25,0.62), roughness=0.6), cyl(0.075, 0.008, segs=14, axis=y, at=(_cx, -0.029, _cz - 0.09)) | intersect(cyl(0.1, 0.1, segs=20, axis=y, at=(_cx, -0.029, _cz))) | mat("portrait_fg", color=(0.11,0.25,0.62), roughness=0.6)])
+portrait_ring = cyl(0.112, 0.006, segs=20, axis=y, at=(_cx, -0.022, _cz)) | cut(cyl(0.1, 0.1, segs=20, axis=y, at=(_cx, -0.022, _cz))) | mat("cobalt", color=(0.17,0.39,0.94), roughness=0.5)
+def lines(px, pz, a, w, h, n) = union([box(w * (0.78 - (i % 3) * 0.14), 0.006, 0.016, at=(-w * (i % 3) * 0.07, 0, h * 0.5 - 0.06 - i * 0.042)) for i in range(n)]) | rot(0, a, 0) | move(px, -0.024, pz)
+writing = union([
+  box(0.16, 0.006, 0.03, at=(0.1, -0.024, 1.44)), box(0.12, 0.006, 0.016, at=(0.08, -0.024, 1.39)), box(0.14, 0.006, 0.016, at=(0.09, -0.024, 1.35))] + [box(0.42 - (i % 3) * 0.06, 0.006, 0.016, at=(-(i % 3) * 0.03, -0.024, 1.24 - i * 0.045)) for i in range(8)] + [
+  lines(-0.54, 1.34, -4, 0.28, 0.3, 5), lines(-0.52, 1.0, 3, 0.26, 0.24, 4), lines(0.53, 1.36, 3, 0.27, 0.26, 4), lines(0.54, 1.02, -3, 0.28, 0.28, 5)]) | mat("ink", color=(0.18,0.23,0.33), roughness=0.7)
+pins = cyl(0.016, 0.03, segs=8, axis=y, at=[(-0.2, -0.03, 1.5), (0.2, -0.03, 1.5), (-0.55, -0.03, 1.48), (-0.52, -0.03, 1.1), (0.52, -0.03, 1.47), (0.55, -0.03, 1.14)]) | mat("pin_red", color=(0.90,0.27,0.23), roughness=0.5)
 
-# neon outline tube around the frame and a cap rail
-glow_neon_outline = tube([(-0.83, -0.05, _pc - 0.45), (0.83, -0.05, _pc - 0.45), (0.83, -0.05, _pc + 0.45), (-0.83, -0.05, _pc + 0.45), (-0.83, -0.05, _pc - 0.45)], r=0.014, segs=6) | mat("glow_neon_pink", color=(1.0,0.32,0.65), emissive=(1.0,0.32,0.65), roughness=0.4)
-cap = box(1.68, 0.12, 0.05, at=(0, 0, 0), z0=_pc + 0.43) | bevel(vertical, 0.02) | mat("asphalt", color=(0.17,0.17,0.22), roughness=0.75)
+# tiled gable roof
+_rw = 0.3
+_rh = 0.19
+_rl = 0.86
+_rz = 1.73
+roof = extrude2d([(-_rw, 0), (_rw, 0), (0, _rh)], -_rl, _rl) | rot(90, 0, 0) | rot(0, 0, 90) | move(0, 0.03, _rz) | mat("roof_tile", color=(0.24,0.30,0.42), roughness=0.6)
+_ang = atan(_rh / _rw) * 180 / pi
+_sl = sqrt(_rw * _rw + _rh * _rh)
+roof_tiles = union([cyl(0.018, _sl, segs=6, axis=y) | rot(_ang, 0, 0) | move(x, 0.03 - _rw * 0.5, _rz + _rh * 0.5 + 0.008) for x in [-0.805 + i * 0.115 for i in range(15)]] + [cyl(0.018, _sl, segs=6, axis=y) | rot(-_ang, 0, 0) | move(x, 0.03 + _rw * 0.5, _rz + _rh * 0.5 + 0.008) for x in [-0.805 + i * 0.115 for i in range(15)]]) | mat("roof_tile", color=(0.24,0.30,0.42), roughness=0.6)
+roof_ridge = union([box(1.72, 0.08, 0.06, at=(0, 0.03, 0), z0=_rz + _rh - 0.03) | bevel(vertical, 0.02), box(0.06, 0.13, 0.14, at=[(-0.86, 0.03, 0), (0.86, 0.03, 0)], z0=_rz + _rh - 0.05) | bevel(vertical, 0.02)]) | mat("slate", color=(0.11,0.15,0.22), roughness=0.6)
+eaves = box(1.74, 0.025, 0.035, at=[(0, 0.03 - _rw - 0.005, 0), (0, 0.03 + _rw + 0.005, 0)], z0=_rz - 0.01) | mat("wood", color=(0.78,0.56,0.33), roughness=0.8)
 
-# two billboard lamps on arms reaching over the screen
-lamp_arms = union([box(0.03, 0.03, 0.16, at=[(-0.5, 0.0, 0), (0.5, 0.0, 0)], z0=_pc + 0.48), box(0.03, 0.26, 0.03, at=[(-0.5, -0.12, _pc + 0.64), (0.5, -0.12, _pc + 0.64)]), box(0.16, 0.08, 0.05, at=[(-0.5, -0.26, _pc + 0.62), (0.5, -0.26, _pc + 0.62)])]) | mat("steel", color=(0.52,0.56,0.64), roughness=0.6)
-glow_lamp = box(0.14, 0.06, 0.012, at=[(-0.5, -0.26, _pc + 0.594), (0.5, -0.26, _pc + 0.594)]) | mat("glow_lamp", color=(1.0,0.80,0.45), emissive=(1.0,0.80,0.45), roughness=0.4)
-glow_blink_led = sphere(0.022, segs=8, rings=6, at=(0.8, -0.04, _pc + 0.5)) | mat("glow_blink_led", color=(1.0,0.30,0.30), emissive=(1.0,0.30,0.30), roughness=0.3)
+# festive cloth bunting under the front eave (signature)
+_by = 0.03 - _rw - 0.035
+def sag(x) = _rz - 0.005 - 0.06 * (1 - (x / 0.86) * (x / 0.86))
+bunting_cord = tube([(x, _by, sag(x)) for x in [-0.86 + i * 0.215 for i in range(9)]], r=0.006, segs=4) | mat("slate", color=(0.11,0.15,0.22), roughness=0.6)
+def flag(x, c, n) = extrude2d([(-0.055, 0), (0.055, 0), (0, -0.11)], -0.004, 0.004) | rot(90, 0, 0) | move(x, _by, sag(x) + 0.004) | mat("cloth_" + n, color=c, roughness=0.8)
+bunting = union([flag(-0.72 + i * 0.12, c, n) for (i, c, n) in [(0, (0.17,0.39,0.94), "cobalt"), (1, (0.97,0.72,0.19), "amber"), (2, (1.0,0.71,0.84), "sakura"), (3, (0.08,0.61,0.41), "emerald"), (4, (0.91,0.28,0.22), "vermilion"), (5, (0.17,0.39,0.94), "cobalt"), (6, (0.97,0.72,0.19), "amber"), (7, (1.0,0.71,0.84), "sakura"), (8, (0.08,0.61,0.41), "emerald"), (9, (0.91,0.28,0.22), "vermilion"), (10, (0.17,0.39,0.94), "cobalt"), (11, (0.97,0.72,0.19), "amber"), (12, (1.0,0.71,0.84), "sakura")]])
 
-# planters at the feet
-planters = box(0.3, 0.2, 0.2, at=[(-0.45, -0.22, 0), (0.45, -0.22, 0)], z0=0) | bevel(vertical, 0.02) | mat("wood", color=(0.55,0.38,0.26), roughness=0.85)
-leaf_plants = icosphere(0.13, subdiv=1, at=[(-0.5, -0.22, 0.28), (-0.38, -0.24, 0.32), (0.44, -0.22, 0.29), (0.53, -0.2, 0.33)]) | mat("leaf_planter", color=(0.30,0.62,0.38), roughness=0.85)
+# two lamps hanging under the eave
+lamp_hook = union([box(0.015, 0.015, 0.03, at=[(-0.85, -0.16, 0), (0.85, -0.16, 0)], z0=_rz - 0.02), box(0.08, 0.08, 0.015, at=[(-0.85, -0.16, 0), (0.85, -0.16, 0)], z0=_rz - 0.03), box(0.08, 0.08, 0.015, at=[(-0.85, -0.16, 0), (0.85, -0.16, 0)], z0=_rz - 0.1)]) | mat("slate", color=(0.11,0.15,0.22), roughness=0.6)
+glow_lamp = box(0.065, 0.065, 0.06, at=[(-0.85, -0.16, 0), (0.85, -0.16, 0)], z0=_rz - 0.088) | mat("glow_lamp", color=(1.0,0.86,0.55), emissive=(1.0,0.78,0.45), emissive_strength=2.0, roughness=0.4)
+
+# potted plants at the feet
+pots = revolve([(0, 0), (0.09, 0), (0.12, 0.2), (0.13, 0.2), (0.13, 0.23), (0, 0.23)], segs=12) | move(-0.5, -0.24, 0) | add(revolve([(0, 0), (0.09, 0), (0.12, 0.2), (0.13, 0.2), (0.13, 0.23), (0, 0.23)], segs=12) | move(0.5, -0.24, 0)) | mat("clay", color=(0.85,0.53,0.39), roughness=0.85)
+plants = [icosphere(0.15, subdiv=1, at=(-0.5, -0.24, 0.36)), icosphere(0.1, subdiv=1, at=(-0.44, -0.3, 0.46)), icosphere(0.14, subdiv=1, at=(0.5, -0.24, 0.35)), icosphere(0.09, subdiv=1, at=(0.56, -0.2, 0.47))] | mat("leaf", color=(0.25,0.64,0.36), roughness=0.85)
+flowers = icosphere(0.04, subdiv=0, at=[(-0.58, -0.36, 0.38), (-0.42, -0.36, 0.33), (-0.5, -0.38, 0.45), (0.43, -0.36, 0.38), (0.58, -0.35, 0.34), (0.5, -0.37, 0.44)]) | mat("sakura", color=(1.0,0.71,0.84), roughness=0.7)

@@ -62,6 +62,7 @@ type WorldApi = {
   goTo: (id: string) => boolean;
   interact: () => void;
   zoom: (f: number) => void;
+  setPlaying: (v: boolean) => void;
   close: () => void;
   destroy: () => void;
 };
@@ -72,7 +73,7 @@ function worldQuality(tier: string, forced: boolean) {
     return { maxPixelRatio: 2, shadows: true, antialias: true, bloom: true, outlines: true, lowRes: false };
   if (tier === 'mid')
     return {
-      maxPixelRatio: 1.5,
+      maxPixelRatio: 1.75,
       shadows: false,
       antialias: true,
       bloom: false,
@@ -102,12 +103,14 @@ export function VillageWorld({ openCase }: { openCase: (slug: string) => void })
   const apiRef = useRef<WorldApi | null>(null);
   const [mode, setMode] = useState<Mode>('pending');
   const [progress, setProgress] = useState(0);
-  const [night, setNight] = useState(true);
+  const [night, setNight] = useState(false);
   const [want3d, setWant3d] = useState(false);
   const [near, setNear] = useState<string | null>(null);
   const [panel, setPanel] = useState<string | null>(null);
   const [menu, setMenu] = useState(false);
   const [moved, setMoved] = useState(false);
+  // play mode: the village fills the screen and the page stops scrolling, so touch drags only steer the game
+  const [playing, setPlaying] = useState(false);
 
   const labelText = useCallback(() => {
     const out: Record<string, string> = {
@@ -154,6 +157,10 @@ export function VillageWorld({ openCase }: { openCase: (slug: string) => void })
             onOpen: (id: string) => setPanel(id),
             onProgress: setProgress,
             onReady: () => setMode('live'),
+            onPlay: () => {
+              setMoved(true);
+              setPlaying(true);
+            },
           }) as WorldApi;
           apiRef.current = api;
           if (window.location.search.includes('debug'))
@@ -192,6 +199,14 @@ export function VillageWorld({ openCase }: { openCase: (slug: string) => void })
   }, [night]);
 
   useEffect(() => {
+    apiRef.current?.setPlaying(playing);
+    const html = document.documentElement;
+    html.classList.toggle('village-playing', playing);
+    if (playing) rootRef.current?.scrollIntoView({ block: 'start' });
+    return () => html.classList.remove('village-playing');
+  }, [playing]);
+
+  useEffect(() => {
     void lang;
     apiRef.current?.setLabels(labelText());
   }, [lang, labelText]);
@@ -209,6 +224,7 @@ export function VillageWorld({ openCase }: { openCase: (slug: string) => void })
       if (e.key !== 'Escape') return;
       if (menu) setMenu(false);
       else if (panel) closePanel();
+      else if (playing) setPlaying(false);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -236,7 +252,7 @@ export function VillageWorld({ openCase }: { openCase: (slug: string) => void })
   return (
     <section
       ref={rootRef}
-      className={`village is-${mode}${night ? ' is-night' : ''}`}
+      className={`village is-${mode}${night ? ' is-night' : ''}${playing ? ' is-playing' : ''}`}
       id="village"
       aria-label={t('village.label')}
     >
@@ -252,7 +268,18 @@ export function VillageWorld({ openCase }: { openCase: (slug: string) => void })
         <h1 className="hero-heading">{t('hero.title')}</h1>
         <p className="hero-lead">{t('hero.lead')}</p>
         <div className="hero-actions">
-          <button className="btn btn-primary" type="button" onClick={() => go('about')}>
+          <button
+            className="btn btn-primary"
+            type="button"
+            onClick={() => {
+              if (mode !== 'live') {
+                go('about');
+                return;
+              }
+              setMoved(true);
+              setPlaying(true);
+            }}
+          >
             {t('village.start')}
           </button>
           <button className="btn btn-secondary" type="button" onClick={() => setMenu(true)}>
@@ -263,6 +290,11 @@ export function VillageWorld({ openCase }: { openCase: (slug: string) => void })
       </div>
 
       <div className="village-tools">
+        {playing && (
+          <button className="village-chip" type="button" onClick={() => setPlaying(false)}>
+            {t('village.exit')}
+          </button>
+        )}
         <button
           className="village-chip"
           type="button"

@@ -5,8 +5,8 @@
 const DEAD_ZONE = 0.12;
 const TAP_MAX_MOVE = 8; // px
 const TAP_MAX_MS = 400;
-const JOY_BASE = 120; // px
-const JOY_KNOB = 52; // px
+const JOY_BASE = 132; // px
+const JOY_KNOB = 56; // px
 const COBALT = '#1d4ed8'; // --accent-cobalt in src/styles/main.css
 
 /** Movement keys (KeyboardEvent.code) and the screen-space direction each one adds. */
@@ -118,7 +118,8 @@ export function isTypingTarget(e) {
  * @param {(clientX: number, clientY: number) => void} [opts.onTap] short, still tap or click on the canvas
  * @returns {Controls}
  */
-export function createControls({ container, canvas, onInteract, onEscape, onTap }) {
+export function createControls({ container, canvas, onInteract, onEscape, onTap, onStart }) {
+  let playing = false;
   const held = new Set();
   let engaged = false; // pointer or focus is on the game: arrows / space may be swallowed
   let inView = true;
@@ -224,11 +225,25 @@ export function createControls({ container, canvas, onInteract, onEscape, onTap 
     joy = { x: 0, z: 0 };
     setKnob(0, 0);
   };
+  // the stick's centre: where the thumb first landed (floating stick in play mode) or the base's centre
+  let origin = { x: 0, y: 0 };
+  const placeBase = (clientX, clientY) => {
+    if (!joyEl || !container) return;
+    const c = container.getBoundingClientRect();
+    joyEl.style.left = `${clientX - c.left - JOY_BASE / 2}px`;
+    joyEl.style.top = `${clientY - c.top - JOY_BASE / 2}px`;
+    joyEl.style.bottom = 'auto';
+  };
+  const homeBase = () => {
+    if (!joyEl) return;
+    joyEl.style.left = 'calc(18px + env(safe-area-inset-left, 0px))';
+    joyEl.style.top = 'auto';
+    joyEl.style.bottom = 'calc(18px + env(safe-area-inset-bottom, 0px))';
+  };
   const joyMove = (e) => {
     if (e.pointerId !== joyPointer || !joyEl) return;
-    const r = joyEl.getBoundingClientRect();
-    let dx = e.clientX - (r.left + r.width / 2);
-    let dy = e.clientY - (r.top + r.height / 2);
+    let dx = e.clientX - origin.x;
+    let dy = e.clientY - origin.y;
     const len = Math.hypot(dx, dy);
     if (len > radius) {
       dx = (dx / len) * radius;
@@ -240,17 +255,36 @@ export function createControls({ container, canvas, onInteract, onEscape, onTap 
   const joyDown = (e) => {
     if (joyPointer !== null) return;
     e.preventDefault();
+    e.stopPropagation();
     engage();
+    if (!playing) onStart?.();
+    const target = e.currentTarget;
     joyPointer = e.pointerId;
     try {
-      joyEl.setPointerCapture(e.pointerId);
+      target.setPointerCapture(e.pointerId);
     } catch (_) {
       /* capture is best effort */
+    }
+    if (target === zoneEl) {
+      // floating stick: it appears under the thumb, wherever it lands on the left side
+      placeBase(e.clientX, e.clientY);
+      origin = { x: e.clientX, y: e.clientY };
+    } else {
+      const r = joyEl.getBoundingClientRect();
+      origin = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
     }
     joyMove(e);
   };
   const joyUp = (e) => {
-    if (e.pointerId === joyPointer) resetJoy();
+    if (e.pointerId === joyPointer) {
+      resetJoy();
+      homeBase();
+    }
+  };
+  // play mode: the left part of the screen is the stick zone (no page scroll there)
+  let zoneEl = null;
+  const syncZone = () => {
+    if (zoneEl) zoneEl.style.pointerEvents = playing ? 'auto' : 'none';
   };
 
   const showJoystick = () => {
@@ -290,22 +324,42 @@ export function createControls({ container, canvas, onInteract, onEscape, onTap 
       willChange: 'transform',
     });
     joyEl.appendChild(knobEl);
-    joyEl.addEventListener('pointerdown', joyDown);
-    joyEl.addEventListener('pointermove', joyMove);
-    joyEl.addEventListener('pointerup', joyUp);
-    joyEl.addEventListener('pointercancel', joyUp);
-    joyEl.addEventListener('lostpointercapture', joyUp);
+    zoneEl = document.createElement('div');
+    zoneEl.className = 'village-stick-zone';
+    zoneEl.setAttribute('aria-hidden', 'true');
+    Object.assign(zoneEl.style, {
+      position: 'absolute',
+      left: '0',
+      bottom: '0',
+      width: '46%',
+      height: '62%',
+      touchAction: 'none',
+      zIndex: '1',
+    });
+    for (const el of [joyEl, zoneEl]) {
+      el.addEventListener('pointerdown', joyDown);
+      el.addEventListener('pointermove', joyMove);
+      el.addEventListener('pointerup', joyUp);
+      el.addEventListener('pointercancel', joyUp);
+      el.addEventListener('lostpointercapture', joyUp);
+    }
+    container.appendChild(zoneEl);
     container.appendChild(joyEl);
+    syncZone();
   };
   const hideJoystick = () => {
     if (!joyEl) return;
-    joyEl.removeEventListener('pointerdown', joyDown);
-    joyEl.removeEventListener('pointermove', joyMove);
-    joyEl.removeEventListener('pointerup', joyUp);
-    joyEl.removeEventListener('pointercancel', joyUp);
-    joyEl.removeEventListener('lostpointercapture', joyUp);
-    joyEl.remove();
+    for (const el of [joyEl, zoneEl]) {
+      if (!el) continue;
+      el.removeEventListener('pointerdown', joyDown);
+      el.removeEventListener('pointermove', joyMove);
+      el.removeEventListener('pointerup', joyUp);
+      el.removeEventListener('pointercancel', joyUp);
+      el.removeEventListener('lostpointercapture', joyUp);
+      el.remove();
+    }
     joyEl = null;
+    zoneEl = null;
     knobEl = null;
     resetJoy();
   };
@@ -347,6 +401,15 @@ export function createControls({ container, canvas, onInteract, onEscape, onTap 
   return {
     moveVector() {
       return combineVectors(keyboardVector(held), joy);
+    },
+    /** Play mode on or off: turns the floating stick zone on the left of the screen on or off. */
+    setPlaying(v) {
+      playing = Boolean(v);
+      syncZone();
+      if (!playing) {
+        resetJoy();
+        homeBase();
+      }
     },
     active() {
       if (joy.x !== 0 || joy.z !== 0) return true;

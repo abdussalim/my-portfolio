@@ -6,9 +6,9 @@
 // Nine project houses on a ring, each with a notice board (mading) in front, facing the plaza.
 // The skills workshop yard lies south of the plaza: eight skill objects in two rows.
 
-export const GROUND_RADIUS = 16;
-export const PLAZA_RADIUS = 2.8;
-export const SPAWN = { x: 0, z: 3.2 };
+export const GROUND_RADIUS = 22;
+export const PLAZA_RADIUS = 3.6;
+export const SPAWN = { x: 0, z: 4.4 };
 /** Set to '/models/player.vrm' once a VRoid (VRM) export of the character is added to public/models. */
 export const PLAYER_VRM = null;
 
@@ -17,8 +17,8 @@ const polar = (r, a) => ({ x: +(Math.cos(deg(a)) * r).toFixed(3), z: +(Math.sin(
 /** rotation.y that turns an object's front (+z) toward point (tx, tz) */
 const faceTo = (x, z, tx = 0, tz = 0) => +Math.atan2(tx - x, tz - z).toFixed(4);
 
-const HOUSE_RING = 8;
-const BOARD_RING = 5.7;
+const HOUSE_RING = 12.5;
+const BOARD_RING = 9.2;
 const HOUSE_ORDER = ['edunusa', 'sobatpart', 'istana-block', 'asapify', 'mgmp', 'zaina-shop', 'instrumeta', 'heliyon-research', 'dkn'];
 
 /** Project houses (models /models/<slug>.glb, footprint radius about 1.25) and their boards. */
@@ -35,8 +35,8 @@ export const HOUSES = HOUSE_ORDER.map((slug, i) => {
 });
 
 const SKILL_ROWS = [
-  { r: 8.6, angles: [58, 78, 102, 122] },
-  { r: 12.2, angles: [63, 81, 99, 117] },
+  { r: 12.5, angles: [58, 78, 102, 122] },
+  { r: 17, angles: [63, 81, 99, 117] },
 ];
 const SKILL_ORDER = [
   ['skill-microcontroller', 'origins'],
@@ -59,13 +59,13 @@ export const SKILLS = SKILL_ORDER.map(([model, group], i) => {
 
 /** Plaza props. */
 export const PLAZA = {
-  about: { model: 'board-about', x: 0, z: -1.7, ry: 0, radius: 0.55 },
-  experience: { model: 'board-experience', x: -2.3, z: 0.4, ry: faceTo(-2.3, 0.4, 0, 3.2), radius: 0.55 },
-  contact: { model: 'mailbox', x: 2.3, z: 0.4, ry: faceTo(2.3, 0.4, 0, 3.2), radius: 0.4 },
+  about: { model: 'board-about', x: 0, z: -2.3, ry: 0, radius: 0.55 },
+  experience: { model: 'board-experience', x: -3.1, z: 0.5, ry: faceTo(-3.1, 0.5, 0, 4.4), radius: 0.55 },
+  contact: { model: 'mailbox', x: 3.1, z: 0.5, ry: faceTo(3.1, 0.5, 0, 4.4), radius: 0.4 },
 };
 
 /** Paths (centre lines) from the plaza edge to each house board and to the workshop yard. */
 export const PATHS = [
-  ...HOUSES.map((h) => ({ from: polar(PLAZA_RADIUS, h.angle), to: { x: h.board.x, z: h.board.z }, width: 0.9 })),
-  { from: polar(PLAZA_RADIUS, 90), to: polar(13.4, 90), width: 1.3 },
+  ...HOUSES.map((h) => ({ from: polar(PLAZA_RADIUS, h.angle), to: { x: h.board.x, z: h.board.z }, width: 1.3 })),
+  { from: polar(PLAZA_RADIUS, 90), to: polar(18.6, 90), width: 1.6 },
 ];

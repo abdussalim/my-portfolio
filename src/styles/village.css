@@ -6,8 +6,28 @@
   height: calc(100svh - 68px);
   min-height: 520px;
   overflow: hidden;
-  background: linear-gradient(180deg, #58b0ff 0%, #a9dcff 50%, #e6f5ff 100%);
+  background: linear-gradient(180deg, #6fb2e3 0%, #b8dbe8 50%, #eaf4f1 100%);
   isolation: isolate;
+}
+
+/* play mode: the village covers the screen and the page underneath stops scrolling */
+.village.is-playing {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+}
+
+.village.is-playing .village-canvas {
+  touch-action: none;
+}
+
+html.village-playing,
+html.village-playing body {
+  overflow: hidden;
+  overscroll-behavior: none;
 }
 
 .village.is-night {
