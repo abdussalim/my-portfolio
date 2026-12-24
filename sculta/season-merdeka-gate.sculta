@@ -1,0 +1,17 @@
+# season-merdeka-gate — 17 Agustus hanging piece for the village gate: ~3 m of red-and-white triangle
+# bunting on two sagging cords, with a red-white rosette in the middle. Origin = gate centre on the
+# ground; cords end at z = 2.95. Front faces -Y.
+_w = 1.5
+_top = 2.95
+def s1(x) = _top - 0.2 * (1 - (x / _w) * (x / _w))
+def s2(x) = _top - 0.1 - 0.32 * (1 - (x / _w) * (x / _w))
+cords = union([tube([(-_w + i * 0.25, 0, s1(-_w + i * 0.25)) for i in range(13)], r=0.008, segs=6), tube([(-_w + i * 0.25, -0.03, s2(-_w + i * 0.25)) for i in range(13)], r=0.008, segs=6)]) | mat("rope", color=(0.92,0.90,0.86), roughness=0.9)
+def tri(x, y, z) = extrude2d([(-0.08, 0), (0.08, 0), (0, -0.17)], -0.005, 0.005) | rot(90, 0, 0) | move(x, y, z)
+leaf_bunting_red = union([tri(-1.35 + i * 0.36, 0, s1(-1.35 + i * 0.36)) for i in range(8)] + [tri(-1.17 + i * 0.36, -0.03, s2(-1.17 + i * 0.36)) for i in range(7)]) | mat("leaf_flag_red", color=(0.86,0.16,0.16), roughness=0.75, double_sided=true)
+leaf_bunting_white = union([tri(-1.17 + i * 0.36, 0, s1(-1.17 + i * 0.36)) for i in range(7)] + [tri(-1.35 + i * 0.36, -0.03, s2(-1.35 + i * 0.36)) for i in range(8)]) | mat("leaf_flag_white", color=(0.98,0.97,0.94), roughness=0.75, double_sided=true)
+# rosette (signature) at the centre of the upper cord
+rosette_red = cyl(0.16, 0.03, segs=16, axis=y, at=(0, -0.06, s1(0) - 0.12)) | mat("paint_red", color=(0.86,0.18,0.17), roughness=0.6)
+rosette_white = cyl(0.1, 0.03, segs=14, axis=y, at=(0, -0.08, s1(0) - 0.12)) | mat("paint_white", color=(0.98,0.97,0.94), roughness=0.6)
+rosette_core = cyl(0.05, 0.03, segs=12, axis=y, at=(0, -0.1, s1(0) - 0.12)) | mat("paint_red", color=(0.86,0.18,0.17), roughness=0.6)
+leaf_rosette_tails = union([box(0.05, 0.01, 0.26) | rot(0, 14, 0) | move(-0.05, -0.06, s1(0) - 0.36), box(0.05, 0.01, 0.26) | rot(0, -14, 0) | move(0.05, -0.06, s1(0) - 0.36)]) | mat("leaf_flag_red", color=(0.86,0.16,0.16), roughness=0.75, double_sided=true)
+end_knots = sphere(0.03, segs=8, rings=5, at=[(-_w, 0, _top), (_w, 0, _top)]) | mat("paint_red", color=(0.86,0.18,0.17), roughness=0.6)

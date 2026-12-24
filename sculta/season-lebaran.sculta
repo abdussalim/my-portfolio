@@ -1,0 +1,29 @@
+# season-lebaran — Lebaran centrepiece: a bamboo frame with a curved young-coconut-leaf (janur) arch,
+# woven ketupat hanging from the crossbar, bamboo torches on the posts and a low bench of small clay
+# oil lamps (pelita). Footprint radius <= 1.4 (posts at x = +-1.1), height ~3.6. Front faces -Y.
+_px = 1.1
+footings = box(0.3, 0.3, 0.14, at=[(-_px, 0, 0), (_px, 0, 0)], z0=0) | bevel(vertical, 0.03) | mat("stone", color=(0.80,0.78,0.73), roughness=0.9)
+posts = cyl(0.07, 2.9, segs=10, at=[(-_px, 0, 0), (_px, 0, 0)], z0=0.1) | mat("bamboo", color=(0.88,0.78,0.48), roughness=0.8)
+post_nodes = union([torus(0.072, 0.013, segs=10, rings=3, at=(x, 0, z)) for (x, z) in [(-_px, 0.7), (_px, 0.7), (-_px, 1.35), (_px, 1.35), (-_px, 2.0), (_px, 2.0)]]) | mat("bamboo_dark", color=(0.66,0.56,0.30), roughness=0.8)
+crossbar = cyl(0.055, 2.5, segs=10, axis=x, at=(0, 0, 2.62)) | mat("bamboo", color=(0.88,0.78,0.48), roughness=0.8)
+lashings = union([torus(0.085, 0.025, segs=10, rings=4, at=(x, 0, 2.62)) for x in [-_px, _px]]) | mat("rope", color=(0.80,0.70,0.52), roughness=0.9)
+# torch heads on the posts
+cups = union([cyl(0.09, 0.22, segs=10, z0=2.98) | cut(cyl(0.075, 0.2, segs=10, z0=3.08)) | move(x, 0, 0) for x in [-_px, _px]]) | mat("bamboo", color=(0.88,0.78,0.48), roughness=0.8)
+glow_torch_flames = union([revolve([(0, 3.16), (0.06, 3.21), (0.065, 3.28), (0.035, 3.38), (0, 3.47)], segs=8) | move(x, 0, 0) for x in [-_px, _px]]) | mat("glow_flame", color=(1.0,0.72,0.30), emissive=(1.0,0.62,0.22), roughness=0.4)
+# janur arch over the frame (signature): a pale leaf band with hanging leaf curls
+leaf_janur_arch = arc_tube(center=(0, 0, 2.62), rx=1.1, rz=0.85, start=0, end=180, r=0.05) | scale(1, 0.5, 1) | mat("leaf_janur", color=(0.95,0.88,0.46), roughness=0.85)
+def jx(t) = 1.1 * cos(t * pi / 180)
+def jz(t) = 2.62 + 0.85 * sin(t * pi / 180)
+leaf_janur_curls = union([box(0.04, 0.01, 0.26) | rot(0, 15 * (1 - (i % 2) * 2), 0) | move(jx(25 + i * 16.25), -0.03, jz(25 + i * 16.25) - 0.15) for i in range(9)]) | mat("leaf_janur", color=(0.95,0.88,0.46), roughness=0.85)
+# ketupat hanging from the crossbar
+_k = [(-0.72, 2.1), (-0.36, 1.76), (0, 2.1), (0.36, 1.76), (0.72, 2.1)]
+strings = union([cyl(0.006, 2.58 - z - 0.2, segs=6, z0=z + 0.2) | move(x, 0, 0) for (x, z) in _k]) | mat("rope", color=(0.80,0.70,0.52), roughness=0.9)
+ketupat = union([box(0.3, 0.16, 0.3) | bevel(vertical, 0.025) | rot(0, 45, 0) | move(x, 0, z) for (x, z) in _k]) | mat("janur", color=(0.93,0.88,0.48), roughness=0.85)
+ketupat_weave = union([box(0.315, 0.175, 0.06) | rot(0, 45, 0) | move(x, 0, z) for (x, z) in _k] + [box(0.06, 0.175, 0.315) | rot(0, 45, 0) | move(x, 0, z) for (x, z) in _k]) | mat("janur_dark", color=(0.56,0.72,0.30), roughness=0.85)
+leaf_tails = union([box(0.03, 0.01, 0.24) | rot(0, 10, 0) | move(x - 0.02, 0, z - 0.3) for (x, z) in _k] + [box(0.025, 0.01, 0.17) | rot(0, -12, 0) | move(x + 0.025, 0, z - 0.29) for (x, z) in _k]) | mat("leaf_janur", color=(0.80,0.82,0.40), roughness=0.85)
+# low wooden bench with a row of clay oil lamps
+bench_top = box(1.6, 0.36, 0.06, at=(0, -0.3, 0), z0=0.4) | bevel(vertical, 0.02) | mat("wood", color=(0.66,0.48,0.32), roughness=0.85)
+bench_legs = box(0.06, 0.3, 0.4, at=[(-0.72, -0.3, 0), (0.72, -0.3, 0)], z0=0) | mat("woodDark", color=(0.40,0.28,0.20), roughness=0.85)
+_lx = [-0.6, -0.3, 0.0, 0.3, 0.6]
+pelita = union([revolve([(0, 0), (0.045, 0), (0.075, 0.04), (0.08, 0.06), (0.05, 0.06), (0.03, 0.03), (0, 0.03)], segs=10) | scale(1.4, 1.4, 1.4) | move(x, -0.3, 0.46) for x in _lx]) | mat("clay", color=(0.78,0.46,0.32), roughness=0.85)
+glow_pelita_flames = union([revolve([(0, 0.0), (0.022, 0.02), (0.024, 0.045), (0, 0.09)], segs=6) | scale(1.5, 1.5, 1.5) | move(x, -0.3, 0.5) for x in _lx]) | mat("glow_flame", color=(1.0,0.72,0.30), emissive=(1.0,0.62,0.22), roughness=0.4)

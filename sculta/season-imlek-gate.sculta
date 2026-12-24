@@ -1,0 +1,13 @@
+# season-imlek-gate — Imlek hanging piece for the village gate: a ~3 m sagging red cord with five round
+# red lanterns. Origin = gate centre on the ground; cord ends at z = 2.95, lowest point ~2.75. Front faces -Y.
+_w = 1.5
+_top = 2.95
+def sag(x) = _top - 0.2 * (1 - (x / _w) * (x / _w))
+cord = tube([(-_w + i * 0.25, 0, sag(-_w + i * 0.25)) for i in range(13)], r=0.012, segs=6) | mat("rope_red", color=(0.62,0.14,0.12), roughness=0.8)
+_xs = [-1.0, -0.5, 0.0, 0.5, 1.0]
+def ltop(x) = sag(x) - 0.3 - 0.03 * (1 - abs(x)) + (0.15 + 0.03 * (1 - abs(x))) * 0.8
+hangers = union([cyl(0.007, sag(x) - ltop(x) + 0.01, segs=6, z0=ltop(x)) | move(x, 0, 0) for x in _xs]) | mat("rope_red", color=(0.62,0.14,0.12), roughness=0.8)
+glow_lanterns = union([sphere(0.15 + 0.03 * (1 - abs(x)), segs=12, rings=8) | scale(1, 1, 0.82) | move(x, 0, sag(x) - 0.3 - 0.03 * (1 - abs(x))) for x in _xs]) | mat("glow_lantern_red", color=(0.95,0.25,0.18), emissive=(1.0,0.32,0.18), roughness=0.6)
+caps = union([cyl(0.07, 0.04, segs=10, at=(x, 0, sag(x) - 0.18)) for x in _xs] + [cyl(0.07, 0.04, segs=10, at=(x, 0, sag(x) - 0.42 - 0.06 * (1 - abs(x)))) for x in _xs]) | mat("gold", color=(0.93,0.72,0.30), metallic=0.4, roughness=0.4)
+leaf_tassels = union([box(0.03, 0.01, 0.2, at=(x, 0, sag(x) - 0.56 - 0.06 * (1 - abs(x)))) for x in _xs]) | mat("leaf_tassel_red", color=(0.82,0.16,0.14), roughness=0.8)
+end_knots = sphere(0.035, segs=8, rings=5, at=[(-_w, 0, _top), (_w, 0, _top)]) | mat("gold", color=(0.93,0.72,0.30), metallic=0.4, roughness=0.4)

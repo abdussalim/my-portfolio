@@ -15,17 +15,191 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createControls } from './controls.js';
-import { GROUND_RADIUS, HOUSES, PLAYER_VRM, PLAZA, SKILLS, SPAWN } from './layout.js';
+import * as layout from './layout.js';
 import { createAtmosphere } from './atmos.js';
 import { createMinimap } from './minimap.js';
 import { createPlayer } from './player.js';
+import * as seasons from './seasons.js';
 import trees from './trees.json';
+
+// layout names; the terraced-island ones are read defensively so an older layout still loads
+const { GROUND_RADIUS, HOUSES, PLAYER_VRM, PLAZA, SKILLS } = layout;
+const SPAWN = layout.SPAWN || { x: 0, z: 4.4 };
+const DECOR_SPOTS = layout.DECOR_SPOTS || null;
 
 const PLAYER_R = 0.32;
 const WALK_SPEED = 3.2;
 const RUN_SPEED = 5.4; // Shift on a keyboard, or the stick pushed to its rim
-const JUMP_V = 4.6; // m/s up
+// apex v²/2g ≈ 1.21 m; with STEP_UP that reaches a ledge ~1.6 m high, so a hop climbs one 1.5 m tier
+const JUMP_V = 5.6; // m/s up
 const GRAVITY = 13;
+
+// <ground-helpers> pure height-field helpers (copied verbatim into the node tests)
+/** Highest rise the feet can step onto without jumping (stairs, kerbs). */
+const STEP_UP = 0.42;
+/** Within one grid cell, a height spread above this is a cliff (terrace wall), not a slope. */
+const CLIFF = 0.6;
+/** Ground that falls away more than this under a grounded player starts a fall instead of a snap. */
+const SNAP_DOWN = 0.45;
+/** How far ahead of the feet a move also checks the ground, so the body stays off walls and rims. */
+const LEAD = 0.26;
+
+/**
+ * trees.ground → { x0, z0, cell, nx, nz, h: Float32Array } (NaN = void), or null for flat ground at y 0.
+ * data is base64 of nx*nz bytes, index iz*nx+ix, sample point (x0+ix*cell, z0+iz*cell); v → v*step m, 255 void.
+ */
+export function decodeGround(g) {
+  if (!g || typeof g.data !== 'string' || !(g.nx > 0) || !(g.nz > 0) || !(g.cell > 0)) return null;
+  let bin;
+  try {
+    bin = atob(g.data);
+  } catch {
+    return null;
+  }
+  const n = g.nx * g.nz;
+  if (bin.length !== n) {
+    console.warn('[village] ground: expected', n, 'samples, got', bin.length);
+    return null;
+  }
+  const h = new Float32Array(n);
+  const step = g.step || 0.1;
+  for (let i = 0; i < n; i++) {
+    const v = bin.charCodeAt(i);
+    h[i] = v === 255 ? Number.NaN : v * step;
+  }
+  return { x0: g.x0, z0: g.z0, cell: g.cell, nx: g.nx, nz: g.nz, h };
+}
+
+function sampleAt(G, ix, iz) {
+  return ix < 0 || iz < 0 || ix >= G.nx || iz >= G.nz ? Number.NaN : G.h[iz * G.nx + ix];
+}
+
+/**
+ * Ground height at (x, z): bilinear over the 4 samples around it. Where one of them is void, or the 4 span a
+ * cliff (a terrace wall), the nearest non-void of them, so walls stand halfway between samples. NaN: all void.
+ */
+export function groundHeight(G, x, z) {
+  if (!G) return 0;
+  const fx = (x - G.x0) / G.cell;
+  const fz = (z - G.z0) / G.cell;
+  const ix = Math.floor(fx);
+  const iz = Math.floor(fz);
+  const tx = fx - ix;
+  const tz = fz - iz;
+  const a = sampleAt(G, ix, iz);
+  const b = sampleAt(G, ix + 1, iz);
+  const c = sampleAt(G, ix, iz + 1);
+  const d = sampleAt(G, ix + 1, iz + 1);
+  if (a === a && b === b && c === c && d === d) {
+    const lo = Math.min(a, b, c, d);
+    const hi = Math.max(a, b, c, d);
+    if (hi - lo <= CLIFF) return (a * (1 - tx) + b * tx) * (1 - tz) + (c * (1 - tx) + d * tx) * tz;
+  }
+  let best = Number.NaN;
+  let bd = Infinity;
+  const pick = (v, ox, oz) => {
+    if (v !== v) return;
+    const dd = (ox - tx) ** 2 + (oz - tz) ** 2;
+    if (dd < bd) {
+      bd = dd;
+      best = v;
+    }
+  };
+  pick(a, 0, 0);
+  pick(b, 1, 0);
+  pick(c, 0, 1);
+  pick(d, 1, 1);
+  return best;
+}
+
+/** True where the nearest sample is void (or off the grid). Flat ground (no field) is never void. */
+export function isVoidAt(G, x, z) {
+  if (!G) return false;
+  const ix = Math.round((x - G.x0) / G.cell);
+  const iz = Math.round((z - G.z0) / G.cell);
+  const v = sampleAt(G, ix, iz);
+  return v !== v;
+}
+
+/**
+ * May feet at height `foot` move from (fx, fz) to (tx, tz)? The way there, and a point LEAD further on, is
+ * marched in short steps: each must be land no more than STEP_UP above the highest ground met so far, so a
+ * slope (stairs) climbs at any frame rate while a wall (a jump within one step) blocks. Going down is always
+ * allowed (the player then falls).
+ */
+export function walkable(G, fx, fz, tx, tz, foot) {
+  if (!G) return true;
+  const dx = tx - fx;
+  const dz = tz - fz;
+  const d = Math.hypot(dx, dz);
+  const total = d + (d > 1e-6 ? LEAD : 0);
+  const n = Math.max(1, Math.ceil(total / 0.1));
+  const ux = d > 1e-6 ? dx / d : 0;
+  const uz = d > 1e-6 ? dz / d : 0;
+  let top = foot;
+  for (let i = 1; i <= n; i++) {
+    const u = (total * i) / n;
+    const x = fx + ux * u;
+    const z = fz + uz * u;
+    if (isVoidAt(G, x, z)) return false;
+    const h = groundHeight(G, x, z);
+    if (!(h === h) || h > top + STEP_UP) return false;
+    if (h > top) top = h;
+  }
+  return true;
+}
+
+/**
+ * Vertical step for the feet: s = { footY, vy, air }. Grounded feet follow the ground (snapping down small
+ * drops like stairs); a bigger drop, or a jump, makes them airborne under gravity until they land.
+ */
+export function stepVertical(s, ground, dt, gravity) {
+  const g = ground === ground ? ground : -Infinity;
+  if (!s.air) {
+    if (g === -Infinity) {
+      s.air = true;
+      s.vy = 0;
+    } else if (g < s.footY - SNAP_DOWN) {
+      s.air = true;
+      s.vy = 0;
+    } else {
+      s.footY = g;
+      s.vy = 0;
+      return s;
+    }
+  }
+  s.vy -= gravity * dt;
+  s.footY += s.vy * dt;
+  if (s.footY <= g) {
+    s.footY = g;
+    if (s.vy <= 0) {
+      s.vy = 0;
+      s.air = false;
+    }
+  }
+  return s;
+}
+
+/** Critically damped follow (SmoothDamp): returns the new value, keeps its velocity in st.v. */
+export function smoothDamp(cur, target, st, smoothTime, dt) {
+  const omega = 2 / Math.max(1e-4, smoothTime);
+  const x = omega * dt;
+  const e = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
+  const change = cur - target;
+  const temp = (st.v + omega * change) * dt;
+  st.v = (st.v - omega * temp) * e;
+  return target + (change + temp) * e;
+}
+// </ground-helpers>
+
+const GROUND = decodeGround(trees.ground);
+/** Ground height, 0 where there is no height field and for void (for placing things). */
+const groundOr0 = (x, z) => {
+  const h = groundHeight(GROUND, x, z);
+  return h === h ? h : 0;
+};
+/** An item's own y if the layout gives one, else the ground under it. */
+const yOf = (o) => (Number.isFinite(o?.y) ? o.y : groundOr0(o.x, o.z));
 // Third-person camera behind the player: distance, height of the look point, default pitch (radians).
 const CAM_DIST = 4.6;
 const CAM_DIST_NARROW = 6.4;
@@ -35,6 +209,8 @@ const CAM_LOOK_Y = 1.45;
 // over-the-shoulder: the look point and camera sit this far to the player's right
 const CAM_SHOULDER = 0.42;
 const PITCH_MIN = 0.08;
+// the follow camera stays at least this high above the ground under it
+const CAM_CLEAR = 0.45;
 const PITCH_MAX = 0.95;
 
 const MOOD = {
@@ -59,15 +235,16 @@ const lerp = THREE.MathUtils.lerp;
 /** Interactable things, in the ids the panel uses. */
 export function villageItems() {
   const items = [
-    { id: 'about', ...PLAZA.about, focusY: 1.2, dist: 2.6 },
-    { id: 'experience', ...PLAZA.experience, focusY: 1.3, dist: 2.6 },
-    { id: 'contact', ...PLAZA.contact, focusY: 0.8, dist: 2.2 },
-    ...HOUSES.map((h) => ({ id: `project:${h.slug}`, ...h.board, focusY: 1.15, dist: 2.3, label: h.house })),
+    { id: 'about', ...PLAZA.about, y: yOf(PLAZA.about), focusY: 1.2, dist: 2.6 },
+    { id: 'experience', ...PLAZA.experience, y: yOf(PLAZA.experience), focusY: 1.3, dist: 2.6 },
+    { id: 'contact', ...PLAZA.contact, y: yOf(PLAZA.contact), focusY: 0.8, dist: 2.2 },
+    ...HOUSES.map((h) => ({ id: `project:${h.slug}`, ...h.board, y: yOf(h.board), focusY: 1.15, dist: 2.3, label: h.house })),
   ];
   const groups = [...new Set(SKILLS.map((s) => s.group))];
   for (const g of groups) {
     const objs = SKILLS.filter((s) => s.group === g);
-    for (const s of objs) items.push({ id: `skills:${g}`, x: s.x, z: s.z, ry: s.ry, radius: s.radius, focusY: 0.6, dist: 3.4, lift: 1.9 });
+    for (const s of objs)
+      items.push({ id: `skills:${g}`, x: s.x, z: s.z, y: yOf(s), ry: s.ry, radius: s.radius, focusY: 0.6, dist: 3.4, lift: 1.9 });
   }
   return items;
 }
@@ -234,7 +411,9 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
     for (let i = 0; i < nf; i++) {
       const a = rnd(0, Math.PI * 2);
       const r = rnd(3.2, 14);
-      fv.push({ x: Math.cos(a) * r, z: Math.sin(a) * r, y: rnd(0.3, 1.6), ph: rnd(0, 6.3), sp: rnd(0.4, 1) });
+      const x = Math.cos(a) * r;
+      const z = Math.sin(a) * r;
+      fv.push({ x, z, y: groundOr0(x, z) + rnd(0.3, 1.6), ph: rnd(0, 6.3), sp: rnd(0.4, 1) });
     }
     const fg = new THREE.BufferGeometry();
     fg.setAttribute('position', new THREE.BufferAttribute(fp, 3));
@@ -276,7 +455,8 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
       g.add(l, r);
       const a = rnd(0, Math.PI * 2);
       const rad = rnd(3.5, 12);
-      g.position.set(Math.cos(a) * rad, rnd(0.6, 1.4), Math.sin(a) * rad);
+      g.position.set(Math.cos(a) * rad, 0, Math.sin(a) * rad);
+      g.position.y = groundOr0(g.position.x, g.position.z) + rnd(0.6, 1.4);
       scene.add(g);
       bflies.push({ g, l, r, home: g.position.clone(), ph: rnd(0, 6.3), sp: rnd(0.5, 0.9) });
     }
@@ -289,7 +469,8 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
           let y = a[i * 3 + 1] - v.fall * dt;
           let x = a[i * 3] + (Math.sin(t * v.sw + v.ph) * 0.35 + 0.25) * dt;
           let z = a[i * 3 + 2] + Math.cos(t * v.sw * 0.8 + v.ph) * 0.25 * dt;
-          if (y < 0.02) y = rnd(5, 8);
+          // petals fall past the player's tier and start again above it (the island is terraced)
+          if (y < center.y - 1.5) y = center.y + rnd(4, 7);
           if (x - center.x > 12) x -= 24;
           else if (x - center.x < -12) x += 24;
           if (z - center.z > 12) z -= 24;
@@ -578,13 +759,37 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
   // ------------------------------------------------------------ load
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
+  // the holiday on today's date (or null): its decorations load and bake like every other model
+  const season = (() => {
+    try {
+      return typeof seasons.currentSeason === 'function' ? seasons.currentSeason() || null : null;
+    } catch (err) {
+      console.warn('[village] season:', err);
+      return null;
+    }
+  })();
+  const seasonItems = (() => {
+    if (!season || !DECOR_SPOTS || typeof seasons.seasonPlacements !== 'function') return [];
+    try {
+      return (seasons.seasonPlacements(season, DECOR_SPOTS) || []).filter(
+        (p) => p && typeof p.name === 'string' && Number.isFinite(p.x) && Number.isFinite(p.z),
+      );
+    } catch (err) {
+      console.warn('[village] season placements:', err);
+      return [];
+    }
+  })();
   const placements = [
-    { name: 'village', x: 0, z: 0, ry: 0 },
-    ...HOUSES.map((h) => ({ name: h.slug, ...h.house })),
-    ...HOUSES.map((h) => ({ name: 'board-project', ...h.board })),
-    ...Object.values(PLAZA).map((p) => ({ name: p.model, ...p })),
-    ...SKILLS.map((s) => ({ name: s.model, x: s.x, z: s.z, ry: s.ry, y: 0.06 })),
+    { name: 'village', x: 0, z: 0, ry: 0, y: 0 },
+    ...HOUSES.map((h) => ({ name: h.slug, ...h.house, y: yOf(h.house) })),
+    ...HOUSES.map((h) => ({ name: 'board-project', ...h.board, y: yOf(h.board) })),
+    ...Object.values(PLAZA).map((p) => ({ name: p.model, ...p, y: yOf(p) })),
+    // skill objects stand 6 cm up, on their stone pads
+    ...SKILLS.map((s) => ({ name: s.model, x: s.x, z: s.z, ry: s.ry, y: yOf(s) + 0.06 })),
+    ...seasonItems.map((p) => ({ name: p.name, x: p.x, z: p.z, ry: p.ry ?? 0, y: yOf(p), optional: true })),
   ];
+  const optionalFiles = new Set(seasonItems.map((p) => p.name));
+  for (const p of placements) if (!p.optional) optionalFiles.delete(p.name);
   const files = [...new Set(placements.map((p) => p.name))];
   const cache = new Map();
   let loaded = 0;
@@ -609,7 +814,13 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
                 resolve();
               },
               undefined,
-              reject,
+              (err) => {
+                // a missing holiday decoration never stops the world from loading
+                if (!optionalFiles.has(f)) return reject(err);
+                console.warn('[village] skipped decoration', f);
+                tick();
+                resolve();
+              },
             ),
           ),
       ),
@@ -618,6 +829,7 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
     const used = new Map();
     for (const p of placements) {
       const src = cache.get(p.name);
+      if (!src) continue;
       const n = used.get(p.name) ?? 0;
       used.set(p.name, n + 1);
       const model = n === 0 ? src : src.clone(true);
@@ -672,6 +884,15 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
       scene.add(m);
     }
 
+    if (season && typeof seasons.createSeasonFx === 'function') {
+      try {
+        seasonFx = seasons.createSeasonFx({ THREE, scene, season, spots: DECOR_SPOTS, quality, reducedMotion }) || null;
+      } catch (err) {
+        console.warn('[village] season effects:', err);
+        seasonFx = null;
+      }
+    }
+
     player = await createPlayer({ scene, renderer, lowRes: quality.lowRes, vrmUrl: PLAYER_VRM });
     if (disposed) return;
     player.object3d.traverse((o) => {
@@ -679,7 +900,7 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
         liveToon(o, outlineFine);
       }
     });
-    player.object3d.position.set(SPAWN.x, 0, SPAWN.z);
+    placePlayer(SPAWN.x, SPAWN.z, SPAWN.y);
     tick();
     applyMood(mix);
     if (!disposed) onReady?.();
@@ -688,15 +909,66 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
   // ------------------------------------------------------------ walking, collisions, interaction
   /** @type {null|{object3d:THREE.Object3D, kind:string, update:Function, dispose:Function}} */
   let player = null;
+  /** Lowest and highest ground under a circle (an obstacle by a terrace wall may stand on either tier). */
+  const baseRange = (x, z, r) => {
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (const [ox, oz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const h = groundHeight(GROUND, x + ox * (r + 0.15), z + oz * (r + 0.15));
+      if (h !== h) continue;
+      lo = Math.min(lo, h);
+      hi = Math.max(hi, h);
+    }
+    return lo <= hi ? [lo, hi] : [0, 0];
+  };
+  /**
+   * Circles the player can't walk through. y0..y1: the ground they stand on; h: how tall they are, so the
+   * player on another tier passes above or below them. canopy: a tree (the camera keeps out of its leaves);
+   * low: under 2 m with nothing overhead; edge: knee-high, the camera ignores it.
+   */
+  const solid = (x, z, r, y, h) => ({ x, z, r, y0: y, y1: y, h });
   const obstacles = [
-    ...HOUSES.map((h) => ({ x: h.house.x, z: h.house.z, r: h.house.radius })),
-    ...HOUSES.map((h) => ({ x: h.board.x, z: h.board.z, r: h.board.radius })),
-    ...Object.values(PLAZA).map((p) => ({ x: p.x, z: p.z, r: p.radius })),
-    ...SKILLS.map((s) => ({ x: s.x, z: s.z, r: s.radius })),
-    // trunks, rocks and posts from the world model: the camera also keeps clear of the canopy above a trunk
-    ...trees.obstacles.map((o) => (o.edge ? o : { ...o, canopy: true })),
+    ...HOUSES.map((h) => solid(h.house.x, h.house.z, h.house.radius, yOf(h.house), 3.4)),
+    ...HOUSES.map((h) => solid(h.board.x, h.board.z, h.board.radius, yOf(h.board), 2.4)),
+    ...Object.values(PLAZA).map((p) => solid(p.x, p.z, p.radius, yOf(p), 2.4)),
+    ...SKILLS.map((s) => solid(s.x, s.z, s.radius, yOf(s), 2.4)),
+    // trunks, rocks, posts and fences from the island model
+    ...(trees.obstacles || []).map((o) => {
+      const [y0, y1] = baseRange(o.x, o.z, o.r);
+      if (o.edge) return { x: o.x, z: o.z, r: o.r, y0, y1, h: 0.6, edge: true };
+      if (o.low) return { x: o.x, z: o.z, r: o.r, y0, y1, h: 2.0, low: true };
+      return { x: o.x, z: o.z, r: o.r, y0, y1, h: 7.5, canopy: true };
+    }),
+    // holiday decorations that take room on the ground
+    ...seasonItems
+      .filter((p) => p.r > 0)
+      .map((p) => {
+        const y = yOf(p);
+        return { x: p.x, z: p.z, r: p.r, y0: y, y1: y, h: 2.0, low: true };
+      }),
   ];
   const items = villageItems();
+  /** @type {null|{update:Function, dispose:Function}} */
+  let seasonFx = null;
+  // feet: world height of the soles, vertical speed, airborne (jumping or falling)
+  const feet = { footY: yOf(SPAWN), vy: 0, air: false };
+  let lastGroundY = feet.footY; // ground height when the feet last stood on it
+  let lookFoot = feet.footY; // the camera's smoothed foot height
+  const lookVel = { v: 0 };
+  const groundAt = (x, z) => groundHeight(GROUND, x, z);
+  /** Put the player down at (x, z), on the ground there (or at y). */
+  function placePlayer(x, z, y) {
+    if (!player) return;
+    const g = groundAt(x, z);
+    const fy = Number.isFinite(y) ? y : g === g ? g : 0;
+    player.object3d.position.set(x, fy, z);
+    feet.footY = fy;
+    feet.vy = 0;
+    feet.air = false;
+    lastGroundY = fy;
+    lookFoot = fy;
+    lookVel.v = 0;
+  }
 
   // floating diamonds above every board, so players can see from afar where to go (one instanced draw)
   const markers = (() => {
@@ -706,7 +978,7 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
       if (seen.has(it.id)) continue;
       seen.add(it.id);
       const kind = it.id.split(':')[0];
-      spots.push({ id: it.id, x: it.x, z: it.z, y: kind === 'skills' ? 2.4 : 2.75, kind });
+      spots.push({ id: it.id, x: it.x, z: it.z, y: it.y + (kind === 'skills' ? 2.4 : 2.75), kind });
     }
     const geo = new THREE.OctahedronGeometry(0.12, 0);
     geo.scale(1, 1.5, 1);
@@ -761,9 +1033,12 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
   let focus = null; // item being read
   let focusT = 0;
 
-  function resolve(p) {
+  /** Push p out of the obstacle circles at the feet's height; keep it inside the island as a safety net. */
+  function resolve(p, foot = feet.footY) {
     for (let k = 0; k < 2; k++) {
       for (const o of obstacles) {
+        // on another tier: the obstacle is below the feet, or the terrace wall stands between them
+        if (foot > o.y1 + o.h || foot < o.y0 - 1.0) continue;
         const dx = p.x - o.x;
         const dz = p.z - o.z;
         const min = o.r + PLAYER_R;
@@ -775,7 +1050,8 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
         }
       }
       const r = Math.hypot(p.x, p.z);
-      const max = GROUND_RADIUS - 0.9;
+      // the height field's void is the real border; this only catches a runaway
+      const max = GROUND ? GROUND_RADIUS + 2 : GROUND_RADIUS - 0.9;
       if (r > max) {
         p.x *= max / r;
         p.z *= max / r;
@@ -783,13 +1059,43 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
     }
   }
 
+  /**
+   * Move the feet by (dx, dz): circle pushes first, then the height field (no void, no rise above a step);
+   * blocked moves slide along x, then along z. Returns whether it moved.
+   */
+  const cand = new THREE.Vector3();
+  function moveBy(pos, dx, dz) {
+    const foot = feet.footY;
+    for (const [mx, mz] of [
+      [dx, dz],
+      [dx, 0],
+      [0, dz],
+    ]) {
+      if (!mx && !mz) continue;
+      cand.set(pos.x + mx, pos.y, pos.z + mz);
+      resolve(cand, foot);
+      if (walkable(GROUND, pos.x, pos.z, cand.x, cand.z, foot)) {
+        pos.x = cand.x;
+        pos.z = cand.z;
+        return true;
+      }
+    }
+    return false;
+  }
+
   /** Where to stand to read an item: in front of it. */
-  const standPoint = (it) => ({ x: it.x + Math.sin(it.ry) * (it.radius + 0.9), z: it.z + Math.cos(it.ry) * (it.radius + 0.9) });
+  const standPoint = (it) => ({
+    x: it.x + Math.sin(it.ry) * (it.radius + 0.9),
+    z: it.z + Math.cos(it.ry) * (it.radius + 0.9),
+    y: it.y,
+  });
 
   function findNear(p) {
     let best = null;
     let bd = Infinity;
     for (const it of items) {
+      // a board on the tier above or below can't be read from here
+      if (Math.abs(feet.footY - it.y) >= 1.2) continue;
       const d = Math.hypot(p.x - it.x, p.z - it.z) - it.radius;
       if (d < 1.5 && d < bd) {
         bd = d;
@@ -817,7 +1123,10 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
     onEscape: () => api.close(),
     onStart: () => onPlay?.(),
     onJump: () => {
-      if (!focus && jumpY === 0 && !reducedMotion) jumpV = JUMP_V;
+      if (!focus && !feet.air && player && !reducedMotion) {
+        feet.vy = JUMP_V;
+        feet.air = true;
+      }
     },
     onTap: (cx, cy) => {
       if (!player) return;
@@ -825,6 +1134,7 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
       const ndc = new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
       ray.setFromCamera(ndc, camera);
       const hit = ray.intersectObjects(merged, false)[0];
+      groundPlane.constant = -feet.footY;
       const pt = hit ? hit.point : ray.ray.intersectPlane(groundPlane, tmp);
       if (!pt) return;
       // a tap on (or right next to) a thing walks there and reads it
@@ -855,16 +1165,16 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
     labelLayer.textContent = '';
     labelEls.length = 0;
     const spots = [
-      ...HOUSES.map((h) => ({ id: `project:${h.slug}`, x: h.house.x, y: 2.9, z: h.house.z })),
-      { id: 'about', x: PLAZA.about.x, y: 2.4, z: PLAZA.about.z },
-      { id: 'experience', x: PLAZA.experience.x, y: 2.4, z: PLAZA.experience.z },
-      { id: 'contact', x: PLAZA.contact.x, y: 1.7, z: PLAZA.contact.z },
+      ...HOUSES.map((h) => ({ id: `project:${h.slug}`, x: h.house.x, y: yOf(h.house) + 2.9, z: h.house.z })),
+      { id: 'about', x: PLAZA.about.x, y: yOf(PLAZA.about) + 2.4, z: PLAZA.about.z },
+      { id: 'experience', x: PLAZA.experience.x, y: yOf(PLAZA.experience) + 2.4, z: PLAZA.experience.z },
+      { id: 'contact', x: PLAZA.contact.x, y: yOf(PLAZA.contact) + 1.7, z: PLAZA.contact.z },
       ...[...new Set(SKILLS.map((s) => s.group))].map((g) => {
         const objs = SKILLS.filter((s) => s.group === g);
         return {
           id: `skills:${g}`,
           x: objs.reduce((a, s) => a + s.x, 0) / objs.length,
-          y: 2.2,
+          y: objs.reduce((a, s) => a + yOf(s), 0) / objs.length + 2.2,
           z: objs.reduce((a, s) => a + s.z, 0) / objs.length,
         };
       }),
@@ -952,13 +1262,14 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
     camera.updateProjectionMatrix();
   }
   function cameraGoal() {
-    const p = player ? player.object3d.position : new THREE.Vector3(SPAWN.x, 0, SPAWN.z);
+    const p = player ? player.object3d.position : new THREE.Vector3(SPAWN.x, lookFoot, SPAWN.z);
     if (focus) {
       const fx = Math.sin(focus.ry);
       const fz = Math.cos(focus.ry);
       const d = focus.dist * (narrow ? 1.35 : 1);
-      wantLook.set(focus.x, focus.focusY, focus.z);
-      wantPos.set(focus.x + fx * d, focus.focusY + (focus.lift ?? 0.35), focus.z + fz * d);
+      const fy = focus.y + focus.focusY;
+      wantLook.set(focus.x, fy, focus.z);
+      wantPos.set(focus.x + fx * d, fy + (focus.lift ?? 0.35), focus.z + fz * d);
     } else {
       const d = camDist * (narrow ? CAM_DIST_NARROW / CAM_DIST : 1);
       // camera right vector for this yaw; the shoulder offset shrinks as the camera zooms out
@@ -966,7 +1277,8 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
       const rx = Math.cos(yaw) * sh;
       const rz = -Math.sin(yaw) * sh;
       // on phones the intro card and chips cover the top, so aim higher and keep the player low in the frame
-      const ly = CAM_LOOK_Y + (narrow ? 0.9 : 0);
+      // the look point rides on the smoothed foot height, so stairs and drops don't jerk the view
+      const ly = lookFoot + CAM_LOOK_Y + (narrow ? 0.9 : 0);
       wantLook.set(p.x + rx, ly, p.z + rz);
       wantPos.set(
         wantLook.x + Math.sin(yaw) * Math.cos(pitch) * d,
@@ -974,6 +1286,9 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
         wantLook.z + Math.cos(yaw) * Math.cos(pitch) * d,
       );
       keepCameraOut();
+      // never under the ground (a terrace behind or a slope under the camera)
+      const g = groundAt(wantPos.x, wantPos.z);
+      if (g === g) wantPos.y = Math.max(wantPos.y, g + CAM_CLEAR);
     }
   }
 
@@ -982,9 +1297,13 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
    * stop just before the first obstacle it would pass through (houses ~3.4 m tall, the rest ~2.4 m).
    */
   // canopies hang between these heights above a trunk; below them only the trunk blocks the camera
-  const CANOPY_LOW = 1.9;
+  const CANOPY_LOW = 2.4; // leaves start about here above a tree's ground (the look point on phones is ~2.35 up)
   const CANOPY_HIGH = 7.5;
-  /** First blocked fraction (0..1) along look→camera, and whether a canopy blocked it. */
+  /**
+   * First blocked fraction (0..1) along look→camera, and whether a canopy blocked it (oy: that tree's base).
+   * Heights are measured from each obstacle's own ground; the ground itself blocks where the line dips into
+   * it (a terrace wall behind the player).
+   */
   function blockedAlong() {
     const steps = 12;
     for (let i = 1; i <= steps; i++) {
@@ -992,20 +1311,30 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
       const x = wantLook.x + (wantPos.x - wantLook.x) * t;
       const y = wantLook.y + (wantPos.y - wantLook.y) * t;
       const z = wantLook.z + (wantPos.z - wantLook.z) * t;
+      const keep = (i - 1) / steps;
+      const g = groundAt(x, z);
+      if (g === g && y < g + 0.25) return { keep, canopy: false, ground: true };
       for (const o of obstacles) {
         if (o.edge) continue;
         const dx = x - o.x;
         const dz = z - o.z;
         const d2 = dx * dx + dz * dz;
+        const ry = y - o.y0; // height above the obstacle's (lowest) ground
         if (o.canopy) {
           const rt = o.r + 0.3;
-          const rc = o.r + 1.5;
-          if (d2 < rt * rt && y < CANOPY_LOW) return { keep: (i - 1) / steps, canopy: true, trunk: true };
-          if (d2 < rc * rc && y >= CANOPY_LOW && y < CANOPY_HIGH) return { keep: (i - 1) / steps, canopy: true };
+          const rc = o.r + 1.2;
+          if (d2 < rt * rt && ry < CANOPY_LOW) return { keep, canopy: true, trunk: true, oy: o.y0 };
+          // leaves right over the player's head don't count: only leaves between them and the camera do
+          if (t > 0.3 && d2 < rc * rc && ry >= CANOPY_LOW && ry < CANOPY_HIGH) return { keep, canopy: true, oy: o.y0 };
+          continue;
+        }
+        if (o.low) {
+          const r = o.r + 0.25;
+          if (d2 < r * r && ry < 2.0) return { keep, canopy: false };
           continue;
         }
         const r = o.r + 0.3;
-        if (d2 < r * r && y < (o.r > 0.9 ? 3.4 : 2.4)) return { keep: (i - 1) / steps, canopy: false };
+        if (d2 < r * r && ry < o.h) return { keep, canopy: false };
       }
     }
     return { keep: 1, canopy: false };
@@ -1016,13 +1345,14 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
    */
   function keepCameraOut() {
     let hit = blockedAlong();
-    if (hit.canopy) {
+    // a tree on the player's tier: duck under its leaves; one on a tier below is just in the way
+    if (hit.canopy && hit.oy + CANOPY_LOW > wantLook.y - 0.9) {
       // a tree is in the way: never climb into its leaves; drop under them, then come in short of the trunk
-      wantPos.y = Math.min(wantPos.y, CANOPY_LOW - 0.15);
+      wantPos.y = Math.min(wantPos.y, hit.oy + CANOPY_LOW - 0.15);
       hit = blockedAlong();
       if (hit.canopy) {
         const full = Math.hypot(wantPos.x - wantLook.x, wantPos.z - wantLook.z) || 1;
-        const k = Math.max(hit.keep, Math.min(1, 1.1 / full));
+        const k = Math.max(hit.keep, Math.min(1, 1.8 / full));
         wantPos.x = wantLook.x + (wantPos.x - wantLook.x) * k;
         wantPos.z = wantLook.z + (wantPos.z - wantLook.z) * k;
         return;
@@ -1040,8 +1370,6 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
   }
 
   // ------------------------------------------------------------ camera orbit: drag to look around
-  let jumpY = 0;
-  let jumpV = 0;
   let yaw = 0; // 0: camera south of the player, looking north toward the plaza
   let pitch = 0.26;
   // drags and auto-follow move these goals; yaw and pitch ease toward them every frame (no jumps)
@@ -1157,6 +1485,17 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
     windU.value = reducedMotion ? 0 : t;
     if (!reducedMotion) life.update(dt, t, player ? player.object3d.position : camLook, mix);
     atmos.update(dt, t, camera, mix);
+    if (seasonFx) {
+      try {
+        seasonFx.update(dt, t, camera, mix);
+      } catch (err) {
+        console.warn('[village] season effects stopped:', err);
+        try {
+          seasonFx.dispose();
+        } catch {}
+        seasonFx = null;
+      }
+    }
     markers.update(t, near?.id ?? null, player ? player.object3d.position.x : 0, player ? player.object3d.position.z : 0);
     if (player) minimap.update(player.object3d.position.x, player.object3d.position.z, yaw, near?.id ?? null);
 
@@ -1199,23 +1538,30 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
         moveVel.set(0, 0, 0);
       }
       if (vel.lengthSq() > 0) {
-        const before = pos.clone();
-        pos.addScaledVector(vel, dt);
-        resolve(pos);
-        // stop a tap-walk that runs into something
-        if (target && before.distanceTo(pos) < WALK_SPEED * dt * 0.15) stuck += dt;
+        const bx = pos.x;
+        const bz = pos.z;
+        moveBy(pos, vel.x * dt, vel.z * dt);
+        const moved = Math.hypot(pos.x - bx, pos.z - bz);
+        // stop a tap-walk that runs into something (a wall, the rim, a house)
+        if (target && moved < WALK_SPEED * dt * 0.15) stuck += dt;
         else stuck = 0;
         if (stuck > 0.5) target = null;
-        vel.set(pos.x - before.x, 0, pos.z - before.z).divideScalar(dt || 1);
+        vel.set(pos.x - bx, 0, pos.z - bz).divideScalar(dt || 1);
       }
       player.update(dt, vel, camera);
-      // jump: a simple arc on top of the walk; collisions stay on the ground plane
-      if (jumpY > 0 || jumpV > 0) {
-        jumpV -= GRAVITY * dt;
-        jumpY = Math.max(0, jumpY + jumpV * dt);
-        if (jumpY === 0) jumpV = 0;
+      // feet: follow the ground, or fly a jump / fall arc and land on whatever ground is below
+      stepVertical(feet, groundAt(pos.x, pos.z), dt, GRAVITY);
+      if (feet.footY < -30) {
+        // fell off the world somehow: back to the start
+        placePlayer(SPAWN.x, SPAWN.z, SPAWN.y);
       }
-      player.object3d.position.y = jumpY;
+      if (!feet.air) lastGroundY = feet.footY;
+      pos.y = feet.footY;
+      // the camera ignores the rise of a jump, follows falls at once and eases onto new ground
+      const camFoot = feet.air ? Math.min(feet.footY, lastGroundY) : feet.footY;
+      lookFoot = reducedMotion
+        ? camFoot
+        : smoothDamp(lookFoot, camFoot, lookVel, camFoot < lookFoot ? 0.09 : 0.17, dt);
       const n = focus ? null : findNear(pos);
       if (n?.id !== near?.id) {
         near = n;
@@ -1247,6 +1593,11 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
     const kl = reducedMotion ? 1 : 1 - Math.exp(-dt * (focus ? 5 : 9));
     camPos.lerp(wantPos, k);
     camLook.lerp(wantLook, kl);
+    if (!focus) {
+      // while it trails, the camera may swing over a terrace: keep it out of the ground there too
+      const g = groundAt(camPos.x, camPos.z);
+      if (g === g && camPos.y < g + CAM_CLEAR) camPos.y = g + CAM_CLEAR;
+    }
     camera.position.copy(camPos);
     camera.lookAt(camLook);
 
@@ -1285,6 +1636,8 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
 
   const api = {
     ready,
+    /** Today's holiday ('christmas' | 'newyear' | 'imlek' | 'lebaran' | 'merdeka') or null, for the greeting. */
+    season,
     setNight(v) {
       night = Boolean(v);
       start();
@@ -1297,7 +1650,10 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
       const it = items.find((i) => i.id === id);
       if (!it || !player) return false;
       const s = standPoint(it);
-      player.object3d.position.set(s.x, 0, s.z);
+      placePlayer(s.x, s.z);
+      // stand on the item's own tier, even where the ground in front of it is a step lower or higher
+      const g = groundAt(s.x, s.z);
+      if (!(g === g) || Math.abs(g - it.y) > 1.2) placePlayer(s.x, s.z, it.y);
       resolve(player.object3d.position);
       open(it);
       onOpen?.(it.id);
@@ -1321,7 +1677,31 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
     /** Test hook: player position, movement input and state. */
     debugState() {
       const p = player?.object3d.position;
-      return { player: p && { x: p.x, z: p.z }, kind: player?.kind, move: controls.moveVector(), focus: focus?.id ?? null, near: near?.id ?? null, yaw, pitch, camDist, cam: { x: camera.position.x, y: camera.position.y, z: camera.position.z } };
+      const g = p ? groundAt(p.x, p.z) : Number.NaN;
+      return {
+        player: p && { x: p.x, y: p.y, z: p.z },
+        footY: feet.footY,
+        ground: g === g ? g : null,
+        air: feet.air,
+        vy: feet.vy,
+        lookFoot,
+        heightField: !!GROUND,
+        season,
+        seasonItems: seasonItems.length,
+        seasonFx: !!seasonFx,
+        kind: player?.kind,
+        move: controls.moveVector(),
+        focus: focus?.id ?? null,
+        near: near?.id ?? null,
+        yaw,
+        pitch,
+        camDist,
+        cam: { x: camera.position.x, y: camera.position.y, z: camera.position.z },
+        camGround: (() => {
+          const c = groundAt(camera.position.x, camera.position.z);
+          return c === c ? c : null;
+        })(),
+      };
     },
     close() {
       if (!focus) return;
@@ -1348,6 +1728,10 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
       window.removeEventListener('keydown', onZoomKey);
       labelLayer.remove();
       player?.dispose();
+      try {
+        seasonFx?.dispose();
+      } catch {}
+      seasonFx = null;
       scene.traverse((o) => {
         o.geometry?.dispose?.();
         for (const m of Array.isArray(o.material) ? o.material : o.material ? [o.material] : []) m.dispose?.();

@@ -1,0 +1,17 @@
+# season-merdeka-pole — 17 Agustus: a ~3.5 m white flag pole on a stepped base with a red-and-white flag
+# (2:3) gently rippled; the cloth is leaf_ so it waves in the wind. Front faces -Y. Origin = pole foot.
+step1 = box(0.6, 0.6, 0.1, z0=0) | bevel(vertical, 0.03) | mat("stone", color=(0.80,0.78,0.73), roughness=0.9)
+step2 = box(0.4, 0.4, 0.1, z0=0.1) | bevel(vertical, 0.03) | mat("stone_light", color=(0.90,0.88,0.84), roughness=0.9)
+step_trim = box(0.42, 0.42, 0.025, z0=0.19) | mat("paint_red", color=(0.86,0.18,0.17), roughness=0.6)
+pole = revolve([(0, 0.2), (0.045, 0.2), (0.03, 3.42), (0, 3.42)], segs=10) | mat("paint_white", color=(0.97,0.96,0.93), roughness=0.6)
+finial = sphere(0.06, segs=10, rings=6, at=(0, 0, 3.47)) | mat("gold", color=(0.93,0.74,0.32), metallic=0.4, roughness=0.4)
+cleat = box(0.03, 0.05, 0.08, at=(0.04, 0, 1.2)) | mat("slate", color=(0.30,0.34,0.42), roughness=0.6)
+halyard = cyl(0.005, 2.2, segs=6, at=(0.045, 0, 0), z0=1.22) | mat("rope", color=(0.92,0.90,0.86), roughness=0.9)
+# the flag (signature): two rippled sheets, red over white
+_x0 = 0.05
+_w = 0.9
+_h = 0.3
+_ztop = 3.38
+def row(z) = [(_x0 + _w * i / 8, 0.05 * sin(i * 70 * pi / 180) * (i / 8), z) for i in range(9)]
+leaf_flag_red = sheet([row(_ztop), row(_ztop - _h)], t=0.012) | mat("leaf_flag_red", color=(0.86,0.16,0.16), roughness=0.75, double_sided=true)
+leaf_flag_white = sheet([row(_ztop - _h), row(_ztop - 2 * _h)], t=0.012) | mat("leaf_flag_white", color=(0.98,0.97,0.94), roughness=0.75, double_sided=true)

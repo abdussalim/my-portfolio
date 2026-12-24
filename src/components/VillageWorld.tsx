@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { type Project, projects } from '@/content/projects';
 import { site } from '@/content/site';
 import { getDeviceTier, probeDeviceTier } from '@/perf/deviceTier.js';
+import { currentSeason, seasonGreeting } from '@/village/seasons.js';
 import { useLanguage } from './LanguageProvider';
 
 // Same slugs as HOUSES in src/village/layout.js, in the site's own order.
@@ -111,6 +112,10 @@ export function VillageWorld({ openCase }: { openCase: (slug: string) => void })
   const [moved, setMoved] = useState(false);
   // play mode: the village fills the screen and the page stops scrolling, so touch drags only steer the game
   const [playing, setPlaying] = useState(false);
+  // holiday on the island (Christmas, New Year, Imlek, Lebaran, 17 Agustus), read on the client by Jakarta date
+  const [season, setSeason] = useState<string | null>(null);
+  useEffect(() => setSeason(currentSeason()), []);
+  const greeting = season ? seasonGreeting(season, lang) : null;
 
   const labelText = useCallback(() => {
     const out: Record<string, string> = {
@@ -265,6 +270,7 @@ export function VillageWorld({ openCase }: { openCase: (slug: string) => void })
           <span className="status-dot" aria-hidden="true" />
           <span>{t('hero.badge')}</span>
         </p>
+        {greeting && <p className="village-greeting">{greeting}</p>}
         <h1 className="hero-heading">{t('hero.title')}</h1>
         <p className="hero-lead">{t('hero.lead')}</p>
         <div className="hero-actions">

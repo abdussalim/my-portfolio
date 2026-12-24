@@ -1,0 +1,31 @@
+# season-merdeka-arch — 17 Agustus centrepiece: a decorated red-and-white gate (gapura) with striped
+# pillars, a stepped top beam, triangle bunting, small waving flags on the pillars and a rosette.
+# Footprint radius <= 1.4 (pillars at x = +-1.05), height ~3.6. Front faces -Y.
+_px = 1.05
+footings = box(0.46, 0.46, 0.16, at=[(-_px, 0, 0), (_px, 0, 0)], z0=0) | bevel(vertical, 0.04) | mat("stone", color=(0.80,0.78,0.73), roughness=0.9)
+pillars = box(0.32, 0.32, 2.72, at=[(-_px, 0, 0), (_px, 0, 0)], z0=0.16) | bevel(vertical, 0.03) | mat("paint_white", color=(0.97,0.96,0.93), roughness=0.6)
+pillar_bands = union([box(0.34, 0.34, 0.2, at=(x, 0, 0), z0=z) | bevel(vertical, 0.03) for (x, z) in [(-_px, 0.3), (_px, 0.3), (-_px, 0.8), (_px, 0.8), (-_px, 1.3), (_px, 1.3), (-_px, 1.8), (_px, 1.8), (-_px, 2.3), (_px, 2.3)]]) | mat("paint_red", color=(0.86,0.18,0.17), roughness=0.6)
+pillar_caps = box(0.42, 0.42, 0.1, at=[(-_px, 0, 0), (_px, 0, 0)], z0=2.88) | bevel(vertical, 0.03) | mat("paint_red", color=(0.86,0.18,0.17), roughness=0.6)
+beam = box(2.7, 0.3, 0.34, z0=2.6) | bevel(vertical, 0.03) | mat("paint_red", color=(0.86,0.18,0.17), roughness=0.6)
+beam_band = box(2.72, 0.32, 0.08, z0=2.73) | mat("paint_white", color=(0.97,0.96,0.93), roughness=0.6)
+crown = union([box(1.4, 0.26, 0.18, z0=2.94), box(0.8, 0.22, 0.16, z0=3.12)]) | bevel(vertical, 0.03) | mat("paint_white", color=(0.97,0.96,0.93), roughness=0.6)
+crown_trim = box(1.44, 0.28, 0.04, z0=3.1) | mat("gold", color=(0.93,0.74,0.32), metallic=0.4, roughness=0.4)
+# rosette on the crown front (signature)
+rosette_red = cyl(0.2, 0.03, segs=18, axis=y, at=(0, -0.13, 3.1)) | mat("paint_red", color=(0.86,0.18,0.17), roughness=0.6)
+rosette_white = cyl(0.13, 0.03, segs=16, axis=y, at=(0, -0.15, 3.1)) | mat("paint_white", color=(0.98,0.97,0.94), roughness=0.6)
+rosette_core = cyl(0.06, 0.03, segs=12, axis=y, at=(0, -0.17, 3.1)) | mat("gold", color=(0.93,0.74,0.32), metallic=0.4, roughness=0.4)
+# bunting under the beam
+def sag(x) = 2.6 - 0.14 * (1 - (x / 0.9) * (x / 0.9))
+cord = tube([(-0.9 + i * 0.15, -0.17, sag(-0.9 + i * 0.15)) for i in range(13)], r=0.007, segs=6) | mat("rope", color=(0.92,0.90,0.86), roughness=0.9)
+def tri(x) = extrude2d([(-0.07, 0), (0.07, 0), (0, -0.16)], -0.005, 0.005) | rot(90, 0, 0) | move(x, -0.17, sag(x))
+leaf_bunting_red = union([tri(-0.8 + i * 0.32) for i in range(6)]) | mat("leaf_flag_red", color=(0.86,0.16,0.16), roughness=0.75, double_sided=true)
+leaf_bunting_white = union([tri(-0.64 + i * 0.32) for i in range(5)]) | mat("leaf_flag_white", color=(0.98,0.97,0.94), roughness=0.75, double_sided=true)
+# little flags on top of the pillars
+staffs = cyl(0.015, 0.62, segs=6, at=[(-_px, 0, 0), (_px, 0, 0)], z0=2.98) | mat("paint_white", color=(0.97,0.96,0.93), roughness=0.6)
+staff_tips = sphere(0.03, segs=8, rings=5, at=[(-_px, 0, 3.62), (_px, 0, 3.62)]) | mat("gold", color=(0.93,0.74,0.32), metallic=0.4, roughness=0.4)
+def frow(x0, d, z) = [(x0 + d * 0.42 * i / 4, 0.025 * sin(i * 80 * pi / 180), z) for i in range(5)]
+leaf_flags_red = union([sheet([frow(-_px + 0.015, -1, 3.56), frow(-_px + 0.015, -1, 3.42)], t=0.01), sheet([frow(_px + 0.015, 1, 3.56), frow(_px + 0.015, 1, 3.42)], t=0.01)]) | mat("leaf_flag_red", color=(0.86,0.16,0.16), roughness=0.75, double_sided=true)
+leaf_flags_white = union([sheet([frow(-_px + 0.015, -1, 3.42), frow(-_px + 0.015, -1, 3.28)], t=0.01), sheet([frow(_px + 0.015, 1, 3.42), frow(_px + 0.015, 1, 3.28)], t=0.01)]) | mat("leaf_flag_white", color=(0.98,0.97,0.94), roughness=0.75, double_sided=true)
+# potted plants at the feet
+pots = revolve([(0, 0), (0.1, 0), (0.13, 0.22), (0.14, 0.22), (0.14, 0.25), (0, 0.25)], segs=10) | move(-_px, -0.42, 0) | add(revolve([(0, 0), (0.1, 0), (0.13, 0.22), (0.14, 0.22), (0.14, 0.25), (0, 0.25)], segs=10) | move(_px, -0.42, 0)) | mat("clay", color=(0.85,0.53,0.39), roughness=0.85)
+leaf_plants = icosphere(0.17, subdiv=1, at=[(-_px, -0.42, 0.4), (_px, -0.42, 0.4)]) | mat("leaf_bush", color=(0.36,0.62,0.38), roughness=0.85)

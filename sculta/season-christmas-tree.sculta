@@ -1,0 +1,41 @@
+# season-christmas-tree — Christmas centrepiece: a ~4 m decorated conifer with string lights, a glowing star
+# and wrapped presents at the base. Front faces -Y. Footprint radius <= 1.2.
+base = cyl(0.42, 0.22, segs=16, z0=0) | bevel(top_rim, 0.03) | mat("woodDark", color=(0.40,0.28,0.20), roughness=0.85)
+base_band = cyl(0.44, 0.05, segs=16, z0=0.12) | mat("ribbon_gold", color=(0.97,0.80,0.36), roughness=0.5)
+trunk = cyl(0.13, 0.7, segs=10, z0=0.2) | mat("wood", color=(0.66,0.48,0.32), roughness=0.9)
+
+# five stacked tiers; each skirt overhangs the one below so the shelves read clearly
+def tier(r, h, z) = revolve([(0, z), (r, z), (r * 0.94, z + 0.1), (r * 0.12, z + h), (0, z + h + 0.02)], segs=12)
+leaf_tiers = union([tier(1.15, 1.0, 0.7), tier(0.95, 0.95, 1.3), tier(0.75, 0.85, 1.9), tier(0.54, 0.75, 2.45)]) | mat("leaf_pine", color=(0.20,0.50,0.34), roughness=0.9)
+leaf_tips = tier(0.34, 0.62, 2.95) | mat("leaf_pine_light", color=(0.30,0.62,0.40), roughness=0.9)
+
+# star on top (signature)
+_s = [(0.3 * cos((90 + i * 36) * pi / 180) * (1 - 0.55 * (i % 2)), 0.3 * sin((90 + i * 36) * pi / 180) * (1 - 0.55 * (i % 2))) for i in range(10)]
+glow_star = extrude2d(_s, -0.06, 0.06) | bevel(vertical, 0.01) | rot(90, 0, 0) | move(0, 0, 3.82) | mat("glow_star", color=(1.0,0.84,0.40), emissive=(1.0,0.80,0.35), roughness=0.4)
+star_stem = cyl(0.03, 0.3, segs=6, z0=3.5) | mat("ribbon_gold", color=(0.97,0.80,0.36), roughness=0.5)
+
+# surface radius of a tier (r, h, z0) at height z, pushed out a little so things sit on the needles
+def srf(r, h, z0, z) = r * 0.94 - (z - z0 - 0.1) / (h - 0.1) * (r * 0.82) + 0.025
+# a sagging gold tinsel swag round each tier
+def swag(r, h, z0, zc) = tube([(srf(r, h, z0, zc - 0.07 * abs(sin(i * 45 * pi / 180))) * cos(i * 22.5 * pi / 180), srf(r, h, z0, zc - 0.07 * abs(sin(i * 45 * pi / 180))) * sin(i * 22.5 * pi / 180), zc - 0.07 * abs(sin(i * 45 * pi / 180))) for i in range(17)], r=0.018, segs=6)
+tinsel = union([swag(1.15, 1.0, 0.7, 1.08), swag(0.95, 0.95, 1.3, 1.64), swag(0.75, 0.85, 1.9, 2.2)]) | mat("ribbon_gold", color=(0.97,0.80,0.36), roughness=0.5)
+# blinking bulbs along the skirt edges (two colours that blink on their own)
+def ring(r, h, z0, n, a0) = [(srf(r, h, z0, z0 + 0.16) * cos((a0 + i * 360 / n) * pi / 180), srf(r, h, z0, z0 + 0.16) * sin((a0 + i * 360 / n) * pi / 180), z0 + 0.16) for i in range(n)]
+glow_blink_warm = icosphere(0.05, subdiv=0, at=ring(1.15, 1.0, 0.7, 6, 0) + ring(0.95, 1.0, 1.3, 5, 10) + ring(0.75, 0.85, 1.9, 4, 20) + ring(0.54, 0.75, 2.45, 3, 0)) | mat("glow_blink_warm", color=(1.0,0.86,0.50), emissive=(1.0,0.78,0.40), roughness=0.4)
+glow_blink_cool = icosphere(0.05, subdiv=0, at=ring(1.15, 1.0, 0.7, 6, 30) + ring(0.95, 1.0, 1.3, 5, 46) + ring(0.75, 0.85, 1.9, 4, 65) + ring(0.54, 0.75, 2.45, 3, 60)) | mat("glow_blink_cool", color=(0.70,0.85,1.0), emissive=(0.55,0.75,1.0), roughness=0.4)
+
+# baubles hanging under the skirts
+def bpos(r, h, z0, a) = (srf(r, h, z0, z0 + 0.42) * cos(a * pi / 180), srf(r, h, z0, z0 + 0.42) * sin(a * pi / 180), z0 + 0.42)
+baubles_red = icosphere(0.085, subdiv=1, at=[bpos(1.15, 1.0, 0.7, 250), bpos(1.15, 1.0, 0.7, 30), bpos(0.95, 0.95, 1.3, 300), bpos(0.75, 0.85, 1.9, 200), bpos(0.54, 0.75, 2.45, 280)]) | mat("bauble_red", color=(0.88,0.22,0.20), roughness=0.3)
+baubles_gold = icosphere(0.08, subdiv=1, at=[bpos(1.15, 1.0, 0.7, 150), bpos(0.95, 0.95, 1.3, 225), bpos(0.75, 0.85, 1.9, 290), bpos(0.54, 0.75, 2.45, 160)]) | mat("bauble_gold", color=(0.97,0.78,0.30), metallic=0.3, roughness=0.35)
+baubles_blue = icosphere(0.075, subdiv=1, at=[bpos(1.15, 1.0, 0.7, 320), bpos(0.95, 0.95, 1.3, 45), bpos(0.75, 0.85, 1.9, 120)]) | mat("bauble_blue", color=(0.36,0.58,0.88), roughness=0.3)
+
+# presents at the base
+def gift(w, d, h, x, y, a) = box(w, d, h, z0=0) | bevel(vertical, 0.02) | rot(0, 0, a) | move(x, y, 0)
+def ribbon(w, d, h, x, y, a) = union([box(w + 0.01, 0.06, h + 0.01, z0=0), box(0.06, d + 0.01, h + 0.01, z0=0)]) | rot(0, 0, a) | move(x, y, 0)
+gifts_red = union([gift(0.38, 0.34, 0.3, -0.62, -0.62, 18), gift(0.26, 0.26, 0.22, 0.78, 0.36, -12)]) | mat("wrap_red", color=(0.88,0.35,0.30), roughness=0.7)
+gifts_cream = union([gift(0.32, 0.3, 0.36, 0.55, -0.72, -25), gift(0.3, 0.3, 0.2, -0.8, 0.3, 40)]) | mat("wrap_cream", color=(0.94,0.91,0.84), roughness=0.7)
+gifts_blue = union([gift(0.24, 0.22, 0.18, -0.18, -0.92, 6)]) | mat("wrap_blue", color=(0.36,0.58,0.88), roughness=0.7)
+gift_ribbons_gold = union([ribbon(0.38, 0.34, 0.3, -0.62, -0.62, 18), ribbon(0.26, 0.26, 0.22, 0.78, 0.36, -12), ribbon(0.24, 0.22, 0.18, -0.18, -0.92, 6)]) | mat("ribbon_gold", color=(0.97,0.80,0.36), roughness=0.5)
+gift_ribbons_red = union([ribbon(0.32, 0.3, 0.36, 0.55, -0.72, -25), ribbon(0.3, 0.3, 0.2, -0.8, 0.3, 40)]) | mat("ribbon_red", color=(0.80,0.20,0.20), roughness=0.5)
+bows = union([torus(0.05, 0.018, segs=8, rings=3, rot=(90, 0, 0)) | rot(0, 0, a) | move(x, y, h + 0.03) for (x, y, h, a) in [(-0.62, -0.62, 0.3, 18), (0.55, -0.72, 0.36, -25), (0.78, 0.36, 0.22, -12), (-0.8, 0.3, 0.2, 40), (-0.18, -0.92, 0.18, 6)]]) | mat("ribbon_gold", color=(0.97,0.80,0.36), roughness=0.5)

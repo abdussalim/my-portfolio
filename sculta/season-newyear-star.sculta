@@ -1,0 +1,25 @@
+# season-newyear-star — New Year centrepiece: a tall lit ornament, a glowing core inside three slowly
+# turning gold rings studded with blinking lights, on a slim column and round plinth. No year number.
+# Footprint radius <= 1.2, height ~3.9. Front faces -Y.
+_cz = 2.75
+plinth = cyl(0.8, 0.22, segs=20, z0=0) | bevel(top_rim, 0.04) | mat("stone", color=(0.80,0.78,0.73), roughness=0.9)
+plinth_step = cyl(0.55, 0.18, segs=20, z0=0.22) | bevel(top_rim, 0.03) | mat("slate", color=(0.24,0.27,0.36), roughness=0.6)
+plinth_trim = torus(0.56, 0.02, segs=20, rings=3, at=(0, 0, 0.4)) | mat("gold", color=(0.93,0.74,0.32), metallic=0.4, roughness=0.4)
+glow_plinth_lights = icosphere(0.04, subdiv=0, at=[(0.8 * cos(i * 30 * pi / 180), 0.8 * sin(i * 30 * pi / 180), 0.16) for i in range(12)]) | mat("glow_plinth", color=(1.0,0.86,0.55), emissive=(1.0,0.80,0.45), roughness=0.4)
+column = cyl(0.09, 1.6, segs=12, z0=0.4) | mat("iron", color=(0.20,0.22,0.30), roughness=0.5)
+column_rings = union([cyl(0.13, 0.06, segs=12, z0=0.42), cyl(0.12, 0.05, segs=12, z0=1.2), cyl(0.15, 0.08, segs=12, z0=1.94)]) | mat("gold", color=(0.93,0.74,0.32), metallic=0.4, roughness=0.4)
+cradle = arc_tube(center=(0, 0, _cz), rx=0.82, rz=0.82, start=200, end=340, r=0.035) | mat("gold", color=(0.93,0.74,0.32), metallic=0.4, roughness=0.4)
+# glowing core (signature)
+glow_core = icosphere(0.42, subdiv=2, at=(0, 0, _cz)) | mat("glow_core", color=(1.0,0.88,0.58), emissive=(1.0,0.82,0.48), roughness=0.4)
+# three rings that turn together (gold bands with blinking blue lights on them)
+_rr = 0.72
+anim_spin_rings = union([
+  torus(_rr, 0.025, segs=28, rings=4, at=(0, 0, _cz)) | mat("gold", color=(0.93,0.74,0.32), metallic=0.4, roughness=0.4),
+  torus(_rr, 0.025, segs=28, rings=4) | rot(60, 0, 0) | move(0, 0, _cz) | mat("gold", color=(0.93,0.74,0.32), metallic=0.4, roughness=0.4),
+  torus(_rr, 0.025, segs=28, rings=4) | rot(60, 0, 120) | move(0, 0, _cz) | mat("gold", color=(0.93,0.74,0.32), metallic=0.4, roughness=0.4),
+  icosphere(0.05, subdiv=0, at=[(_rr * cos(i * 45 * pi / 180), _rr * sin(i * 45 * pi / 180), _cz) for i in range(8)]) | mat("glow_blink_blue", color=(0.62,0.80,1.0), emissive=(0.50,0.72,1.0), roughness=0.4),
+  icosphere(0.05, subdiv=0, at=[(_rr * cos(i * 60 * pi / 180), _rr * sin(i * 60 * pi / 180) * 0.5, _cz + _rr * sin(i * 60 * pi / 180) * 0.866) for i in range(6)]) | mat("glow_blink_gold", color=(1.0,0.84,0.45), emissive=(1.0,0.78,0.35), roughness=0.4)])
+# small star finial on top
+_s = [(0.16 * cos((90 + i * 36) * pi / 180) * (1 - 0.55 * (i % 2)), 0.16 * sin((90 + i * 36) * pi / 180) * (1 - 0.55 * (i % 2))) for i in range(10)]
+glow_finial = extrude2d(_s, -0.035, 0.035) | rot(90, 0, 0) | move(0, 0, _cz + 0.98) | mat("glow_star", color=(1.0,0.86,0.45), emissive=(1.0,0.80,0.38), roughness=0.4)
+finial_stem = cyl(0.025, 0.3, segs=6, z0=_cz + 0.4) | mat("gold", color=(0.93,0.74,0.32), metallic=0.4, roughness=0.4)

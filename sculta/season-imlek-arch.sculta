@@ -1,0 +1,25 @@
+# season-imlek-arch — Imlek centrepiece: an arch made of round red lanterns strung on a lacquered red
+# frame, a big lantern hanging from the apex and gold knots. Footprint radius <= 1.4 (feet at x = +-1.15),
+# height ~3.8. Front faces -Y.
+_ax = 1.15
+_az = 1.5
+_ar = 2.05
+footings = box(0.42, 0.42, 0.24, at=[(-_ax, 0, 0), (_ax, 0, 0)], z0=0) | bevel(vertical, 0.04) | mat("stone", color=(0.80,0.78,0.73), roughness=0.9)
+footing_trim = box(0.46, 0.46, 0.05, at=[(-_ax, 0, 0), (_ax, 0, 0)], z0=0.2) | bevel(vertical, 0.02) | mat("gold", color=(0.93,0.72,0.30), metallic=0.4, roughness=0.4)
+legs = cyl(0.07, 1.32, segs=10, at=[(-_ax, 0.06, 0), (_ax, 0.06, 0)], z0=0.22) | mat("lacquer_red", color=(0.72,0.18,0.15), roughness=0.55)
+frame = arc_tube(center=(0, 0.06, _az), rx=_ax, rz=_ar, start=0, end=180, r=0.06) | mat("lacquer_red", color=(0.72,0.18,0.15), roughness=0.55)
+# lanterns along the arch (signature): the angle t runs from one foot of the arc over the top to the other
+def ax(t) = _ax * sin(t * pi / 180)
+def az(t) = _az + _ar * cos(t * pi / 180)
+_ts = [-90 + i * 18 for i in range(11)]
+glow_lanterns = union([sphere(0.19, segs=10, rings=6) | scale(1, 1, 0.82) | move(ax(t), -0.06, az(t)) for t in _ts]) | mat("glow_lantern_red", color=(0.95,0.25,0.18), emissive=(1.0,0.32,0.18), roughness=0.6)
+lantern_caps = union([cyl(0.08, 0.32, segs=8, at=(ax(t), -0.06, az(t))) for t in _ts]) | mat("gold", color=(0.93,0.72,0.30), metallic=0.4, roughness=0.4)
+# the big lantern under the apex, with a long tassel
+hanger = cyl(0.01, 0.5, segs=6, z0=3.02) | mat("rope_red", color=(0.62,0.14,0.12), roughness=0.8)
+glow_big_lantern = sphere(0.34, segs=14, rings=8) | scale(1, 1, 0.84) | move(0, 0, 2.72) | mat("glow_lantern_red", color=(0.95,0.25,0.18), emissive=(1.0,0.32,0.18), roughness=0.6)
+big_caps = union([cyl(0.15, 0.06, segs=12, at=(0, 0, 3.0)), cyl(0.15, 0.06, segs=12, at=(0, 0, 2.44)), torus(0.342, 0.016, segs=14, rings=3, at=(0, 0, 2.72))]) | mat("gold", color=(0.93,0.72,0.30), metallic=0.4, roughness=0.4)
+knot = box(0.16, 0.03, 0.16) | rot(0, 45, 0) | move(0, -0.02, 2.24) | mat("knot_red", color=(0.80,0.16,0.14), roughness=0.7)
+leaf_tassel = union([box(0.06, 0.015, 0.42, at=(0, -0.02, 1.93)), box(0.03, 0.012, 0.3) | rot(0, 14, 0) | move(-0.06, -0.02, 1.98), box(0.03, 0.012, 0.3) | rot(0, -14, 0) | move(0.06, -0.02, 1.98)]) | mat("leaf_tassel_red", color=(0.82,0.16,0.14), roughness=0.8)
+# gold coin-knots at the feet of the arch
+coins = cyl(0.13, 0.03, segs=14, axis=y, at=[(-_ax, -0.1, 0.62), (_ax, -0.1, 0.62)]) | cut(box(0.07, 0.2, 0.07, at=[(-_ax, -0.1, 0.62), (_ax, -0.1, 0.62)])) | mat("gold", color=(0.93,0.72,0.30), metallic=0.4, roughness=0.4)
+leaf_coin_tassels = box(0.03, 0.01, 0.3, at=[(-_ax, -0.1, 0.36), (_ax, -0.1, 0.36)]) | mat("leaf_tassel_red", color=(0.82,0.16,0.14), roughness=0.8)

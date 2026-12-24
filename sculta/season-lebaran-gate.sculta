@@ -1,0 +1,18 @@
+# season-lebaran-gate — Lebaran hanging piece for the village gate: a ~3 m sagging rope hung with woven
+# ketupat (diamond-shaped packets with leaf tails) and small warm lamps between them.
+# Origin = gate centre on the ground; rope ends at z = 2.95. Front faces -Y.
+_w = 1.5
+_top = 2.95
+def sag(x) = _top - 0.22 * (1 - (x / _w) * (x / _w))
+rope = tube([(-_w + i * 0.25, 0, sag(-_w + i * 0.25)) for i in range(13)], r=0.012, segs=6) | mat("rope", color=(0.80,0.70,0.52), roughness=0.9)
+# ketupat (signature): a diamond hung by its top corner, with darker woven bands and two leaf tails
+_kx = [-1.05, -0.35, 0.35, 1.05]
+def kz(x) = sag(x) - 0.33
+strings = union([cyl(0.006, 0.17, segs=6, z0=kz(x) + 0.16) | move(x, 0, 0) for x in _kx] + [cyl(0.006, 0.12, segs=6, z0=sag(x) - 0.12) | move(x, 0, 0) for x in [-0.7, 0, 0.7]]) | mat("rope", color=(0.80,0.70,0.52), roughness=0.9)
+ketupat = union([box(0.22, 0.12, 0.22) | bevel(vertical, 0.02) | rot(0, 45, 0) | move(x, 0, kz(x)) for x in _kx]) | mat("janur", color=(0.93,0.88,0.48), roughness=0.85)
+ketupat_weave = union([box(0.235, 0.135, 0.045) | rot(0, 45, 0) | move(x, 0, kz(x)) for x in _kx] + [box(0.045, 0.135, 0.235) | rot(0, 45, 0) | move(x, 0, kz(x)) for x in _kx]) | mat("janur_dark", color=(0.56,0.72,0.30), roughness=0.85)
+leaf_tails = union([box(0.025, 0.01, 0.2) | rot(0, 10, 0) | move(x - 0.02, 0, kz(x) - 0.24) for x in _kx] + [box(0.025, 0.01, 0.17) | rot(0, -12, 0) | move(x + 0.025, 0, kz(x) - 0.23) for x in _kx]) | mat("leaf_janur", color=(0.80,0.82,0.40), roughness=0.85)
+# small hanging lamps between the ketupat
+lamp_caps = union([cyl(0.05, 0.03, segs=8, at=(x, 0, sag(x) - 0.135)) for x in [-0.7, 0, 0.7]] + [cyl(0.045, 0.025, segs=8, at=(x, 0, sag(x) - 0.3)) for x in [-0.7, 0, 0.7]]) | mat("brass", color=(0.80,0.62,0.30), metallic=0.4, roughness=0.45)
+glow_lamps = union([cyl(0.045, 0.13, segs=8, at=(x, 0, sag(x) - 0.22)) for x in [-0.7, 0, 0.7]]) | mat("glow_lamp_warm", color=(1.0,0.80,0.48), emissive=(1.0,0.74,0.40), roughness=0.4)
+end_knots = sphere(0.035, segs=8, rings=5, at=[(-_w, 0, _top), (_w, 0, _top)]) | mat("rope", color=(0.80,0.70,0.52), roughness=0.9)

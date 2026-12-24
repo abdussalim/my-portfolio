@@ -1,0 +1,15 @@
+# season-newyear-post — New Year lamp-spot item: a slim ~1.8 m dark post with a little glowing globe on top
+# and gold and blue fairy lights draped down from an arm in two swags. Front faces -Y. Origin = post foot.
+foot = cyl(0.16, 0.08, segs=12, z0=0) | bevel(top_rim, 0.02) | mat("stone", color=(0.80,0.78,0.73), roughness=0.9)
+post = cyl(0.045, 1.72, segs=10, z0=0.06) | mat("iron", color=(0.20,0.22,0.30), roughness=0.5)
+collars = union([cyl(0.065, 0.05, segs=10, z0=0.12), cyl(0.06, 0.04, segs=10, z0=1.5)]) | mat("gold", color=(0.93,0.74,0.32), metallic=0.4, roughness=0.4)
+arm = box(0.7, 0.04, 0.04, at=(0.0, 0, 1.6)) | mat("iron", color=(0.20,0.22,0.30), roughness=0.5)
+# glowing globe on top (signature) inside a little gold cage
+glow_globe = icosphere(0.12, subdiv=1, at=(0, 0, 1.92)) | mat("glow_globe", color=(1.0,0.90,0.62), emissive=(1.0,0.86,0.55), roughness=0.4)
+cage = union([torus(0.13, 0.008, segs=12, rings=3, at=(0, 0, 1.92)), torus(0.13, 0.008, segs=12, rings=3, rot=(90, 0, 0), at=(0, 0, 1.92)), torus(0.13, 0.008, segs=12, rings=3, rot=(90, 0, 90), at=(0, 0, 1.92))]) | mat("gold", color=(0.93,0.74,0.32), metallic=0.4, roughness=0.4)
+# fairy-light swags hanging from the arm ends to the post, and short drops
+def swz(u) = 1.58 - 0.3 * sin(u * pi)
+wires = union([tube([(0.35 - 0.35 * (i / 8), -0.03, swz(i / 8)) for i in range(9)], r=0.006, segs=6), tube([(-0.35 + 0.35 * (i / 8), -0.03, swz(i / 8)) for i in range(9)], r=0.006, segs=6)]) | mat("iron", color=(0.20,0.22,0.30), roughness=0.5)
+glow_blink_gold = icosphere(0.032, subdiv=0, at=[(0.35 - 0.35 * u, -0.03, swz(u) - 0.02) for u in [0.12, 0.38, 0.62, 0.88]] + [(-0.35 + 0.35 * u, -0.03, swz(u) - 0.02) for u in [0.25, 0.75]] + [(0.35, -0.03, 1.4), (-0.35, -0.03, 1.32)]) | mat("glow_blink_gold", color=(1.0,0.84,0.45), emissive=(1.0,0.78,0.35), roughness=0.4)
+glow_blink_blue = icosphere(0.032, subdiv=0, at=[(0.35 - 0.35 * u, -0.03, swz(u) - 0.02) for u in [0.25, 0.5, 0.75]] + [(-0.35 + 0.35 * u, -0.03, swz(u) - 0.02) for u in [0.12, 0.38, 0.62, 0.88]] + [(0.35, -0.03, 1.48), (-0.35, -0.03, 1.42)]) | mat("glow_blink_blue", color=(0.62,0.80,1.0), emissive=(0.50,0.72,1.0), roughness=0.4)
+drops = cyl(0.005, 0.24, segs=6, at=[(0.35, -0.03, 1.47), (-0.35, -0.03, 1.47)]) | mat("iron", color=(0.20,0.22,0.30), roughness=0.5)

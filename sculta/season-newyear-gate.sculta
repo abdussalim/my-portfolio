@@ -1,0 +1,16 @@
+# season-newyear-gate — New Year hanging piece for the village gate: two sagging strands of gold and blue
+# fairy lights ~3 m wide with a glowing star hanging in the middle. Origin = gate centre on the ground;
+# strands end at z = 2.95. Front faces -Y.
+_w = 1.5
+_top = 2.95
+def s1(x) = _top - 0.22 * (1 - (x / _w) * (x / _w))
+def s2(x) = _top - 0.05 - 0.36 * (1 - (x / _w) * (x / _w))
+wires = union([tube([(-_w + i * 0.25, 0, s1(-_w + i * 0.25)) for i in range(13)], r=0.007, segs=6), tube([(-_w + i * 0.25, -0.02, s2(-_w + i * 0.25)) for i in range(13)], r=0.007, segs=6)]) | mat("iron", color=(0.20,0.22,0.30), roughness=0.5)
+_xa = [-1.3 + i * 0.2 for i in range(14)]
+glow_blink_gold = icosphere(0.035, subdiv=0, at=[(x, -0.01, s1(x) - 0.03) for x in _xa]) | mat("glow_blink_gold", color=(1.0,0.84,0.45), emissive=(1.0,0.78,0.35), roughness=0.4)
+glow_blink_blue = icosphere(0.035, subdiv=0, at=[(x + 0.1, -0.03, s2(x + 0.1) - 0.03) for x in _xa]) | mat("glow_blink_blue", color=(0.62,0.80,1.0), emissive=(0.50,0.72,1.0), roughness=0.4)
+# hanging star (signature), bobbing gently
+hanger = cyl(0.006, 0.3, segs=6, z0=s2(0) - 0.3) | mat("iron", color=(0.20,0.22,0.30), roughness=0.5)
+_s = [(0.2 * cos((90 + i * 36) * pi / 180) * (1 - 0.55 * (i % 2)), 0.2 * sin((90 + i * 36) * pi / 180) * (1 - 0.55 * (i % 2))) for i in range(10)]
+glow_star = extrude2d(_s, -0.04, 0.04) | rot(90, 0, 0) | move(0, -0.02, s2(0) - 0.47) | mat("glow_star", color=(1.0,0.86,0.45), emissive=(1.0,0.80,0.38), roughness=0.4)
+end_caps = sphere(0.03, segs=8, rings=5, at=[(-_w, 0, _top), (_w, 0, _top), (-_w, -0.02, _top - 0.05), (_w, -0.02, _top - 0.05)]) | mat("gold", color=(0.93,0.74,0.32), metallic=0.4, roughness=0.4)

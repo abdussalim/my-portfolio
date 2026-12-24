@@ -1,0 +1,13 @@
+# season-christmas-post — Christmas lamp-spot item: a ~1.6 m white-and-red striped post wound with a pine
+# garland, a wreath on top with a red bow and a few blinking bulbs. Front faces -Y. Origin = post foot.
+foot = cyl(0.17, 0.08, segs=12, z0=0) | bevel(top_rim, 0.02) | mat("stone", color=(0.80,0.78,0.73), roughness=0.9)
+post = cyl(0.055, 1.4, segs=10, z0=0.06) | mat("paint_white", color=(0.96,0.94,0.90), roughness=0.7)
+stripes = union([cyl(0.058, 0.09, segs=10, z0=0.16 + i * 0.26) for i in range(5)]) | mat("paint_red", color=(0.85,0.24,0.22), roughness=0.6)
+# pine garland winding up the post
+leaf_garland = tube([(0.085 * cos(i * 50 * pi / 180), 0.085 * sin(i * 50 * pi / 180), 0.2 + i * 0.05) for i in range(24)], r=0.04, segs=6) | mat("leaf_pine", color=(0.20,0.50,0.34), roughness=0.9)
+# wreath on top (signature) facing -Y, with a bow and bulbs
+leaf_wreath = torus(0.22, 0.07, segs=14, rings=6) | rot(90, 0, 0) | move(0, -0.02, 1.62) | mat("leaf_pine", color=(0.20,0.50,0.34), roughness=0.9)
+bracket = box(0.08, 0.06, 0.1, z0=1.4) | mat("slate", color=(0.30,0.34,0.42), roughness=0.6)
+bow = union([box(0.14, 0.04, 0.09) | rot(0, 25, 0) | move(-0.07, -0.1, 1.42), box(0.14, 0.04, 0.09) | rot(0, -25, 0) | move(0.07, -0.1, 1.42), box(0.06, 0.05, 0.06, at=(0, -0.105, 1.42)), box(0.04, 0.02, 0.16) | rot(0, 12, 0) | move(-0.04, -0.1, 1.31), box(0.04, 0.02, 0.16) | rot(0, -12, 0) | move(0.04, -0.1, 1.31)]) | mat("ribbon_red", color=(0.85,0.18,0.16), roughness=0.6)
+glow_blink_bulbs = icosphere(0.035, subdiv=0, at=[(0.22 * cos(a * pi / 180), -0.09, 1.62 + 0.22 * sin(a * pi / 180)) for a in [30, 75, 120, 165, 210, 330, 0, 300]]) | mat("glow_blink_warm", color=(1.0,0.86,0.50), emissive=(1.0,0.78,0.40), roughness=0.4)
+berries = icosphere(0.03, subdiv=0, at=[(0.22 * cos(a * pi / 180), -0.08, 1.62 + 0.22 * sin(a * pi / 180)) for a in [52, 98, 143, 188, 255]]) | mat("berry_red", color=(0.80,0.15,0.15), roughness=0.4)

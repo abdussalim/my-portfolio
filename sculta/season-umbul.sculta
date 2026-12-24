@@ -1,0 +1,18 @@
+# season-umbul — 17 Agustus lamp-spot item: an umbul-umbul, a tall bamboo pole whose top bows forward,
+# with a long red-and-white pennant hanging from the bend (leaf_ cloth so it sways). Front faces -Y.
+# Origin = pole foot. Height ~3.3.
+foot = cyl(0.14, 0.12, segs=10, z0=0) | bevel(top_rim, 0.02) | mat("stone", color=(0.80,0.78,0.73), roughness=0.9)
+# bamboo: straight up, then a gentle bend toward +x near the top (signature silhouette)
+_pts = [(0, 0, 0.1), (0, 0, 1.0), (0, 0, 2.0), (0.02, 0, 2.6), (0.08, 0, 2.95), (0.2, 0, 3.2), (0.36, 0, 3.34), (0.52, 0, 3.38)]
+bamboo = tube(_pts, r=0.035, segs=8) | mat("bamboo", color=(0.88,0.78,0.48), roughness=0.8)
+bamboo_nodes = union([torus(0.037, 0.008, segs=8, rings=3, at=(0, 0, z)) for z in [0.6, 1.2, 1.8, 2.4]]) | mat("bamboo_dark", color=(0.66,0.56,0.30), roughness=0.8)
+# pennant: a crossbar near the bend and a long strip, red half and white half side by side, tapering to a point
+crossbar = cyl(0.012, 0.5, segs=6, axis=x, at=(0.26, 0, 3.0)) | mat("bamboo_dark", color=(0.66,0.56,0.30), roughness=0.8)
+_xl = 0.04
+_xr = 0.48
+_xm = 0.26
+def wob(z) = 0.04 * sin((3.0 - z) * 160 * pi / 180) * ((3.0 - z) / 2.0)
+def edge(z, f) = _xm + (f - _xm) * (1 - 0.75 * (3.0 - z) / 2.0)
+leaf_pennant_red = sheet([[(edge(z, _xl), wob(z), z) for z in [3.0, 2.6, 2.2, 1.8, 1.4, 1.0]], [(edge(z, _xm), wob(z), z) for z in [3.0, 2.6, 2.2, 1.8, 1.4, 1.0]]], t=0.01) | mat("leaf_flag_red", color=(0.86,0.16,0.16), roughness=0.75, double_sided=true)
+leaf_pennant_white = sheet([[(edge(z, _xm), wob(z), z) for z in [3.0, 2.6, 2.2, 1.8, 1.4, 1.0]], [(edge(z, _xr), wob(z), z) for z in [3.0, 2.6, 2.2, 1.8, 1.4, 1.0]]], t=0.01) | mat("leaf_flag_white", color=(0.98,0.97,0.94), roughness=0.75, double_sided=true)
+tip_tassel = sphere(0.03, segs=8, rings=5, at=(0.52, 0, 3.38)) | mat("paint_red", color=(0.86,0.18,0.17), roughness=0.6)

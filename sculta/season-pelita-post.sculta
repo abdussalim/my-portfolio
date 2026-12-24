@@ -1,0 +1,16 @@
+# season-pelita-post — Lebaran lamp-spot item: a ~1.7 m bamboo torch post (obor) with a small flame,
+# rope lashings and a little ketupat hanging from a side twig. Front faces -Y. Origin = post foot.
+foot = cyl(0.15, 0.1, segs=10, z0=0) | bevel(top_rim, 0.02) | mat("stone", color=(0.80,0.78,0.73), roughness=0.9)
+bamboo = cyl(0.045, 1.5, segs=10, z0=0.08) | mat("bamboo", color=(0.88,0.78,0.48), roughness=0.8)
+bamboo_nodes = union([torus(0.047, 0.01, segs=10, rings=3, at=(0, 0, z)) for z in [0.4, 0.78, 1.14]]) | mat("bamboo_dark", color=(0.66,0.56,0.30), roughness=0.8)
+# the torch head: a wider bamboo cup with a wick and a flame (signature)
+cup = cyl(0.075, 0.24, segs=10, z0=1.5) | cut(cyl(0.06, 0.2, segs=10, z0=1.62)) | mat("bamboo", color=(0.88,0.78,0.48), roughness=0.8)
+lashing = union([cyl(0.08, 0.035, segs=10, z0=1.52), cyl(0.05, 0.03, segs=10, z0=1.44)]) | mat("rope", color=(0.80,0.70,0.52), roughness=0.9)
+wick = cyl(0.012, 0.06, segs=6, z0=1.72) | mat("slate", color=(0.20,0.20,0.24), roughness=0.8)
+glow_flame = revolve([(0, 1.76), (0.045, 1.8), (0.05, 1.85), (0.03, 1.93), (0, 2.0)], segs=8) | mat("glow_flame", color=(1.0,0.72,0.30), emissive=(1.0,0.62,0.22), roughness=0.4)
+# side twig with a small ketupat
+twig = cyl(0.012, 0.26, segs=6, axis=x, at=(0.13, 0, 1.3)) | mat("bamboo_dark", color=(0.66,0.56,0.30), roughness=0.8)
+string = cyl(0.005, 0.1, segs=6, z0=1.2) | move(0.22, 0, 0) | mat("rope", color=(0.80,0.70,0.52), roughness=0.9)
+ketupat = box(0.14, 0.08, 0.14) | bevel(vertical, 0.015) | rot(0, 45, 0) | move(0.22, 0, 1.1) | mat("janur", color=(0.93,0.88,0.48), roughness=0.85)
+ketupat_weave = union([box(0.15, 0.09, 0.03) | rot(0, 45, 0), box(0.03, 0.09, 0.15) | rot(0, 45, 0)]) | move(0.22, 0, 1.1) | mat("janur_dark", color=(0.56,0.72,0.30), roughness=0.85)
+leaf_tails = union([box(0.02, 0.008, 0.14) | rot(0, 10, 0) | move(0.205, 0, 0.95), box(0.02, 0.008, 0.12) | rot(0, -12, 0) | move(0.235, 0, 0.96)]) | mat("leaf_janur", color=(0.80,0.82,0.40), roughness=0.85)
