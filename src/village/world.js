@@ -16,11 +16,16 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createControls } from './controls.js';
 import { GROUND_RADIUS, HOUSES, PLAYER_VRM, PLAZA, SKILLS, SPAWN } from './layout.js';
+import { createAtmosphere } from './atmos.js';
+import { createMinimap } from './minimap.js';
 import { createPlayer } from './player.js';
 import trees from './trees.json';
 
 const PLAYER_R = 0.32;
-const WALK_SPEED = 3.3;
+const WALK_SPEED = 3.2;
+const RUN_SPEED = 5.4; // Shift on a keyboard, or the stick pushed to its rim
+const JUMP_V = 4.6; // m/s up
+const GRAVITY = 13;
 // Third-person camera behind the player: distance, height of the look point, default pitch (radians).
 const CAM_DIST = 4.6;
 const CAM_DIST_NARROW = 6.4;
@@ -331,6 +336,8 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
       },
     };
   })();
+
+  const atmos = createAtmosphere({ scene, quality, reducedMotion, sun: new THREE.Vector3(20, 16, -12) });
 
   // ------------------------------------------------------------ cel-shading
   // hard two-tone anime ramp with a thin bright band where the sun hits straight on
@@ -690,6 +697,62 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
     ...trees.obstacles.map((o) => (o.edge ? o : { ...o, canopy: true })),
   ];
   const items = villageItems();
+
+  // floating diamonds above every board, so players can see from afar where to go (one instanced draw)
+  const markers = (() => {
+    const seen = new Set();
+    const spots = [];
+    for (const it of items) {
+      if (seen.has(it.id)) continue;
+      seen.add(it.id);
+      const kind = it.id.split(':')[0];
+      spots.push({ id: it.id, x: it.x, z: it.z, y: kind === 'skills' ? 2.4 : 2.75, kind });
+    }
+    const geo = new THREE.OctahedronGeometry(0.12, 0);
+    geo.scale(1, 1.5, 1);
+    const mat = new THREE.MeshBasicMaterial({ color: '#ffffff', fog: true });
+    const mesh = new THREE.InstancedMesh(geo, mat, spots.length);
+    const col = { project: '#3b82f6', skills: '#f59e0b', about: '#14b8a6', experience: '#14b8a6', contact: '#14b8a6' };
+    spots.forEach((sp, i) => mesh.setColorAt(i, new THREE.Color(col[sp.kind] || '#3b82f6')));
+    mesh.frustumCulled = false;
+    scene.add(mesh);
+    const m4 = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const sc = new THREE.Vector3();
+    const ps = new THREE.Vector3();
+    const up = new THREE.Vector3(0, 1, 0);
+    return {
+      spots,
+      update(t, nearId, px, pz) {
+        spots.forEach((sp, i) => {
+          // close by, the board itself and its prompt are enough: the marker shrinks away
+          const d = Math.hypot(sp.x - px, sp.z - pz);
+          // and a marker right in front of the camera fades out too, so it never fills the view
+          const dc = Math.hypot(sp.x - camera.position.x, sp.y - camera.position.y, sp.z - camera.position.z);
+          const k =
+            sp.id === nearId
+              ? 0.001
+              : THREE.MathUtils.clamp((d - 2.5) / 3, 0.001, 1) * THREE.MathUtils.clamp((dc - 3) / 3, 0.001, 1);
+          ps.set(sp.x, sp.y + (reducedMotion ? 0 : Math.sin(t * 2 + i) * 0.08), sp.z);
+          q.setFromAxisAngle(up, reducedMotion ? 0 : t * 1.4 + i);
+          sc.setScalar(focus ? 0.001 : k);
+          m4.compose(ps, q, sc);
+          mesh.setMatrixAt(i, m4);
+        });
+        mesh.instanceMatrix.needsUpdate = true;
+      },
+      dispose() {
+        geo.dispose();
+        mat.dispose();
+        mesh.dispose();
+      },
+    };
+  })();
+  const minimap = createMinimap({
+    container: overlay,
+    items: markers.spots.map((sp) => ({ id: sp.id, x: sp.x, z: sp.z, kind: sp.kind })),
+  });
+  minimap.setVisible(false);
   const vel = new THREE.Vector3();
   const tmp = new THREE.Vector3();
   let target = null; // { x, z, item? }
@@ -753,6 +816,9 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
     },
     onEscape: () => api.close(),
     onStart: () => onPlay?.(),
+    onJump: () => {
+      if (!focus && jumpY === 0 && !reducedMotion) jumpV = JUMP_V;
+    },
     onTap: (cx, cy) => {
       if (!player) return;
       const r = canvas.getBoundingClientRect();
@@ -974,6 +1040,8 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
   }
 
   // ------------------------------------------------------------ camera orbit: drag to look around
+  let jumpY = 0;
+  let jumpV = 0;
   let yaw = 0; // 0: camera south of the player, looking north toward the plaza
   let pitch = 0.26;
   // drags and auto-follow move these goals; yaw and pitch ease toward them every frame (no jumps)
@@ -1088,6 +1156,9 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
     skyU.time.value = t;
     windU.value = reducedMotion ? 0 : t;
     if (!reducedMotion) life.update(dt, t, player ? player.object3d.position : camLook, mix);
+    atmos.update(dt, t, camera, mix);
+    markers.update(t, near?.id ?? null, player ? player.object3d.position.x : 0, player ? player.object3d.position.z : 0);
+    if (player) minimap.update(player.object3d.position.x, player.object3d.position.z, yaw, near?.id ?? null);
 
     if (player) {
       const pos = player.object3d.position;
@@ -1099,7 +1170,7 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
           // screen-space input turned into world space around the camera's yaw (W walks away from the camera)
           const sy = Math.sin(yaw);
           const cy = Math.cos(yaw);
-          vel.set(mv.x * cy + mv.z * sy, 0, -mv.x * sy + mv.z * cy).multiplyScalar(WALK_SPEED);
+          vel.set(mv.x * cy + mv.z * sy, 0, -mv.x * sy + mv.z * cy).multiplyScalar(controls.running() ? RUN_SPEED : WALK_SPEED);
           // walking forward: the camera slowly swings round behind the player, unless they just dragged it
           if (mv.z < -0.35 && performance.now() - lastDrag > 1200 && !reducedMotion) {
             const behind = Math.atan2(-vel.x, -vel.z);
@@ -1138,6 +1209,13 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
         vel.set(pos.x - before.x, 0, pos.z - before.z).divideScalar(dt || 1);
       }
       player.update(dt, vel, camera);
+      // jump: a simple arc on top of the walk; collisions stay on the ground plane
+      if (jumpY > 0 || jumpV > 0) {
+        jumpV -= GRAVITY * dt;
+        jumpY = Math.max(0, jumpY + jumpV * dt);
+        if (jumpY === 0) jumpV = 0;
+      }
+      player.object3d.position.y = jumpY;
       const n = focus ? null : findNear(pos);
       if (n?.id !== near?.id) {
         near = n;
@@ -1230,6 +1308,7 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
     setPlaying(v) {
       playing = Boolean(v);
       controls.setPlaying(playing);
+      minimap.setVisible(playing);
       start();
     },
     /** Zoom the follow camera: f < 1 moves it closer. */
@@ -1279,6 +1358,9 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
       outlineFine.dispose();
       outlineWind.dispose();
       life.dispose();
+      atmos.dispose();
+      markers.dispose();
+      minimap.dispose();
       composer?.dispose();
       renderer.dispose();
     },

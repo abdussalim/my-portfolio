@@ -20,7 +20,8 @@ export const MOVE_KEYS = {
   KeyD: { x: 1, z: 0 },
   ArrowRight: { x: 1, z: 0 },
 };
-const INTERACT_KEYS = new Set(['KeyE', 'Enter', 'NumpadEnter', 'Space']);
+const INTERACT_KEYS = new Set(['KeyE', 'Enter', 'NumpadEnter']);
+const RUN_KEYS = new Set(['ShiftLeft', 'ShiftRight']);
 const SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space']);
 
 /**
@@ -118,7 +119,7 @@ export function isTypingTarget(e) {
  * @param {(clientX: number, clientY: number) => void} [opts.onTap] short, still tap or click on the canvas
  * @returns {Controls}
  */
-export function createControls({ container, canvas, onInteract, onEscape, onTap, onStart }) {
+export function createControls({ container, canvas, onInteract, onEscape, onTap, onStart, onJump }) {
   let playing = false;
   const held = new Set();
   let engaged = false; // pointer or focus is on the game: arrows / space may be swallowed
@@ -191,6 +192,17 @@ export function createControls({ container, canvas, onInteract, onEscape, onTap,
       if (onEscape) onEscape();
       return;
     }
+    if (RUN_KEYS.has(code)) {
+      held.add(code);
+      return;
+    }
+    if (code === 'Space') {
+      // Space jumps while the game has the focus (or play mode is on); otherwise it pages the site down
+      if (!inView || isOutsideControl(e.target) || (!engaged && !playing)) return;
+      e.preventDefault();
+      if (!e.repeat) onJump?.();
+      return;
+    }
     if (MOVE_KEYS[code]) {
       if (!inView || isOutsideControl(e.target)) return;
       held.add(code);
@@ -200,7 +212,7 @@ export function createControls({ container, canvas, onInteract, onEscape, onTap,
     if (INTERACT_KEYS.has(code)) {
       if (!inView || isOutsideControl(e.target)) return; // let a focused page button or link act
       // Space / Enter only act while the game is engaged, so paging down with Space opens nothing.
-      if (!engaged && code !== 'KeyE') return;
+      if (!engaged && !playing && code !== 'KeyE') return;
       if (SCROLL_KEYS.has(code)) e.preventDefault();
       if (e.repeat) return;
       if (onInteract) onInteract();
@@ -283,8 +295,15 @@ export function createControls({ container, canvas, onInteract, onEscape, onTap,
   };
   // play mode: the left part of the screen is the stick zone (no page scroll there)
   let zoneEl = null;
+  let jumpEl = null;
+  const onJumpDown = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    onJump?.();
+  };
   const syncZone = () => {
     if (zoneEl) zoneEl.style.pointerEvents = playing ? 'auto' : 'none';
+    if (jumpEl) jumpEl.style.display = playing ? 'flex' : 'none';
   };
 
   const showJoystick = () => {
@@ -345,6 +364,32 @@ export function createControls({ container, canvas, onInteract, onEscape, onTap,
     }
     container.appendChild(zoneEl);
     container.appendChild(joyEl);
+    jumpEl = document.createElement('button');
+    jumpEl.type = 'button';
+    jumpEl.className = 'village-jump';
+    jumpEl.setAttribute('aria-label', 'Jump');
+    jumpEl.textContent = '⤒';
+    Object.assign(jumpEl.style, {
+      position: 'absolute',
+      right: 'calc(22px + env(safe-area-inset-right, 0px))',
+      bottom: 'calc(34px + env(safe-area-inset-bottom, 0px))',
+      width: '68px',
+      height: '68px',
+      borderRadius: '50%',
+      border: '2px solid rgba(255, 255, 255, 0.75)',
+      background: 'rgba(29, 78, 216, 0.82)',
+      color: '#fff',
+      fontSize: '30px',
+      display: 'none',
+      alignItems: 'center',
+      justifyContent: 'center',
+      touchAction: 'none',
+      pointerEvents: 'auto',
+      zIndex: '3',
+      boxShadow: '0 4px 14px rgba(15, 23, 42, 0.25)',
+    });
+    jumpEl.addEventListener('pointerdown', onJumpDown);
+    container.appendChild(jumpEl);
     syncZone();
   };
   const hideJoystick = () => {
@@ -358,6 +403,11 @@ export function createControls({ container, canvas, onInteract, onEscape, onTap,
       el.removeEventListener('lostpointercapture', joyUp);
       el.remove();
     }
+    if (jumpEl) {
+      jumpEl.removeEventListener('pointerdown', onJumpDown);
+      jumpEl.remove();
+    }
+    jumpEl = null;
     joyEl = null;
     zoneEl = null;
     knobEl = null;
@@ -410,6 +460,11 @@ export function createControls({ container, canvas, onInteract, onEscape, onTap,
         resetJoy();
         homeBase();
       }
+    },
+    /** Run: Shift held, or the stick pushed out to its rim. */
+    running() {
+      if (held.has('ShiftLeft') || held.has('ShiftRight')) return true;
+      return Math.hypot(joy.x, joy.z) > 0.93;
     },
     active() {
       if (joy.x !== 0 || joy.z !== 0) return true;
