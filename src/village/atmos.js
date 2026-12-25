@@ -1,9 +1,14 @@
-// Atmosphere for the misty floating-cliff islands: an animated cloud sea below the cliffs, drifting mist banks,
-// far-off bird flocks, a painted sun glow with faint light shafts (a moon and moonbeams at night) and light
-// motes floating near the camera. Everything is soft and flat-toned to sit with the cel-shaded world; no
-// post-processing, six draw calls in all, per-frame CPU work is a few uniforms plus ~130 bird vertices.
+// Atmosphere for the misty floating-cliff island: an animated cloud sea below the cliffs, painted cumulus
+// clouds round the island (and a few towering ones on the horizon), drifting mist banks, far-off bird flocks,
+// a painted sun glow with faint light shafts (a moon and moonbeams at night) and light motes near the camera.
+// Everything is soft and flat-toned to sit with the cel-shaded world; no post-processing, seven draw calls in
+// all. Per-frame CPU work: a few uniforms, ~130 bird vertices and a back-to-front sort of the cloud puffs
+// (~200 on desktop, ~70 on phones).
 //
-//   const atmos = createAtmosphere({ scene, quality, reducedMotion });
+// The night mix drives the mood: 0 day, around 0.5 golden hour (peach and pink clouds, a warm sea), 1 night
+// (deep blue clouds with moonlit rims).
+//
+//   const atmos = createAtmosphere({ scene, quality, reducedMotion, sun });
 //   loop: atmos.update(dt, t, camera, night);   // night in [0,1], morning -> night
 //   atmos.dispose();
 import * as THREE from 'three';
@@ -32,7 +37,31 @@ const PAL = {
   shaftN: C('#8f9cff'),
   bird: C('#4a4466'),
   mote: C('#fff3c8'),
+  // golden hour (the middle of the day -> night change)
+  seaLitG: C('#ffe2c6'),
+  seaMidG: C('#f4bcc4'),
+  seaShadeG: C('#9c8ac6'),
+  mistLitG: C('#ffe4cc'),
+  mistShadeG: C('#dcb6cf'),
+  sunHaloG: C('#ff9e6a'),
+  // cumulus: lit crown, body, cool underside, sunward rim (day, golden, night)
+  cuLit: C('#ffffff'),
+  cuMid: C('#eaf0fb'),
+  cuShade: C('#a6b2de'),
+  cuRim: C('#fffdf2'),
+  cuLitG: C('#ffd7b0'),
+  cuMidG: C('#f6abbd'),
+  cuShadeG: C('#8a7cbc'),
+  cuRimG: C('#fff0c4'),
+  cuLitN: C('#5d6cad'),
+  cuMidN: C('#35407c'),
+  cuShadeN: C('#1d2150'),
+  cuRimN: C('#c9d5ff'),
 };
+/** day -> golden -> night: n in [0, 1], golden at 0.5 */
+function lerp3(out, a, b, c, n) {
+  return n < 0.5 ? out.lerpColors(a, b, n * 2) : out.lerpColors(b, c, (n - 0.5) * 2);
+}
 
 // shared GLSL: value noise
 const NOISE = /* glsl */ `
@@ -113,7 +142,7 @@ export function createAtmosphere({ scene, quality = {}, reducedMotion = false, s
             vec2 h = vec2(hs(i + g), hs(i + g + 17.31));
             vec2 c = g + 0.2 + 0.6 * h + 0.1 * sin(t + 6.2831 * h);
             vec2 o = f - c;
-            float rad = 0.56 + 0.32 * fract(h.x * 7.13 + h.y * 3.1);
+            float rad = (0.56 + 0.32 * fract(h.x * 7.13 + h.y * 3.1)) * (1.0 + 0.05 * sin(t * 4.0 + 6.2831 * h.y));
             float e = length(o) / rad;
             float key = dot((i + c - off) * size, away);
             edges[k] = e; keys[k] = key;
@@ -141,17 +170,22 @@ export function createAtmosphere({ scene, quality = {}, reducedMotion = false, s
           if (vDist < 38.0) pick(w, puffs(xz, 2.4, vec2(9.1), uTime * 0.09 + 4.0, L, away));
           #endif
           float covered = step(w.x, 1e4);
-          float contact = 1.0 - smoothstep(0.02, 0.16, w.w);
-          float v = mix(0.44, 0.5 + 0.32 * step(0.0, w.y) + 0.12 * smoothstep(0.0, 0.25, w.z), covered);
-          v -= contact * (0.22 - uNight * 0.08);
+          float contact = 1.0 - smoothstep(0.02, 0.2, w.w);
+          // soft terminator on each puff and a rounded dome: brighter toward its middle
+          float lit = smoothstep(-0.3, 0.45, w.y);
+          float dome = smoothstep(0.0, 0.55, w.z);
+          float v = mix(0.45, 0.5 + 0.27 * lit + 0.13 * dome, covered);
+          v -= contact * (0.2 - uNight * 0.08);
           // slow broad swells, a little darker in the troughs between them
           float swell = vn(vXZ * 0.011 - drift * 0.03 + 3.1);
-          v -= (1.0 - swell) * 0.08;
+          v -= (1.0 - swell) * 0.07;
           // calmer far away so the pattern never shimmers
           v = mix(v, 0.6, max(far * 0.75, uNight * 0.35));
-          float t1 = smoothstep(0.36, 0.41, v);
-          float t2 = smoothstep(0.7, 0.74, v);
+          float t1 = smoothstep(0.33, 0.47, v);
+          float t2 = smoothstep(0.63, 0.79, v);
           vec3 col = mix(mix(uShade, uMid, t1), uLit, t2);
+          // sunlit crowns a touch brighter than the rest of the lit tops
+          col += uLit * (smoothstep(0.8, 0.9, v) * 0.07 * (1.0 - uNight));
           float r = length(vXZ);
           float a = mix(0.86, 0.97, t1) * (1.0 - smoothstep(120.0, 172.0, r));
           gl_FragColor = vec4(col, a);
@@ -248,6 +282,197 @@ export function createAtmosphere({ scene, quality = {}, reducedMotion = false, s
   const mist = add(new THREE.Mesh(mistGeo, mistMat));
   mist.renderOrder = 3;
   mist.frustumCulled = false;
+
+  // ------------------------------------------------------------ 2b. cumulus clouds
+  // Each cloud is a cluster of round puffs drawn as sphere impostors (camera-facing quads that shade like a
+  // ball): a flat soft base, a domed crown lit by the sun, a cool underside and a bright rim on the sunward
+  // edge (a silver lining when the sun is behind it). The clusters orbit the island very slowly; the puffs
+  // are sorted back to front every frame so their soft edges blend. One instanced draw call.
+  const rich = Boolean(quality.bloom);
+  const clouds = [];
+  const addCloud = (dist, ang, baseY, wid, hgt, nPuff, fade) => {
+    const puffs = [];
+    const nBase = Math.max(3, Math.round(nPuff * 0.45));
+    // the base row: overlapping puffs along the cloud's long axis, sitting on its flat base
+    for (let i = 0; i < nBase; i++) {
+      const u = nBase === 1 ? 0 : i / (nBase - 1) - 0.5;
+      const r = (wid / nBase) * rnd(0.85, 1.15) * (1.05 - Math.abs(u) * 0.5);
+      puffs.push([u * wid * 0.82 + rnd(-0.6, 0.6), r * rnd(0.3, 0.55), rnd(-0.35, 0.35) * r, r]);
+    }
+    // towers rising from the middle, the tallest one forming the crown
+    const nTop = nPuff - nBase;
+    for (let i = 0; i < nTop; i++) {
+      const crown = i === 0;
+      const u = crown ? rnd(-0.08, 0.08) : rnd(-0.32, 0.32) * (1 - (i / nTop) * 0.3);
+      const r = hgt * (crown ? rnd(0.36, 0.42) : rnd(0.22, 0.33));
+      const top = crown ? hgt - r : hgt * rnd(0.35, 0.72) - r * 0.4;
+      puffs.push([u * wid, Math.max(r * 0.5, top), rnd(-0.3, 0.3) * r, r]);
+    }
+    clouds.push({ dist, ang, baseY, hgt, yaw: rnd(-0.4, 0.4), seed: rnd(), bob: rnd(0, 6.28), fade, puffs });
+  };
+  // mid-distance cumulus round the island: some rising out of the cloud sea, some floating higher
+  const nMid = rich ? 14 : 7;
+  for (let i = 0; i < nMid; i++) {
+    const ang = (i / nMid) * Math.PI * 2 + rnd(-0.18, 0.18);
+    const low = i % 5 < 3;
+    const wid = rnd(14, 28);
+    addCloud(rnd(62, 135), ang, low ? rnd(-14, -6) : rnd(7, 20), wid, wid * rnd(0.42, 0.6), rich ? 9 + (i % 4) : 6 + (i % 2), 1);
+  }
+  // a few towering ones on the horizon
+  const nFar = rich ? 5 : 3;
+  for (let i = 0; i < nFar; i++) {
+    const ang = (i / nFar) * Math.PI * 2 + 0.9 + rnd(-0.3, 0.3);
+    const wid = rnd(48, 66);
+    addCloud(rnd(146, 156), ang, rnd(-16, -12), wid, wid * rnd(0.5, 0.62), rich ? 15 + (i % 3) : 9, 0.92);
+  }
+  const nPuffs = clouds.reduce((a, c) => a + c.puffs.length, 0);
+  const cuP = new Float32Array(nPuffs * 4); // world centre, radius (rewritten in sorted order each frame)
+  const cuC = new Float32Array(nPuffs * 4); // cloud base y, cloud top y, seed, alpha
+  const cuAll = new Float32Array(nPuffs * 8); // unsorted scratch
+  const cuDist = new Float32Array(nPuffs);
+  const cuOrder = Array.from({ length: nPuffs }, (_, i) => i);
+  const cuGeo = keep(new THREE.InstancedBufferGeometry());
+  cuGeo.index = quad.index;
+  cuGeo.setAttribute('position', quad.attributes.position);
+  cuGeo.setAttribute('iP', new THREE.InstancedBufferAttribute(cuP, 4).setUsage(THREE.DynamicDrawUsage));
+  cuGeo.setAttribute('iC', new THREE.InstancedBufferAttribute(cuC, 4).setUsage(THREE.DynamicDrawUsage));
+  cuGeo.instanceCount = nPuffs;
+  const cuU = THREE.UniformsUtils.merge([
+    THREE.UniformsLib.fog,
+    {
+      uTime: { value: 0 },
+      uRight: { value: new THREE.Vector3(1, 0, 0) },
+      uUp: { value: new THREE.Vector3(0, 1, 0) },
+      uBack: { value: new THREE.Vector3(0, 0, 1) },
+      uSunDir: { value: sunDir.clone() },
+      uLit: { value: PAL.cuLit.clone() },
+      uMid: { value: PAL.cuMid.clone() },
+      uShade: { value: PAL.cuShade.clone() },
+      uRim: { value: PAL.cuRim.clone() },
+      uRimAmt: { value: 1 },
+      uOpacity: { value: 1 },
+      uFogAmt: { value: 0.5 },
+    },
+  ]);
+  const cuMat = keep(
+    new THREE.ShaderMaterial({
+      uniforms: cuU,
+      fog: true,
+      transparent: true,
+      depthWrite: false,
+      defines: { OCT: 2, ...(rich ? { DETAIL: 1 } : {}) },
+      vertexShader: /* glsl */ `
+        uniform vec3 uRight; uniform vec3 uUp;
+        attribute vec4 iP; attribute vec4 iC;
+        varying vec2 vUv; varying vec3 vC; varying float vR; varying vec4 vI; varying float vDepth;
+        void main(){
+          // the quad reaches a little past the ball so the bumpy rim fits
+          vec3 p = iP.xyz + (uRight * position.x + uUp * position.y) * (2.16 * iP.w);
+          vec4 mv = viewMatrix * vec4(p, 1.0);
+          gl_Position = projectionMatrix * mv;
+          vUv = position.xy * 2.16;
+          vC = iP.xyz; vR = iP.w; vI = iC;
+          vDepth = -mv.z;
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform float uTime; uniform vec3 uRight; uniform vec3 uUp; uniform vec3 uBack; uniform vec3 uSunDir;
+        uniform vec3 uLit; uniform vec3 uMid; uniform vec3 uShade; uniform vec3 uRim;
+        uniform float uRimAmt; uniform float uOpacity; uniform float uFogAmt;
+        #ifdef USE_FOG
+        uniform vec3 fogColor; uniform float fogNear; uniform float fogFar;
+        #endif
+        varying vec2 vUv; varying vec3 vC; varying float vR; varying vec4 vI; varying float vDepth;
+        ${NOISE}
+        void main(){
+          vec2 q = vUv;
+          float r = length(q);
+          #ifdef DETAIL
+          // a bumpy, slowly boiling outline instead of a perfect circle
+          float re = r + (fbm(q * 2.3 + vI.z * 41.0 + uTime * 0.015) - 0.5) * 0.2;
+          #else
+          float re = r;
+          #endif
+          if (re > 1.0) discard;
+          float rr = min(r, 0.995);
+          float wz = sqrt(1.0 - rr * rr);
+          vec3 n = normalize(uRight * q.x + uUp * q.y + uBack * wz);
+          vec3 P = vC + n * vR;
+          float hgt = clamp((P.y - vI.x) / max(vI.y - vI.x, 1.0), 0.0, 1.0);
+          float ndl = dot(n, uSunDir);
+          // painted light: the sunward side and the crown are lit, the underside is cool
+          float light = ndl * 0.55 + hgt * 0.7 - 0.2;
+          float t1 = smoothstep(-0.12, 0.06, light);
+          float t2 = smoothstep(0.38, 0.56, light);
+          vec3 col = mix(mix(uShade, uMid, t1), uLit, t2);
+          // bright rim on the sunward edge; a silver lining when the sun is behind the cloud
+          vec3 V = normalize(P - cameraPosition);
+          float edge = smoothstep(0.6, 0.97, re);
+          float behind = pow(max(dot(V, uSunDir), 0.0), 3.0);
+          col = mix(col, uRim, edge * clamp(max(ndl, 0.0) * 0.75 + behind, 0.0, 1.0) * uRimAmt);
+          // soft rim of the puff and a soft flat base
+          float a = (1.0 - smoothstep(0.84, 1.0, re)) * smoothstep(vI.x - 0.4, vI.x + 1.1, P.y);
+          a *= vI.w * uOpacity;
+          if (a < 0.004) discard;
+          #ifdef USE_FOG
+          // lighter haze than the scene's fog, so far clouds stay painted rather than washed out
+          col = mix(col, fogColor, smoothstep(fogNear, fogFar, vDepth) * uFogAmt);
+          #endif
+          gl_FragColor = vec4(col, a);
+          #include <colorspace_fragment>
+        }`,
+    }),
+  );
+  const cumulus = add(new THREE.Mesh(cuGeo, cuMat));
+  cumulus.renderOrder = 1.5; // over the cloud sea, under the shafts and the mist banks
+  cumulus.frustumCulled = false;
+  function updateCumulus(t, cam) {
+    let k = 0;
+    for (const c of clouds) {
+      const a = c.ang + t * 0.0016;
+      const cx = Math.cos(a) * c.dist;
+      const cz = Math.sin(a) * c.dist;
+      const cy = c.baseY + Math.sin(t * 0.04 + c.bob) * 0.5;
+      // the long axis runs along the orbit (tangent), turned a little per cloud
+      const yaw = a + Math.PI / 2 + c.yaw;
+      const ux = Math.cos(yaw);
+      const uz = Math.sin(yaw);
+      for (const [px, py, pz, r] of c.puffs) {
+        const o = k * 8;
+        const x = cx + ux * px - uz * pz;
+        const z = cz + uz * px + ux * pz;
+        const y = cy + py;
+        cuAll[o] = x;
+        cuAll[o + 1] = y;
+        cuAll[o + 2] = z;
+        cuAll[o + 3] = r;
+        cuAll[o + 4] = cy;
+        cuAll[o + 5] = cy + c.hgt;
+        cuAll[o + 6] = c.seed;
+        cuAll[o + 7] = c.fade;
+        const dx = x - cam.x;
+        const dy = y - cam.y;
+        const dz = z - cam.z;
+        cuDist[k] = dx * dx + dy * dy + dz * dz;
+        k++;
+      }
+    }
+    cuOrder.sort((i, j) => cuDist[j] - cuDist[i]); // far first
+    for (let n = 0; n < nPuffs; n++) {
+      const o = cuOrder[n] * 8;
+      cuP[n * 4] = cuAll[o];
+      cuP[n * 4 + 1] = cuAll[o + 1];
+      cuP[n * 4 + 2] = cuAll[o + 2];
+      cuP[n * 4 + 3] = cuAll[o + 3];
+      cuC[n * 4] = cuAll[o + 4];
+      cuC[n * 4 + 1] = cuAll[o + 5];
+      cuC[n * 4 + 2] = cuAll[o + 6];
+      cuC[n * 4 + 3] = cuAll[o + 7];
+    }
+    cuGeo.attributes.iP.needsUpdate = true;
+    cuGeo.attributes.iC.needsUpdate = true;
+  }
+  const lastCuCam = new THREE.Vector3(1e9, 0, 0);
+  let lastCuT = -1;
 
   // ------------------------------------------------------------ 3. birds
   const flocks = [];
@@ -532,14 +757,23 @@ export function createAtmosphere({ scene, quality = {}, reducedMotion = false, s
   const camDir = new THREE.Vector3();
   let lastNight = -1;
   function setNight(n) {
-    seaU.uLit.value.lerpColors(PAL.seaLit, PAL.seaLitN, n);
-    seaU.uMid.value.lerpColors(PAL.seaMid, PAL.seaMidN, n);
-    seaU.uShade.value.lerpColors(PAL.seaShade, PAL.seaShadeN, n);
+    lerp3(seaU.uLit.value, PAL.seaLit, PAL.seaLitG, PAL.seaLitN, n);
+    lerp3(seaU.uMid.value, PAL.seaMid, PAL.seaMidG, PAL.seaMidN, n);
+    lerp3(seaU.uShade.value, PAL.seaShade, PAL.seaShadeG, PAL.seaShadeN, n);
     seaU.uNight.value = n;
-    mistU.uLit.value.lerpColors(PAL.mistLit, PAL.mistLitN, n);
-    mistU.uShade.value.lerpColors(PAL.mistShade, PAL.mistShadeN, n);
+    lerp3(mistU.uLit.value, PAL.mistLit, PAL.mistLitG, PAL.mistLitN, n);
+    lerp3(mistU.uShade.value, PAL.mistShade, PAL.mistShadeG, PAL.mistShadeN, n);
     mistU.uOpacity.value = 1 - n * 0.35;
+    lerp3(cuU.uLit.value, PAL.cuLit, PAL.cuLitG, PAL.cuLitN, n);
+    lerp3(cuU.uMid.value, PAL.cuMid, PAL.cuMidG, PAL.cuMidN, n);
+    lerp3(cuU.uShade.value, PAL.cuShade, PAL.cuShadeG, PAL.cuShadeN, n);
+    lerp3(cuU.uRim.value, PAL.cuRim, PAL.cuRimG, PAL.cuRimN, n);
+    cuU.uRimAmt.value = 1 - Math.sin(Math.PI * Math.min(1, n * 1.6)) * 0.25; // the glow softens at dusk, sharp moonlit rims at night
+    cuU.uOpacity.value = 1 - n * 0.12;
+    cuU.uFogAmt.value = THREE.MathUtils.lerp(0.5, 0.35, n);
     glowU.uNight.value = n;
+    // the sun's haze turns orange toward golden hour (the moon keeps its own halo)
+    glowU.uSunHalo.value.copy(PAL.sunHalo).lerp(PAL.sunHaloG, Math.min(1, n * 2));
     shaftU.uColor.value.lerpColors(PAL.shaft, PAL.shaftN, n);
     shaftU.uStrength.value = THREE.MathUtils.lerp(0.024, 0.02, n) * (quality.bloom ? 0.8 : 1);
     birdMesh.visible = n < 0.5;
@@ -571,6 +805,17 @@ export function createAtmosphere({ scene, quality = {}, reducedMotion = false, s
       glowU.uCenter.value.copy(camera.position).addScaledVector(sunDir, 150);
       camera.getWorldDirection(camDir);
       moteU.uCenter.value.copy(camera.position).addScaledVector(camDir, 7);
+      // cumulus: billboard axes every frame, positions and the back-to-front order at most ~10 times a second
+      const me = camera.matrixWorld.elements;
+      cuU.uRight.value.set(me[0], me[1], me[2]).normalize();
+      cuU.uUp.value.set(me[4], me[5], me[6]).normalize();
+      cuU.uBack.value.set(me[8], me[9], me[10]).normalize();
+      cuU.uTime.value = tt;
+      if (Math.abs(tt - lastCuT) > 0.1 || lastCuCam.distanceToSquared(camera.position) > 0.04) {
+        updateCumulus(tt, camera.position);
+        lastCuT = tt;
+        lastCuCam.copy(camera.position);
+      }
       if (birdMesh.visible) updateBirds(tt);
     },
     dispose() {

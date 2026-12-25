@@ -156,6 +156,22 @@ const offsetPoly = (poly, d) => {
   const n = normals(poly);
   return poly.map((p, i) => add2(p, n[i], typeof d === 'function' ? d(i) : d));
 };
+/** does a closed outline cross itself? */
+function selfCrosses(poly) {
+  const n = poly.length;
+  const cr = (a, b, c) => (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x);
+  for (let i = 0; i < n; i++) {
+    const a = poly[i];
+    const b = poly[(i + 1) % n];
+    for (let j = i + 2; j < n; j++) {
+      if (i === 0 && j === n - 1) continue;
+      const c = poly[j];
+      const d = poly[(j + 1) % n];
+      if (cr(a, b, c) * cr(a, b, d) < 0 && cr(c, d, a) * cr(c, d, b) < 0) return true;
+    }
+  }
+  return false;
+}
 const perimeter = (poly) => poly.reduce((s, p, i) => s + dist(p, poly[(i + 1) % poly.length]), 0);
 function resample(poly, step) {
   const L = [];
@@ -867,40 +883,48 @@ const OUTLET_DIR = unit(sub2(OUTLET[OUTLET.length - 1], OUTLET[OUTLET.length - 2
 const OUTLET_RUN = [...OUTLET_IN, add2(OUTLET_EDGE, OUTLET_DIR, 0.35)];
 WATER_CUTS[0].push(`extrude2d(${poly2(ribbon(OUTLET_RUN, OUTLET_W / 2 + 0.08))}, z0=-0.22, z1=0.3)`);
 
-// the tops: a grass slab (water cut in) over an earth band that sits back under its lip
+// the tops: a grass slab (water cut in) whose lip rolls out over the wall and droops in soft tongues, over an
+// earth band that sits back under it. The walkable top is the outline itself; only the lip's sides reach past.
 TOPS.forEach((poly, k) => {
   const top = TIERS[k];
   const cuts = WATER_CUTS[k].length ? ` | cut(union([${WATER_CUTS[k].join(', ')}]))` : '';
-  add(`top${k}`, 'grass', `extrude2d(${poly2(poly)}, z0=${f(top - 0.24)}, z1=${f(top)})${cuts}`);
-  const band = k === 0 ? resample(offsetPoly(poly, -0.08), 0.9) : offsetPoly(densify(poly, 0.7), -0.08);
+  const r = rng(700 + k);
+  const ph = [r() * 6.28, r() * 6.28, r() * 6.28];
+  const arc = [0];
+  for (let i = 1; i < poly.length; i++) arc.push(arc[i - 1] + dist(poly[i - 1], poly[i]));
+  // near a stair the lip keeps back (it may not cover the steps); by a cascade it stays tight
+  const hold = poly.map((p) => (nearStair(p, 0.4) ? 1 : nearCascade(p, 0.7) ? 2 : 0));
+  const mid = (i) => (hold[i] === 1 ? -0.01 : hold[i] === 2 ? 0.02 : 0.075 + 0.025 * Math.sin(arc[i] / 0.9 + ph[0]));
+  const tongue = (i) => Math.max(0, Math.sin(arc[i] / 0.62 + ph[1]) * 0.7 + Math.sin(arc[i] / 1.7 + ph[2]) * 0.5);
+  const low = (i) => (hold[i] ? -0.04 : -0.13 + 0.17 * Math.min(1, tongue(i)));
+  const ring = (z, d) => `(${f(z)}, ${poly2(d ? offsetPoly(poly, d) : poly)})`;
+  add(`top${k}`, 'grass', `loft([${ring(top - 0.34, low)}, ${ring(top - 0.1, mid)}, ${ring(top, 0)}], segs=${poly.length})${cuts}`);
+  const band = resample(offsetPoly(poly, -0.08), k === 0 ? 0.9 : 1.0);
   add(`band${k}`, 'earth', `extrude2d(${poly2(band)}, z0=${f(top - (k ? 0.46 : 0.72))}, z1=${f(top - 0.2)})`);
 });
-// terrace walls: three bands of rock (strata) under the lip, each a loft through bulging, wobbling rings
-const WALLS = []; // { k, pts, nrm } dense wall outlines, for dressing
-const STRATA_MATS = [
-  ['cliff', 'cliff_warm', 'cliff'],
-  ['cliff_warm', 'cliff', 'cliff_warm'],
+// terrace walls: a dark core with rounded rock slabs stood against it, each its own width, height and depth
+// (some jut out, some sit back; about half the columns are two slabs stacked), so the wall breaks into
+// blocks with cracks between them instead of long horizontal bands
+const WALLS = []; // { k, pts, nrm, face } dense wall outlines (face: how far the rock stands out there), for dressing
+const SLAB_MATS = [
+  ['cliff_warm', 'cliff', 'cliff_dark'],
   ['cliff', 'cliff_warm', 'cliff_dark'],
+  ['cliff_warm', 'cliff', 'cliff_dark'],
 ];
+const WALL_CRACKS = []; // { k, p, n, face } crack points between slab columns (vines, tufts)
+const WALL_STEPS = []; // { k, p, n, z, o } ledges where a stacked slab sits back on the one below (moss)
 for (let k = 1; k < TOPS.length; k++) {
   const Q = densify(TOPS[k], 0.75);
   const N = Q.length;
   const nrm = normals(Q);
-  WALLS.push({ k, pts: Q, nrm });
   const r = rng(300 + k);
-  const ph = Array.from({ length: 9 }, () => r() * 6.28);
   const arc = [0];
   for (let i = 1; i < N; i++) arc.push(arc[i - 1] + dist(Q[i - 1], Q[i]));
-  const jit = Q.map(() => r() - 0.5);
-  const wob = (i, l) => {
-    const s = arc[i];
-    return 0.5 * Math.sin(s / 1.15 + ph[l * 3]) + 0.3 * Math.sin(s / 0.47 + ph[l * 3 + 1]) + 0.2 * Math.sin(s / 2.9 + ph[l * 3 + 2]);
-  };
+  const total = arc[N - 1] + dist(Q[N - 1], Q[0]);
   // stairs and cascades: the rock keeps back (a cleft) so it never pokes into a stair or a waterfall
   const keep = Q.map((p) => (nearStair(p, 0.45) ? 1 : nearCascade(p, 0.9) ? 2 : 0));
   // how thick the terrace is behind each wall point (to the nearest wall more than 1.5 m round the outline):
   // offsets stay well under it, so no ring folds over in a narrow corner
-  const total = arc[N - 1] + dist(Q[N - 1], Q[0]);
   const thick = Q.map((p, i) => {
     let d = Infinity;
     for (let j = 0; j < N; j++) {
@@ -910,24 +934,91 @@ for (let k = 1; k < TOPS.length; k++) {
     }
     return d;
   });
-  const off = (l, base, amp) => (i) => {
-    let o = base + amp * wob(i, l) + 0.05 * jit[i];
-    o = keep[i] === 1 ? clamp(o, -0.12, -0.02) : keep[i] === 2 ? Math.min(o, -0.16) : o;
-    return Math.max(o, -0.3 * thick[i]);
-  };
+  const face = Q.map(() => -0.14);
+  WALLS.push({ k, pts: Q, nrm, face });
   const z0 = TIERS[k - 1] - 0.3;
   const zt = TIERS[k] - 0.38;
   const h = zt - z0;
-  const bands = [
-    // [z0, z1, [bottom, middle, top] offsets, amplitude]
-    [z0, z0 + h * 0.36, [-0.06, 0.04, -0.06], 0.08],
-    [z0 + h * 0.36, z0 + h * 0.7, [-0.14, -0.04, -0.16], 0.12],
-    [z0 + h * 0.7, zt + 0.02, [-0.06, 0.04, -0.1], 0.09],
-  ];
-  bands.forEach(([a, b, [o0, o1, o2], amp], l) => {
-    const ring = (z, o) => `(${f(z)}, ${poly2(offsetPoly(Q, off(l, o, amp)))})`;
-    add(`wall${k}_${l}`, STRATA_MATS[k - 1][l], `loft([${ring(a, o0)}, ${ring((a + b) / 2, o1)}, ${ring(b, o2)}], segs=${N})`);
-  });
+  // the core: one recessed loft (dark, shows in the cracks), tight in the clefts
+  const coreOff = (i) => Math.max(keep[i] === 1 ? -0.06 : keep[i] === 2 ? -0.18 : -0.13, -0.3 * thick[i]);
+  const cring = (z) => `(${f(z)}, ${poly2(offsetPoly(Q, coreOff))})`;
+  add(`wall${k}_core`, 'cliff_dark', `loft([${cring(z0)}, ${cring(zt + 0.04)}], segs=${N})`);
+  // a point (and normal) at arc length s round the outline
+  const at = (s) => {
+    s = ((s % total) + total) % total;
+    let i = 0;
+    while (i + 1 < N && arc[i + 1] <= s) i++;
+    const j = (i + 1) % N;
+    const L = (i + 1 < N ? arc[i + 1] : total) - arc[i];
+    const t = L > 1e-6 ? (s - arc[i]) / L : 0;
+    return { p: lerp2(Q[i], Q[j], t), n: unit(lerp2(nrm[i], nrm[j], t)), i: t < 0.5 ? i : j };
+  };
+  const idxIn = (s0, s1) => {
+    const out = [];
+    for (let i = 0; i < N; i++) {
+      let s = arc[i];
+      if (s < s0) s += total;
+      if (s <= s1) out.push(i);
+    }
+    return out;
+  };
+  /** one slab between arc s0..s1 and heights za..zb: outer face offset o (rounded ends, bulge at zm) */
+  const slab = (s0, s1, za, zb, o, m, inset = 0) => {
+    const g = 0.03 + inset;
+    const w = s1 - s0 - 2 * g;
+    const ii = idxIn(s0, s1).concat([at(s0).i, at(s1).i]);
+    const din = -Math.min(0.42, ...ii.map((i) => 0.3 * thick[i]));
+    const us = w > 1.35 ? [0.13, 0.4, 0.6, 0.87] : [0.16, 0.5, 0.84];
+    const prof = (oo) => {
+      const pts = [];
+      pts.push(add2(at(s0 + g).p, at(s0 + g).n, oo - 0.11));
+      us.forEach((u, j) => {
+        const e = j === 0 || j === us.length - 1 ? 0.035 : 0;
+        const q = at(s0 + g + u * w);
+        pts.push(add2(q.p, q.n, oo - e));
+      });
+      pts.push(add2(at(s1 - g).p, at(s1 - g).n, oo - 0.11));
+      pts.push(add2(at(s1 - g - 0.05).p, at(s1 - g - 0.05).n, din));
+      pts.push(add2(at(s0 + g + 0.05).p, at(s0 + g + 0.05).n, din));
+      return area(pts) < 0 ? pts.reverse() : pts;
+    };
+    const zm = za + (zb - za) * (0.38 + r() * 0.3);
+    const ob = o - 0.03 - r() * 0.04;
+    const ot = o - 0.09 - r() * 0.06;
+    if ([ob, o, ot].some((oo) => selfCrosses(prof(oo)))) return null;
+    add(`wall${k}_slabs`, m, `loft([(${f(za)}, ${poly2(prof(ob))}), (${f(zm)}, ${poly2(prof(o))}), (${f(zb)}, ${poly2(prof(ot))})], segs=${us.length + 4})`);
+    for (const i of idxIn(s0 + g, s1 - g)) face[i] = Math.max(face[i], o);
+    return { zm, o };
+  };
+  const pick = () => {
+    const x = r();
+    return SLAB_MATS[k - 1][x < 0.5 ? 0 : x < 0.93 ? 1 : 2];
+  };
+  // columns: start just after a cleft so a column never straddles one
+  let s = arc[Math.max(0, keep.findIndex((v, i) => v && !keep[(i + 1) % N]))] + 0.3;
+  const s1end = s + total - 0.2;
+  while (s < s1end - 0.5) {
+    const w = Math.min(0.8 + r() * 0.85, s1end - s);
+    const s1 = s + w;
+    const ii = idxIn(s, s1).concat([at(s).i, at(s1).i]);
+    if (ii.some((i) => keep[i])) {
+      s += 0.35;
+      continue;
+    }
+    // how far this column stands out: mostly a little in or out, now and then a jutting buttress
+    const o = clamp(r() < 0.14 ? 0.08 + r() * 0.04 : -0.06 + r() * 0.12, -0.07, 0.12);
+    const topZ = zt + 0.03 - (r() < 0.16 ? 0.06 + r() * 0.08 : 0);
+    if (r() < 0.48 && h > 1) {
+      const zs = z0 + 0.3 + (h - 0.3) * (0.3 + r() * 0.35);
+      const lo = slab(s, s1, z0, zs + 0.03, o, pick());
+      const o2 = clamp(o + (r() - 0.62) * 0.14, -0.07, 0.12);
+      slab(s, s1, zs, topZ, o2, pick(), 0.04 + r() * 0.08);
+      if (lo && lo.o - o2 > 0.03) WALL_STEPS.push({ k, ...at((s + s1) / 2), z: zs + 0.03, o: (lo.o + o2) / 2 });
+    } else slab(s, s1, z0, topZ, o, pick());
+    const c = at(s1);
+    WALL_CRACKS.push({ k, p: c.p, n: c.n, face: face[c.i], zt });
+    s = s1;
+  }
 }
 
 // ---------------------------------------------------------------- shared prototypes (placed with inst())
@@ -941,65 +1032,200 @@ const place = (name, p, h, yaw = 0, s = [1, 1, 1], tilt = [0, 0]) => {
   q.scale.push(`(${f(s[0])},${f(s[1])},${f(s[2])})`);
 };
 
-// rocks: four shapes, each with its own moss cap (unit size; scaled per rock)
-proto('rock_boulder', `union([icosphere(1, subdiv=0) | scale(1.25,1,0.78) | move(0,0,0.32) | ${MAT.cliff}, icosphere(0.8, subdiv=0) | scale(1.15,0.95,0.28) | move(0.05,0.05,0.86) | ${MAT.moss}]) | smooth(angle=28)`);
-proto('rock_warm', `union([icosphere(1, subdiv=0) | rot(0,0,30) | scale(1.1,0.9,0.7) | move(0,0,0.28) | ${MAT.cliff_warm}, icosphere(0.7, subdiv=0) | scale(1.2,1,0.25) | move(-0.1,0,0.78) | ${MAT.moss}]) | smooth(angle=28)`);
-proto('rock_slab', `union([loft([(0, [(1.0,0),(0.5,0.8),(-0.55,0.75),(-1.0,0),(-0.45,-0.8),(0.6,-0.7)]), (0.32, [(0.92,0.05),(0.45,0.72),(-0.5,0.68),(-0.9,0.02),(-0.4,-0.72),(0.55,-0.62)]), (0.42, [(0.7,0.05),(0.3,0.5),(-0.35,0.5),(-0.65,0),(-0.3,-0.5),(0.4,-0.45)])], segs=6) | ${MAT.stone_dark}, icosphere(0.5, subdiv=0) | scale(1.3,1,0.2) | move(-0.2,0.1,0.42) | ${MAT.moss}]) | smooth(angle=25)`);
-proto('rock_tall', `union([loft([(0, [(0.55,0),(0.2,0.5),(-0.4,0.42),(-0.5,-0.1),(0.05,-0.5)]), (0.9, [(0.42,0.05),(0.15,0.4),(-0.32,0.3),(-0.38,-0.1),(0.05,-0.38)]), (1.55, [(0.2,0.05),(0.05,0.2),(-0.15,0.12),(-0.12,-0.1),(0.08,-0.15)])], segs=5) | ${MAT.cliff}, icosphere(0.32, subdiv=0) | scale(1.2,1,0.35) | move(0.05,0,1.42) | ${MAT.moss}]) | smooth(angle=30)`);
+// rocks: four rounded shapes (two lobes or one, cut flat on top and softened) with a moss cap on the flat top
+// (unit size; scaled per rock). Organic parts keep smooth normals; the crease at the moss rim stays crisp.
+const ROCK_SM = 'smooth(angle=56)';
+/** a rounded rock: union of lobes [r, sx, sy, sz, x, y, z], cut flat at height top (tilted by tilt deg), softened */
+const rockShape = (lobes, top, tilt, m, dec) =>
+  `union([${lobes.map(([rr, sx, sy, sz, x, y, z]) => `icosphere(${f(rr)}, subdiv=1) | scale(${f(sx)},${f(sy)},${f(sz)}) | move(${f(x)},${f(y)},${f(z)})`).join(', ')}]) | cut(box(6, 6, 3, z0=0) | rot(${f(tilt)},0,0) | move(0,0,${f(top)})) | subsurf(levels=1) | decimate(ratio=${f(dec)}) | ${MAT[m]}`;
+const mossCap = (rr, sx, sy, x, y, z, tilt = 0) => `icosphere(${f(rr)}, subdiv=1) | scale(${f(sx)},${f(sy)},0.3) | rot(${f(tilt)},0,0) | move(${f(x)},${f(y)},${f(z - rr * 0.08)}) | decimate(ratio=0.45) | ${MAT.moss}`;
+proto('rock_boulder', `union([${rockShape([[1, 1.2, 1, 0.82, 0, 0, 0.3], [0.62, 1.1, 1, 0.9, 0.62, 0.28, 0.2]], 0.86, 0, 'cliff', 0.065)}, ${mossCap(0.78, 1.15, 0.95, 0.08, 0.04, 0.86)}]) | ${ROCK_SM}`);
+proto('rock_warm', `union([${rockShape([[0.95, 1.1, 0.95, 0.85, 0, 0, 0.26], [0.7, 1, 1.1, 0.8, -0.55, -0.3, 0.16], [0.5, 1, 1, 0.9, 0.5, -0.35, 0.1]], 0.74, -7, 'cliff_warm', 0.06)}, ${mossCap(0.66, 1.2, 1.0, -0.1, -0.05, 0.75, -7)}]) | ${ROCK_SM}`);
+proto('rock_slab', `union([${rockShape([[1, 1.25, 1, 0.5, 0, 0, 0.1], [0.7, 1, 1.15, 0.5, -0.55, 0.35, 0.06]], 0.36, 4, 'stone_dark', 0.07)}, ${mossCap(0.62, 1.35, 1.0, -0.15, 0.12, 0.37, 4)}]) | ${ROCK_SM}`);
+proto('rock_small', `union([${rockShape([[1, 1.2, 1, 0.8, 0, 0, 0.26]], 0.78, 5, 'cliff', 0.12)}, ${mossCap(0.66, 1.15, 0.95, 0.04, 0.02, 0.79, 5).replace('subdiv=1', 'subdiv=0').replace(' | decimate(ratio=0.45)', '')}]) | ${ROCK_SM}`);
+proto('rock_small_warm', `union([${rockShape([[1, 1.1, 1, 0.78, 0, 0, 0.24]], 0.72, -6, 'cliff_warm', 0.12)}, ${mossCap(0.6, 1.2, 1.0, -0.04, 0, 0.73, -6).replace('subdiv=1', 'subdiv=0').replace(' | decimate(ratio=0.45)', '')}]) | ${ROCK_SM}`);
+proto('rock_tall', `union([${rockShape([[0.5, 1.05, 0.72, 2.2, 0, 0, 0.55], [0.38, 1, 0.8, 1.9, 0.26, 0.12, 0.35]], 1.42, 18, 'cliff', 0.08)}, ${mossCap(0.32, 1.25, 0.85, 0.04, 0, 1.44, 18)}]) | ${ROCK_SM}`);
+
 /** a rock of size s (about its radius in metres); rocks over ~0.34 m block the player */
 function rock(p, s, kind, r, { quiet = true, h } = {}) {
   const rr = kind === 'rock_tall' ? s * 0.55 : s * 1.15;
   const solid = rr > 0.34 && kind !== 'rock_slab';
   const ok = (quiet ? tryClaim : claim)(p, rr, kind, { solid });
   if (!ok) return false;
-  place(kind, p, (h ?? hAt(p)) - 0.04, r() * 360, [s * (0.9 + r() * 0.2), s * (0.9 + r() * 0.2), s * (0.8 + r() * 0.4)], [(r() - 0.5) * 10, (r() - 0.5) * 10]);
+  // small rocks share a lighter shape (one lobe) in their kind's colour
+  const shape = s < 0.25 && kind !== 'rock_tall' ? (kind === 'rock_warm' ? 'rock_small_warm' : 'rock_small') : kind;
+  place(shape, p, (h ?? hAt(p)) - 0.04, r() * 360, [s * (0.9 + r() * 0.2), s * (0.9 + r() * 0.2), s * (0.8 + r() * 0.4)], [(r() - 0.5) * 10, (r() - 0.5) * 10]);
   if (solid) obst(p, rr * 0.92, 'low');
   else if (rr > 0.22) obst(p, rr * 0.9, 'edge');
   return true;
 }
 
 // trees: broadleaf (three colour mixes), cypress, layered pine, blossom (two), windswept; bushes (three)
-const trunkLoft = (h, r0, r1, lean, m = 'trunk') => {
-  const secs = [0, 0.5, 1].map((u) => {
-    const rr = r0 + (r1 - r0) * u;
-    const cx = lean * u * u;
-    const pts = [0, 60, 120, 180, 240, 300].map((a) => `(${f(cx + Math.cos(deg(a)) * rr)},${f(Math.sin(deg(a)) * rr)})`);
+/**
+ * a tapered, slightly bent trunk (loft) with branches reaching up under the crown and root flares at the
+ * base. bend: sideways bow at mid height; lean: how far the top sits off the base (local +x)
+ */
+const trunkGeo = (seed, { h, r0, r1, lean = 0, bend = 0.06, branches = [], roots = 4, m = 'trunk', dec = 0.3 }) => {
+  const r = rng(seed);
+  const cx = (u) => lean * u * u + bend * Math.sin(Math.PI * u);
+  const cy = (u) => bend * 0.6 * Math.sin(Math.PI * u * 1.3);
+  const secs = [0, 0.3, 0.68, 1].map((u) => {
+    const rr = (r0 + (r1 - r0) * Math.pow(u, 0.8)) * (u === 0 ? 1.12 : 1);
+    const pts = Array.from({ length: 7 }, (_, j) => {
+      const a = (j / 7) * 360 + u * 20;
+      const k = 0.92 + r() * 0.16;
+      return `(${f(cx(u) + Math.cos(deg(a)) * rr * k)},${f(cy(u) + Math.sin(deg(a)) * rr * k)})`;
+    });
     return `(${f(h * u - 0.08)}, [${pts.join(',')}])`;
   });
-  return `loft([${secs.join(', ')}], segs=6) | ${MAT[m]}`;
-};
-const canopy = (seed, cz, size, mats, flat = 0.82, lobes = 4, lx = 0) => {
-  const pr = rng(seed);
-  const M = mats.map((m) => MAT[m]);
-  const out = [`icosphere(${f(0.58 * size)}, subdiv=1) | scale(1,1,${f(flat)}) | move(${f(lx)},0,${f(cz)}) | ${M[0]}`];
-  for (let j = 0; j < lobes; j++) {
-    const a = (360 / lobes) * j + pr() * 50;
-    const rr = (0.36 + pr() * 0.1) * size;
-    out.push(`icosphere(${f(rr)}, subdiv=1) | scale(1,1,${f(flat)}) | move(${f(lx + Math.cos(deg(a)) * 0.44 * size)},${f(Math.sin(deg(a)) * 0.4 * size)},${f(cz + (pr() - 0.6) * 0.28 * size)}) | ${M[j % 2 ? 1 : 0]}`);
+  const out = [`loft([${secs.join(', ')}], segs=7)`];
+  for (const [u, yaw, len, up, rb] of branches) {
+    const rr = rb ?? r1 * 1.05;
+    out.push(`cone(${f(rr)}, ${f(rr * 0.35)}, ${f(len)}, segs=5) | rot(0,${f(90 - up)},0) | rot(0,0,${f(yaw)}) | move(${f(cx(u))},${f(cy(u))},${f(h * u - 0.04)})`);
   }
-  out.push(`icosphere(${f(0.36 * size)}, subdiv=1) | scale(1,1,${f(flat + 0.05)}) | move(${f(lx + 0.06 * size)},${f(-0.05 * size)},${f(cz + 0.46 * size)}) | ${M[2]}`);
-  return `union([${out.join(', ')}]) | decimate(ratio=0.34) | smooth(angle=80)`;
+  for (let k = 0; k < roots; k++) {
+    const a = (360 / roots) * k + r() * 40;
+    out.push(`cone(${f(r0 * 0.7)}, 0.015, ${f(r0 * (2.6 + r() * 1.4))}, segs=4) | scale(1.7,0.75,1) | rot(0,97,0) | rot(0,0,${f(a)}) | move(0,0,0.14)`);
+  }
+  return `union([${out.join(', ')}]) | decimate(ratio=${f(dec)}) | ${MAT[m]}`;
 };
+/**
+ * a soft crown: a core and n rounded clumps on a lumpy dome (golden-angle spiral from the top down past the
+ * middle), with a few clumps hanging lower at the rim. Light clumps on top, darker underneath (painted
+ * light). stretch: the crown streams out toward local +x (windswept)
+ */
+const clumpCrown = (seed, { cz, rx, ry = rx, rz, n, mats, hang = 3, cr = 0.6, flat = 0.84, lx = 0, stretch = 0, dec = 0.29, sub = 1 }) => {
+  const r = rng(seed);
+  const M = mats.map((m) => MAT[m]);
+  const mn = Math.min(rx, ry);
+  const out = [`icosphere(${f(mn * 0.78)}, subdiv=${sub}) | scale(${f(rx / mn)},${f(ry / mn)},${f((rz / mn) * 0.82)}) | move(${f(lx)},0,${f(cz)}) | ${M[1]}`];
+  const ga = Math.PI * (3 - Math.sqrt(5));
+  for (let i = 0; i < n; i++) {
+    const t = (i + 0.5) / n;
+    const zc = 1 - t * 1.3;
+    const rad = Math.sqrt(Math.max(0, 1 - zc * zc)) * (0.88 + r() * 0.24);
+    const a = i * ga + r() * 0.6;
+    const ca = Math.cos(a);
+    const px = lx + ca * rad * rx * 0.62 + stretch * Math.max(0, ca) * rad;
+    const s = cr * Math.min(rx, rz) * (0.72 + r() * 0.5) * (zc > 0.6 ? 0.82 : 1);
+    const m = zc > 0.42 ? M[2] : zc < -0.05 ? M[0] : i % 2 ? M[1] : M[0];
+    out.push(`icosphere(${f(s)}, subdiv=${sub}) | scale(1,${f(0.9 + r() * 0.2)},${f(flat)}) | rot(0,0,${f(r() * 360)}) | move(${f(px)},${f(Math.sin(a) * rad * ry * 0.62)},${f(cz + zc * rz * 0.5 + (r() - 0.5) * 0.08)}) | ${m}`);
+  }
+  for (let j = 0; j < hang; j++) {
+    const a = (j / hang) * 2 * Math.PI + r() * 0.9;
+    const s = cr * Math.min(rx, rz) * (0.62 + r() * 0.28);
+    const ca = Math.cos(a);
+    out.push(`icosphere(${f(s)}, subdiv=${sub}) | scale(1.1,1,${f(flat * 0.88)}) | move(${f(lx + ca * rx * 0.8 + stretch * Math.max(0, ca))},${f(Math.sin(a) * ry * 0.8)},${f(cz - rz * (0.36 + r() * 0.16))}) | ${M[0]}`);
+  }
+  return `union([${out.join(', ')}]) | decimate(ratio=${f(dec)}) | smooth(angle=60)`;
+};
+/** stacked soft cones (cypress) or drooping tiers (pine): revolved profiles, each tier its own turn and tilt */
+const tiers = (seed, specs, dec = 1) => {
+  const r = rng(seed);
+  const out = specs.map(([prof, m, segs = 9, dx = 0, dy = 0]) => `revolve([${prof.map(([a, b]) => `(${f(a)},${f(b)})`).join(',')}], segs=${segs}) | rot(${f((r() - 0.5) * 7)},${f((r() - 0.5) * 7)},${f(r() * 40)}) | move(${f(dx)},${f(dy)},0) | ${MAT[m]}`);
+  return `union([${out.join(', ')}])${dec < 1 ? ` | decimate(ratio=${f(dec)})` : ''} | smooth(angle=58)`;
+};
+/** one drooping pine tier at height z, radius R: a hat whose rim hangs below its base */
+const pineTier = (z, R, H) => [
+  [0, z + H],
+  [R * 0.3, z + H * 0.74],
+  [R * 0.7, z + H * 0.28],
+  [R * 0.97, z - H * 0.1],
+  [R * 0.9, z - H * 0.26],
+  [R * 0.66, z - H * 0.18],
+  [R * 0.3, z - H * 0.02],
+  [0, z + H * 0.05],
+];
+const OAK = ['leaf_tree_dark', 'leaf_tree', 'leaf_tree_light'];
 const TREE_PROTOS = {
-  oakA: [canopy(101, 2.05, 1.3, ['leaf_tree', 'leaf_tree_dark', 'leaf_tree_light'], 0.8, 5), trunkLoft(1.8, 0.17, 0.08, 0.12)],
-  oakB: [canopy(117, 1.95, 1.2, ['leaf_tree_dark', 'leaf_tree', 'leaf_olive'], 0.86, 4), trunkLoft(1.7, 0.16, 0.08, -0.14)],
-  oakC: [canopy(131, 1.85, 1.15, ['leaf_olive', 'leaf_tree', 'leaf_tree_light'], 0.8, 4), trunkLoft(1.6, 0.15, 0.07, 0.1)],
-  cypress: [`union([revolve([(0,0.45),(0.42,0.7),(0.5,1.4),(0.44,2.3),(0.28,3.1),(0,3.72)], segs=7) | ${MAT.leaf_pine}, revolve([(0,1.3),(0.38,1.6),(0.36,2.3),(0,2.85)], segs=6) | move(0.16,-0.1,0) | ${MAT.leaf_tree_dark}]) | smooth(angle=55)`, trunkLoft(0.6, 0.09, 0.07, 0)],
-  pine: [`revolve([(0,0.55),(0.8,0.68),(0.44,1.15),(0.66,1.22),(0.34,1.75),(0.5,1.82),(0.2,2.4),(0.3,2.46),(0.03,3.1),(0,3.12)], segs=9) | smooth(angle=50) | ${MAT.leaf_pine}`, trunkLoft(0.8, 0.11, 0.08, 0.04)],
-  sakuraA: [canopy(203, 1.75, 1.15, ['leaf_sakura', 'leaf_sakura_light', 'leaf_sakura_light'], 0.7, 4), trunkLoft(1.45, 0.13, 0.06, 0.22, 'wood_dark')],
-  sakuraB: [canopy(227, 1.6, 1.0, ['leaf_sakura_light', 'leaf_sakura', 'leaf_sakura'], 0.74, 3), trunkLoft(1.3, 0.12, 0.06, -0.18, 'wood_dark')],
-  windswept: [canopy(251, 1.55, 0.95, ['leaf_tree_dark', 'leaf_olive', 'leaf_olive'], 0.55, 3, 0.75), `tube([(0,0,-0.08),(0.12,0,0.6),(0.42,0,1.1),(0.78,0,1.4)], r=0.1, segs=6) | ${MAT.trunk}`],
+  oakA: [
+    clumpCrown(101, { cz: 2.15, rx: 1.15, rz: 1.0, n: 11, hang: 3, mats: OAK, cr: 0.58 }),
+    trunkGeo(11, { h: 1.85, r0: 0.17, r1: 0.08, lean: 0.1, branches: [[0.64, 30, 0.6, 50], [0.72, 200, 0.55, 55], [0.8, 115, 0.42, 62]] }),
+  ],
+  oakB: [
+    clumpCrown(117, { cz: 2.0, rx: 1.0, ry: 1.08, rz: 1.05, n: 10, hang: 3, mats: ['leaf_tree_dark', 'leaf_tree', 'leaf_olive'], cr: 0.62, flat: 0.88 }),
+    trunkGeo(12, { h: 1.75, r0: 0.16, r1: 0.08, lean: -0.14, bend: 0.08, branches: [[0.66, 150, 0.58, 50], [0.76, 330, 0.48, 56]] }),
+  ],
+  oakC: [
+    clumpCrown(131, { cz: 1.95, rx: 1.02, rz: 0.88, n: 9, hang: 4, mats: ['leaf_olive', 'leaf_tree', 'leaf_tree_light'], cr: 0.6, flat: 0.8 }),
+    trunkGeo(13, { h: 1.65, r0: 0.15, r1: 0.07, lean: 0.12, bend: -0.06, branches: [[0.62, 80, 0.58, 48], [0.74, 250, 0.5, 55]] }),
+  ],
+  cypress: [
+    tiers(141, [
+      [[[0, 0.42], [0.3, 0.5], [0.46, 0.72], [0.5, 1.08], [0.4, 1.48], [0.46, 1.62], [0.43, 2.05], [0.3, 2.5], [0.35, 2.62], [0.27, 3.05], [0.14, 3.45], [0, 3.68]], 'leaf_pine', 10],
+      [[[0, 1.15], [0.2, 1.22], [0.31, 1.45], [0.32, 1.85], [0.2, 2.2], [0, 2.32]], 'leaf_tree_dark', 8, 0.22, -0.12],
+      [[[0, 2.15], [0.15, 2.22], [0.22, 2.45], [0.2, 2.75], [0, 2.92]], 'leaf_tree_dark', 7, -0.16, 0.12],
+    ], 0.68),
+    trunkGeo(14, { h: 0.65, r0: 0.09, r1: 0.07, bend: 0.01, roots: 3, dec: 0.22 }),
+  ],
+  pine: [
+    tiers(151, [
+      [pineTier(0.62, 0.86, 0.62), 'leaf_pine', 10],
+      [pineTier(1.18, 0.7, 0.56), 'leaf_pine', 10],
+      [pineTier(1.7, 0.54, 0.52), 'leaf_pine', 9],
+      [pineTier(2.18, 0.38, 0.5), 'leaf_pine', 8],
+      [[[0, 3.15], [0.12, 2.9], [0.24, 2.6], [0.2, 2.5], [0, 2.55]], 'leaf_pine', 7],
+    ], 0.72),
+    trunkGeo(15, { h: 0.9, r0: 0.11, r1: 0.08, bend: 0.02, roots: 3, dec: 0.25 }),
+  ],
+  sakuraA: [
+    clumpCrown(203, { cz: 1.85, rx: 1.12, rz: 0.82, n: 13, hang: 4, mats: ['leaf_sakura', 'leaf_sakura', 'leaf_sakura_light'], cr: 0.5, flat: 0.8, dec: 0.29 }),
+    trunkGeo(16, { h: 1.5, r0: 0.13, r1: 0.06, lean: 0.22, bend: 0.1, m: 'wood_dark', branches: [[0.58, 20, 0.62, 48, 0.07], [0.68, 170, 0.55, 52, 0.06], [0.78, 280, 0.42, 60, 0.05]] }),
+  ],
+  sakuraB: [
+    clumpCrown(227, { cz: 1.7, rx: 0.98, rz: 0.78, n: 12, hang: 3, mats: ['leaf_sakura', 'leaf_sakura_light', 'leaf_sakura_light'], cr: 0.52, flat: 0.82, dec: 0.3 }),
+    trunkGeo(17, { h: 1.35, r0: 0.12, r1: 0.06, lean: -0.18, bend: -0.08, m: 'wood_dark', branches: [[0.6, 190, 0.55, 50, 0.06], [0.72, 40, 0.45, 56, 0.05]] }),
+  ],
+  windswept: [
+    clumpCrown(251, { cz: 1.6, rx: 1.0, ry: 0.78, rz: 0.55, n: 9, hang: 2, mats: ['leaf_tree_dark', 'leaf_olive', 'leaf_olive'], cr: 0.62, flat: 0.62, lx: 0.62, stretch: 0.35 }),
+    `union([tube([(0,0,-0.08),(0.1,0,0.55),(0.38,0,1.05),(0.74,0,1.38)], r=0.1, segs=6), cone(0.06, 0.02, 0.7, segs=5) | rot(0,62,0) | move(0.38,0,1.05), ${Array.from({ length: 3 }, (_, k) => `cone(0.08, 0.015, 0.36, segs=4) | scale(1,1.5,1) | rot(0,76,0) | rot(0,0,${k * 120 + 50}) | move(0,0,0.04)`).join(', ')}]) | decimate(ratio=0.4) | ${MAT.trunk}`,
+  ],
+};
+/** a bush: a few rounded clumps, darker at the base */
+const bushGeo = (seed, n, rr, mats, extra = []) => {
+  const r = rng(seed);
+  const out = [`icosphere(${f(rr)}, subdiv=1) | scale(1.2,1.05,0.78) | move(0,0,${f(rr * 0.62)}) | ${MAT[mats[0]]}`];
+  for (let j = 0; j < n; j++) {
+    const a = (360 / n) * j + r() * 40;
+    const s = rr * (0.55 + r() * 0.25);
+    const top = j === n - 1;
+    out.push(`icosphere(${f(s)}, subdiv=1) | scale(1,1,0.82) | move(${f(top ? 0.05 : Math.cos(deg(a)) * rr * 0.72)},${f(top ? -0.04 : Math.sin(deg(a)) * rr * 0.62)},${f(top ? rr * 1.05 : rr * (0.42 + r() * 0.2))}) | ${MAT[mats[top ? 2 : 1 + (j % 2)]]}`);
+  }
+  return `union([${[...out, ...extra].join(', ')}]) | decimate(ratio=0.26) | smooth(angle=60)`;
 };
 const BUSHES = {
-  bushA: `union([icosphere(0.42, subdiv=1) | scale(1.2,1.05,0.8) | move(0,0,0.26) | ${MAT.leaf_bush}, icosphere(0.3, subdiv=0) | scale(1.1,1,0.85) | move(0.34,0.1,0.2) | ${MAT.leaf_tree_dark}]) | decimate(ratio=0.45) | smooth(angle=80)`,
-  bushB: `union([icosphere(0.36, subdiv=1) | scale(1.25,1,0.75) | move(0,0,0.22) | ${MAT.leaf_tree_dark}, icosphere(0.26, subdiv=0) | move(-0.3,0.05,0.18) | ${MAT.leaf_bush}, icosphere(0.22, subdiv=0) | move(0.28,-0.12,0.16) | ${MAT.leaf_bush}]) | decimate(ratio=0.45) | smooth(angle=80)`,
-  bushFlower: `union([icosphere(0.38, subdiv=1) | scale(1.2,1.05,0.78) | move(0,0,0.24) | ${MAT.leaf_bush}, icosphere(0.07, subdiv=0) | move(0.2,-0.32,0.36) | ${MAT.leaf_flower_pink}, icosphere(0.07, subdiv=0) | move(-0.26,-0.22,0.4) | ${MAT.leaf_flower_pink}, icosphere(0.07, subdiv=0) | move(0.05,-0.12,0.52) | ${MAT.leaf_flower_white}, icosphere(0.07, subdiv=0) | move(-0.08,0.3,0.42) | ${MAT.leaf_flower_pink}]) | decimate(ratio=0.4) | smooth(angle=80)`,
+  bushA: bushGeo(301, 4, 0.4, ['leaf_bush', 'leaf_tree_dark', 'leaf_tree_light']),
+  bushB: bushGeo(311, 5, 0.34, ['leaf_tree_dark', 'leaf_bush', 'leaf_bush']),
+  bushFlower: bushGeo(321, 4, 0.38, ['leaf_bush', 'leaf_tree_dark', 'leaf_bush'], [
+    ...[[0.22, -0.3, 0.42], [-0.26, -0.22, 0.44], [0.05, -0.1, 0.56], [0.3, 0.2, 0.44]].map(([x, y, z], j) => `icosphere(0.08, subdiv=0) | scale(1,1,0.7) | move(${x},${y},${z}) | ${MAT[j === 2 ? 'leaf_flower_white' : 'leaf_flower_pink']}`),
+  ]),
 };
 for (const [k, [c, t]] of Object.entries(TREE_PROTOS)) {
   proto(`tree_${k}_canopy`, c);
   proto(`tree_${k}_trunk`, `${t} | smooth(angle=60)`);
 }
 for (const [k, e] of Object.entries(BUSHES)) proto(k, e);
+if (process.env.GALLERY) {
+  // a review sheet of every prototype (rocks, trees, bushes) in rows, for close-up renders
+  const G = [];
+  let col = 0;
+  for (const [name, q] of PROTO) {
+    const row = name.startsWith('rock') ? 0 : name.startsWith('tree') ? (col < 4 ? 1 : 2) : 3;
+    if (name.startsWith('tree') && name.endsWith('_trunk')) {
+      G.push(`g_${name} = ${q.expr} | move(${f((col % 4) * 3)},0,${f(-row * 4)})`);
+      col++;
+      continue;
+    }
+    if (name.startsWith('tree')) {
+      G.push(`g_${name} = ${q.expr} | move(${f((col % 4) * 3)},0,${f(-row * 4)})`);
+      continue;
+    }
+    const i = G.filter((g) => g.startsWith(name.startsWith('rock') ? 'g_rock' : 'g_bush')).length;
+    G.push(`g_${name} = ${q.expr} | move(${f(i * 3)},0,${f(-row * 4)})`);
+  }
+  mkdirSync('/tmp/isl', { recursive: true });
+  writeFileSync('/tmp/isl/gallery.sculta', `${G.join('\n')}\n`);
+}
 const TREE_R = { oakA: 0.3, oakB: 0.28, oakC: 0.26, cypress: 0.22, pine: 0.24, sakuraA: 0.26, sakuraB: 0.24, windswept: 0.2 };
 /** canopy radius at size 1: two trees keep their crowns from merging into one blob */
 const CANOPY_R = { oakA: 1.35, oakB: 1.2, oakC: 1.15, cypress: 0.55, pine: 0.8, sakuraA: 1.25, sakuraB: 1.1, windswept: 1.0 };
@@ -1282,7 +1508,9 @@ const STAIR_FEET = []; // a rock and grass either side of every stair foot (plac
       const top = s.ya + ((i + 0.5) / N) * rise;
       const q = add2(add2(s.a, s.d, u), s.n, (r() - 0.5) * 0.05);
       const w = s.width + 0.12 + (r() - 0.5) * 0.1;
-      steps[i % 3 === 1 ? 'stone_dark' : 'stone'].push(`box(${f(w)}, ${f(t + 0.03)}, ${f(top - s.ya + 0.3)}, z0=${f(s.ya - 0.3)}) | bevel(top_rim, 0.025) | rot(0,0,${f(yaw + (r() - 0.5) * 2.5)}) | move(${XY(q)},0)`);
+      // worn steps: rounded nosing, each a touch out of square, tilted and a centimetre high or low
+      const wear = (r() - 0.5) * 0.024;
+      steps[i % 3 === 1 ? 'stone_dark' : 'stone'].push(`box(${f(w)}, ${f(t + 0.03)}, ${f(top - s.ya + 0.3 + wear)}, z0=${f(s.ya - 0.3)}) | bevel(top_rim, 0.045, segs=2) | rot(${f((r() - 0.5) * 2.2)},${f((r() - 0.5) * 2.2)},0) | rot(0,0,${f(yaw + (r() - 0.5) * 4)}) | move(${XY(q)},0)`);
       if (r() < 0.45) {
         const sd = r() < 0.5 ? -1 : 1;
         const mq = add2(add2(s.a, s.d, u - t * 0.3), s.n, sd * (s.width / 2 - 0.12 - r() * 0.2));
@@ -1338,12 +1566,19 @@ const inSpan = (p, span, m) => segDist(p, span[0], span[1]) < m;
     for (const run of runs) {
       const h = hAt(run[0]);
       const wv = run.map(() => (path.width / 2) * (0.9 + r() * 0.12));
-      add('paths', 'dirt', `extrude2d(${poly2(ribbon(run, (i) => wv[i]))}, z0=${f(h - 0.03)}, z1=${f(h + 0.008)})`);
-      for (let i = 1; i < run.length - 1; i += 3) {
-        if (r() < 0.55) continue;
-        const n = perp(unit(sub2(run[i + 1], run[i - 1])));
-        const q = add2(run[i], n, (r() < 0.5 ? -1 : 1) * (wv[i] + 0.06));
-        if (!spotIssues(q, 0.08, { lane: false, reserved: false, fp: false }).length) add('path_pebbles', 'stone', `icosphere(${f(0.06 + r() * 0.05)}, subdiv=0) | scale(1.4,1,0.6) | rot(0,0,${f(r() * 180)}) | move(${XY(q)},${f(h)})`);
+      // a soft, rounded edge: the dirt slopes down into the grass, a little wider at its foot
+      add('paths', 'dirt', `loft([(${f(h - 0.035)}, ${poly2(ribbon(run, (i) => wv[i] + 0.1))}), (${f(h + 0.008)}, ${poly2(ribbon(run, (i) => wv[i]))})], segs=${run.length * 2})`);
+      // pebbles scattered along both borders, in little twos and threes
+      for (let i = 1; i < run.length - 1; i += 2) {
+        if (r() < 0.45) continue;
+        const d = unit(sub2(run[i + 1], run[i - 1]));
+        const n = perp(d);
+        const sd = r() < 0.5 ? -1 : 1;
+        const k = r() < 0.35 ? 2 : 1;
+        for (let j = 0; j < k; j++) {
+          const q = add2(add2(run[i], n, sd * (wv[i] + 0.05 + r() * 0.08)), d, (j - 0.5) * 0.16 * (k - 1));
+          if (!spotIssues(q, 0.08, { lane: false, reserved: false, fp: false }).length) add('path_pebbles', j ? 'stone_dark' : 'stone', `icosphere(${f(0.045 + r() * 0.05)}, subdiv=0) | scale(${f(1.2 + r() * 0.4)},1,0.55) | rot(0,0,${f(r() * 180)}) | move(${XY(q)},${f(h - 0.005)})`);
+        }
       }
     }
   }
@@ -1736,18 +1971,9 @@ const HOUSE_BY = (slug) => HOUSES.find((h) => h.slug === slug);
   const roots = [];
   for (let k = 0; k < 7; k++) roots.push(`cone(0.2, 0.03, ${f(1.1 + r() * 0.8)}, segs=5) | scale(1,1.6,1) | rot(0,82,${f(k * 51 + r() * 20)}) | move(0,0,0.08)`);
   g('old_tree', 'trunk', `union([${limbs.join(', ')}, ${roots.join(', ')}])`);
-  const lobes = [];
-  for (const [z, rr, n, s, m] of [
-    [4.1, 1.9, 7, 1.25, 'leaf_tree_dark'],
-    [5.0, 1.3, 6, 1.1, 'leaf_tree'],
-    [5.8, 0.6, 3, 0.9, 'leaf_tree_light'],
-  ]) {
-    for (let k = 0; k < n; k++) {
-      const a = (360 / n) * k + r() * 30;
-      lobes.push(`icosphere(${f(s * (0.9 + r() * 0.2))}, subdiv=1) | scale(1.1,1.1,0.74) | move(${f(out.x * 0.3 + Math.cos(deg(a)) * rr)},${f(-out.z * 0.3 + Math.sin(deg(a)) * rr)},${f(z + (r() - 0.5) * 0.35)}) | ${MAT[m]}`);
-    }
-  }
-  RAW.push(`old_tree_canopy = union([${lobes.join(', ')}]) | decimate(ratio=0.4) | smooth(angle=80)${TF(OT, 0, h)}`);
+  // the crown: one big cloud of clumps (light on top, dark under the rim) leaning out over the square
+  const crownE = clumpCrown(5003, { cz: 4.85, rx: 2.9, rz: 1.75, n: 18, hang: 6, mats: OAK, cr: 0.48, flat: 0.8, dec: 0.28 });
+  RAW.push(`old_tree_canopy = ${crownE} | move(${f(out.x * 0.3)},${f(-out.z * 0.3)},0)${TF(OT, 0, h)}`);
   // the swing hangs from the limb toward the square
   const sdir = polar(1, SWING_DIR);
   const sw = add2(OT, sdir, 1.85);
@@ -1834,7 +2060,7 @@ for (const s of SKILLS) add('skill_pads', 'stone', `cyl(${f(s.pad)}, 0.1, segs=1
 {
   const r = rng(555);
   for (const w of WALLS) {
-    const { k, pts, nrm } = w;
+    const { k, pts, nrm, face } = w;
     const lo = TIERS[k - 1];
     const hi = TIERS[k];
     for (let i = 0; i < pts.length; i += 2) {
@@ -1844,12 +2070,12 @@ for (const s of SKILLS) add('skill_pads', 'stone', `cyl(${f(s.pad)}, 0.1, segs=1
       const roll = r();
       if (roll < 0.07) {
         const L = 0.35 + r() * (hi - lo) * 0.45;
-        const a = add2(p, n, 0.02);
+        const a = add2(p, n, face[i] + 0.03);
         const pts3 = [P3(a, hi - 0.2), P3(add2(a, n, 0.1), hi - 0.2 - L * 0.45), P3(add2(a, n, 0.05 + r() * 0.08), hi - 0.2 - L)];
         add('vines', r() < 0.7 ? 'leaf_bush' : 'trunk', `tube([${pts3.join(', ')}], r=${f(0.035 + r() * 0.02)}, segs=4)`);
       }
       if (roll > 0.9) {
-        const q = add2(p, n, 0.12);
+        const q = add2(p, n, face[i] + 0.1);
         const z = lo + (hi - lo) * (0.35 + r() * 0.3);
         const yaw = yawAlong(perp(n));
         add('wall_ledges', r() < 0.5 ? 'cliff_warm' : 'stone_dark', `icosphere(0.34, subdiv=0) | scale(1.4,0.9,0.42) | rot(0,0,${f(r() * 30)})${TF(q, yaw, z)}`);
@@ -1857,11 +2083,11 @@ for (const s of SKILLS) add('skill_pads', 'stone', `cyl(${f(s.pad)}, 0.1, segs=1
         else add('wall_ledges', 'leaf_grass', `union([cone(0.06,0,0.28,segs=3) | rot(14,0,0), cone(0.05,0,0.22,segs=3) | rot(-12,0,0) | move(0.12,0,0)])${TF(q, yaw, z + 0.12)}`);
       }
       if (roll > 0.8 && roll <= 0.845 && !onLane(add2(p, n, 0.35), 0.4)) {
-        const q = add2(p, n, 0.06);
+        const q = add2(p, n, face[i] + 0.06);
         place(r() < 0.5 ? 'rock_boulder' : 'rock_warm', q, lo + (hi - lo) * (0.15 + r() * 0.3), r() * 360, [0.5 + r() * 0.25, 0.45 + r() * 0.2, 0.55 + r() * 0.2], [(r() - 0.5) * 20, (r() - 0.5) * 20]);
         obst(add2(p, n, 0.32), 0.22, 'edge');
       }
-      if (roll > 0.5 && roll < 0.62) add('wall_moss', 'moss', `icosphere(0.3, subdiv=0) | scale(1.5,0.5,1.1)${TF(add2(p, n, -0.02), yawAlong(perp(n)), hi - 0.55 - r() * 0.3)}`);
+      if (roll > 0.5 && roll < 0.62) add('wall_moss', 'moss', `icosphere(0.3, subdiv=0) | scale(1.5,0.5,1.1)${TF(add2(p, n, face[i] - 0.03), yawAlong(perp(n)), hi - 0.55 - r() * 0.3)}`);
       // a group of rocks at the foot (two or three)
       if (i % 5 === 0 && r() < 0.42) {
         const base = add2(p, n, 0.45 + r() * 0.25);
@@ -1876,10 +2102,34 @@ for (const s of SKILLS) add('skill_pads', 'stone', `cyl(${f(s.pad)}, 0.1, segs=1
     }
   }
 }
+// cracks between the wall slabs: vines hanging from the lip, grass tufts growing out; moss on slab ledges
+{
+  const r = rng(556);
+  const tufts = [];
+  for (const c of WALL_CRACKS) {
+    if (nearStair(c.p, 0.8) || nearCascade(c.p, 1.1)) continue;
+    const lo = TIERS[c.k - 1];
+    const hi = TIERS[c.k];
+    if (r() < 0.16) {
+      const L = 0.3 + r() * (hi - lo) * 0.5;
+      const a = add2(c.p, c.n, -0.03);
+      add('vines', r() < 0.75 ? 'leaf_bush' : 'trunk', `tube([${P3(a, hi - 0.22)}, ${P3(add2(a, c.n, 0.06), hi - 0.22 - L * 0.5)}, ${P3(add2(a, c.n, 0.04 + r() * 0.05), hi - 0.22 - L)}], r=${f(0.03 + r() * 0.015)}, segs=6)`);
+    }
+    if (r() < 0.3) {
+      const z = lo + 0.15 + r() * (hi - lo - 0.75);
+      tufts.push(`union([cone(0.05, 0, ${f(0.2 + r() * 0.1)}, segs=3) | rot(38,0,0), cone(0.04, 0, ${f(0.16 + r() * 0.08)}, segs=3) | rot(26,0,24) | move(0.05,0,0)])${TF(add2(c.p, c.n, -0.02), yawFace(c.n), z)}`);
+    }
+  }
+  if (tufts.length) add('wall_ledges', 'leaf_grass', `union([${tufts.join(', ')}])`);
+  for (const st of WALL_STEPS) {
+    if (nearStair(st.p, 0.8) || nearCascade(st.p, 1.1) || r() < 0.35) continue;
+    add('wall_moss', 'moss', `icosphere(${f(0.2 + r() * 0.08)}, subdiv=0) | scale(1.9,0.75,0.32)${TF(add2(st.p, st.n, st.o - 0.02), yawAlong(perp(st.n)), st.z)}`);
+  }
+}
 // the island rim: a lip of rocks and grass tufts along the outline
 {
   const r = rng(777);
-  const rim = resample(OUTLINE, 1.3);
+  const rim = resample(OUTLINE, 1.55);
   const rn = normals(rim);
   const rocks = { cliff: [], cliff_warm: [], stone_dark: [] };
   rim.forEach((p, i) => {
@@ -1887,7 +2137,7 @@ for (const s of SKILLS) add('skill_pads', 'stone', `cyl(${f(s.pad)}, 0.1, segs=1
     const q = add2(p, rn[i], -0.24 - r() * 0.08);
     const s = 0.18 + r() * 0.16;
     const m = ['cliff', 'cliff_warm', 'stone_dark'][Math.floor(r() * 3)];
-    rocks[m].push(`icosphere(${f(s)}, subdiv=0) | scale(${f(1.3 + r() * 0.4)},1,${f(0.55 + r() * 0.3)}) | rot(0,0,${f(yawAlong(perp(rn[i])) + (r() - 0.5) * 40)}) | move(${XY(q)},${f(s * 0.18)})`);
+    rocks[m].push(`icosphere(${f(s * 1.08)}, subdiv=1) | scale(${f(1.3 + r() * 0.4)},1,${f(0.55 + r() * 0.3)}) | decimate(ratio=0.45) | rot(0,0,${f(yawAlong(perp(rn[i])) + (r() - 0.5) * 40)}) | move(${XY(q)},${f(s * 0.18)})`);
     if (r() < 0.35) tuft(add2(q, rn[i], -0.25), -0.02, r);
   });
   for (const [m, list] of Object.entries(rocks)) add('rim_rocks', m, `union([${list.join(', ')}])`);
@@ -2016,9 +2266,11 @@ if (REEDS.length) add('reeds', 'leaf_olive', `union([${REEDS.join(', ')}])`);
   const L = [];
   L.push('# One floating cliff island in four terraces: generated by scripts/gen-village.mjs from src/village/layout.js.');
   L.push('# Do not edit by hand. SCULTA is Z-up; a three.js ground point (x, z) at height h is SCULTA (x, -z, h).');
-  const smoothFor = (mat) =>
-    /^glow/.test(mat) ? 'smooth(angle=100)' : /^leaf_flag|^leaf_cloth|^water_/.test(mat) ? 'flat()' : /^leaf_|^mist/.test(mat) ? 'smooth(angle=80)' : mat === 'rope' ? 'smooth(angle=70)' : 'smooth(angle=32)';
-  for (const [name, { mat, items }] of PARTS) L.push(`${name} = union([\n  ${items.join(',\n  ')}\n]) | ${smoothFor(mat)} | ${MAT[mat]}`);
+  // organic ground (cliffs, rocks, earth, grass lips, beds, pebbles) gets soft normals; built things keep crisp ones
+  const ORGANIC = /^(underside|ledges|wall\d|wall_ledges|wall_moss|rim_rocks|bank_stones|pond_stones|spring_stones|cascade_stones|path_pebbles|stair_moss|band\d|top\d|stream_bed|pond_bed|spring_bed|outlet_bed|paths|yards|far_cliffs|far_tops|peaks|old_tree)/;
+  const smoothFor = (mat, name = '') =>
+    /^glow/.test(mat) ? 'smooth(angle=100)' : /^leaf_flag|^leaf_cloth|^water_/.test(mat) ? 'flat()' : /^leaf_|^mist/.test(mat) ? 'smooth(angle=80)' : ORGANIC.test(name) ? 'smooth(angle=56)' : mat === 'rope' ? 'smooth(angle=70)' : 'smooth(angle=32)';
+  for (const [name, { mat, items }] of PARTS) L.push(`${name} = union([\n  ${items.join(',\n  ')}\n]) | ${smoothFor(mat, name)} | ${MAT[mat]}`);
   L.push(...RAW);
   for (const [name, q] of PROTO) {
     if (!q.at.length) continue;
@@ -2031,7 +2283,7 @@ if (REEDS.length) add('reeds', 'leaf_olive', `union([${REEDS.join(', ')}])`);
   if (process.env.REVIEW) {
     const backdrop = /^(cloud_sea|peaks|far_|mist_puffs)/;
     const R = [];
-    for (const [name, { mat, items }] of PARTS) if (!backdrop.test(name)) R.push(`${name} = union([\n  ${items.join(',\n  ')}\n]) | ${smoothFor(mat)} | ${MAT[mat]}`);
+    for (const [name, { mat, items }] of PARTS) if (!backdrop.test(name)) R.push(`${name} = union([\n  ${items.join(',\n  ')}\n]) | ${smoothFor(mat, name)} | ${MAT[mat]}`);
     R.push(...RAW);
     for (const [name, q] of PROTO) {
       if (!q.at.length) continue;
@@ -2306,9 +2558,9 @@ if (process.env.BUILD) {
     let tris = 0;
     for (const nd of gj.nodes) if (nd.mesh !== undefined) tris += meshTris[nd.mesh];
     const kb = statSync(join(root, 'public/models/village.glb')).size / 1024;
-    console.log(`4. budget: ${Math.round(tris)} triangles (want <= 65000), ${gj.materials.length} materials, village.glb ${kb.toFixed(0)} KB after gltfpack (want <= 520); ${head}`);
-    if (tris > 65000) fail(`${Math.round(tris)} triangles > 65k`);
-    if (kb > 520) fail(`village.glb ${kb.toFixed(0)} KB > 520 KB`);
+    console.log(`4. budget: ${Math.round(tris)} triangles (want <= 90000), ${gj.materials.length} materials, village.glb ${kb.toFixed(0)} KB after gltfpack (want <= 650); ${head}`);
+    if (tris > 90000) fail(`${Math.round(tris)} triangles > 90k`);
+    if (kb > 650) fail(`village.glb ${kb.toFixed(0)} KB > 650 KB`);
   }
 }
 

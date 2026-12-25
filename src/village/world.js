@@ -3,20 +3,24 @@
 // /public/models/*.glb by `npm run models`). The player walks with keys, the touch joystick or tap-to-move;
 // reading a notice board zooms the camera in and hands over to the HTML panel (onOpen).
 //
-// Light on phones: static meshes are baked into a handful of merged meshes with vertex colours (a few draw calls
-// in all), cel-shading uses one shared 3-step gradient, outlines are inverted hulls, shadows and bloom only on
-// high-tier devices, pixel ratio capped, and the loop sleeps while the village is off screen.
+// Light on phones: static meshes are baked into a handful of merged meshes with vertex colours and a surface kind
+// per vertex (a few draw calls in all); the painted anime shading (soft two-tone light, cool shadows, brush noise,
+// height-field contact AO, haze) lives in those few material shaders, outlines are thin tinted inverted hulls,
+// shadows, bloom and the post colour grade only on high-tier devices, pixel ratio capped, and the loop sleeps
+// while the village is off screen.
 import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createControls } from './controls.js';
 import * as layout from './layout.js';
 import { createAtmosphere } from './atmos.js';
+import { createGrass } from './grass.js';
 import { createMinimap } from './minimap.js';
 import { createPlayer } from './player.js';
 import * as seasons from './seasons.js';
@@ -213,6 +217,9 @@ const PITCH_MIN = 0.08;
 const CAM_CLEAR = 0.45;
 const PITCH_MAX = 0.95;
 
+/** A colour from linear values (light multipliers, not display colours). */
+const lin = (r, g, b) => new THREE.Color().setRGB(r, g, b, THREE.LinearSRGBColorSpace);
+
 const MOOD = {
   // misty morning over the floating islands; night is the alternative mood
   dayTop: new THREE.Color('#6fb2e3'),
@@ -229,8 +236,496 @@ const MOOD = {
   nightGround: new THREE.Color('#3a2f6e'),
   daySea: new THREE.Color('#3cc5f8'),
   nightSea: new THREE.Color('#123a6b'),
+  // painted shading (linear multipliers on the albedo): cool shadow side, warm lit side, sky fill, rim
+  dayShade: lin(0.43, 0.45, 0.74),
+  nightShade: lin(0.16, 0.19, 0.45),
+  dayLit: lin(1.02, 0.96, 0.84),
+  nightLit: lin(0.42, 0.48, 0.86),
+  daySkyFill: lin(0.06, 0.085, 0.14),
+  nightSkyFill: lin(0.03, 0.04, 0.1),
+  dayRim: lin(0.78, 0.9, 1.0),
+  nightRim: lin(0.36, 0.46, 0.98),
+  // atmospheric haze toward the horizon, and the cloud sea's mist under the island
+  dayHaze: new THREE.Color('#dbeaf0'),
+  nightHaze: new THREE.Color('#1b2152'),
+  dayCloud: new THREE.Color('#eef3f7'),
+  nightCloud: new THREE.Color('#2c3166'),
 };
 const lerp = THREE.MathUtils.lerp;
+
+// ------------------------------------------------------------ painted anime shading (shared pieces)
+/** Surface kinds (per vertex in baked meshes): how the shader paints them. */
+const KIND = { plain: 0, ground: 1, cliff: 2, wood: 3, canopy: 4, plant: 5, stone: 6, water: 8 };
+/** Surface kind from a material name (see the names in sculta/village.sculta). */
+function kindOf(name = '') {
+  if (/^(grass|moss|earth|dirt|path|sand|soil|field)/i.test(name)) return KIND.ground;
+  if (/^(cliff|rock|mountain|crag)/i.test(name)) return KIND.cliff;
+  if (/^(wood|trunk|rope|bark|plank|bamboo)/i.test(name)) return KIND.wood;
+  if (/^leaf_(tree|sakura|olive|pine|bush|canopy|maple|palm|hedge)/i.test(name)) return KIND.canopy;
+  if (/^leaf_(grass|flower|fern|reed|moss)/i.test(name)) return KIND.plant;
+  if (/^(stone|cobble|pebble)/i.test(name)) return KIND.stone;
+  if (/^water/i.test(name)) return KIND.water;
+  return KIND.plain;
+}
+
+/**
+ * The height field as an RGBA8 texture for the shaders: R ground height (R*255*step m), G baked ambient
+ * occlusion on the ground (1 = open), B void, A land blurred over ~1 m (water foam near the shore).
+ * info: (x0 - cell/2, z0 - cell/2, 1/(nx*cell), 1/(nz*cell)) maps world xz to texture uv.
+ */
+function groundTexture(G) {
+  const nx = G ? G.nx : 1;
+  const nz = G ? G.nz : 1;
+  const step = G ? (G.step ?? 0.025) : 0.025;
+  const data = new Uint8Array(nx * nz * 4);
+  const land = new Float32Array(nx * nz);
+  for (let i = 0; i < nx * nz; i++) {
+    const h = G ? G.h[i] : 0;
+    const v = h === h;
+    data[i * 4] = v ? Math.max(0, Math.min(254, Math.round(h / step))) : 0;
+    data[i * 4 + 1] = 255;
+    data[i * 4 + 2] = v ? 0 : 255;
+    land[i] = v ? 1 : 0;
+  }
+  // land mask blurred twice with a 5x5 box: a soft ~1 m band either side of every shore
+  let a = land;
+  for (let pass = 0; pass < 2; pass++) {
+    const b = new Float32Array(nx * nz);
+    for (let iz = 0; iz < nz; iz++)
+      for (let ix = 0; ix < nx; ix++) {
+        let s = 0;
+        let k = 0;
+        for (let dz = -2; dz <= 2; dz++)
+          for (let dx = -2; dx <= 2; dx++) {
+            const x = ix + dx;
+            const z = iz + dz;
+            if (x < 0 || z < 0 || x >= nx || z >= nz) continue;
+            s += a[z * nx + x];
+            k++;
+          }
+        b[iz * nx + ix] = s / k;
+      }
+    a = b;
+  }
+  for (let i = 0; i < nx * nz; i++) data[i * 4 + 3] = Math.round(a[i] * 255);
+  const tex = new THREE.DataTexture(data, nx, nz, THREE.RGBAFormat, THREE.UnsignedByteType);
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.needsUpdate = true;
+  const cell = G ? G.cell : 1;
+  const x0 = G ? G.x0 : 0;
+  const z0 = G ? G.z0 : 0;
+  return {
+    tex,
+    data,
+    step: step * 255,
+    info: new THREE.Vector4(x0 - cell / 2, z0 - cell / 2, 1 / (nx * cell), 1 / (nz * cell)),
+  };
+}
+
+/**
+ * Bake ambient occlusion into the ground texture's G channel: soft shade under tree canopies and around
+ * trunks, houses and props standing on the ground, and a dark band at the foot of every terrace wall.
+ * `soft` scales it down where real shadow maps already do part of the job.
+ */
+function bakeGroundAO(G, gt, obstacles, soft = 1) {
+  if (!G) return;
+  const { nx, nz, cell, x0, z0, h } = G;
+  const ao = new Float32Array(nx * nz).fill(1);
+  const R = Math.ceil(1.0 / cell);
+  for (let iz = 0; iz < nz; iz++)
+    for (let ix = 0; ix < nx; ix++) {
+      const v = h[iz * nx + ix];
+      if (v !== v) continue;
+      let best = 0;
+      for (let dz = -R; dz <= R; dz++)
+        for (let dx = -R; dx <= R; dx++) {
+          const x = ix + dx;
+          const z = iz + dz;
+          if (x < 0 || z < 0 || x >= nx || z >= nz) continue;
+          const w = h[z * nx + x];
+          if (!(w - v > 0.6)) continue;
+          const d = Math.hypot(dx, dz) * cell;
+          if (d < 1.0) best = Math.max(best, 1 - d / 1.0);
+        }
+      ao[iz * nx + ix] = 1 - 0.45 * soft * best * best;
+    }
+  for (const o of obstacles) {
+    const reach = o.canopy ? o.r + 1.5 : o.r + 0.75;
+    const amt = (o.canopy ? 0.32 : o.edge ? 0.22 : 0.36) * soft;
+    const i0 = Math.max(0, Math.floor((o.x - reach - x0) / cell));
+    const i1 = Math.min(nx - 1, Math.ceil((o.x + reach - x0) / cell));
+    const j0 = Math.max(0, Math.floor((o.z - reach - z0) / cell));
+    const j1 = Math.min(nz - 1, Math.ceil((o.z + reach - z0) / cell));
+    for (let iz = j0; iz <= j1; iz++)
+      for (let ix = i0; ix <= i1; ix++) {
+        const v = h[iz * nx + ix];
+        if (v !== v || v < o.y0 - 0.4 || v > o.y1 + 0.4) continue;
+        const d = Math.hypot(x0 + ix * cell - o.x, z0 + iz * cell - o.z);
+        const k = 1 - THREE.MathUtils.smoothstep(d, o.r * 0.5, reach);
+        if (k > 0) ao[iz * nx + ix] = Math.min(ao[iz * nx + ix], 1 - amt * k);
+      }
+  }
+  for (let iz = 0; iz < nz; iz++)
+    for (let ix = 0; ix < nx; ix++) {
+      let s = 0;
+      let k = 0;
+      for (let dz = -1; dz <= 1; dz++)
+        for (let dx = -1; dx <= 1; dx++) {
+          const x = ix + dx;
+          const z = iz + dz;
+          if (x < 0 || z < 0 || x >= nx || z >= nz) continue;
+          s += ao[z * nx + x];
+          k++;
+        }
+      gt.data[(iz * nx + ix) * 4 + 1] = Math.round((s / k) * 255);
+    }
+  gt.tex.needsUpdate = true;
+}
+
+/** Welded copy of a geometry for an outline hull: smooth normals over shared positions, colour per vertex. */
+function hullGeometry(src, fill) {
+  const pos = src.getAttribute('position');
+  const col = src.getAttribute('color');
+  const n = pos.count;
+  const map = new Map();
+  const remap = new Uint32Array(n);
+  const P = [];
+  const C = [];
+  for (let i = 0; i < n; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const key = `${Math.round(x * 1000)},${Math.round(y * 1000)},${Math.round(z * 1000)}`;
+    let j = map.get(key);
+    if (j === undefined) {
+      j = P.length / 3;
+      map.set(key, j);
+      P.push(x, y, z);
+      if (col) C.push(col.getX(i), col.getY(i), col.getZ(i));
+      else C.push(fill.r, fill.g, fill.b);
+    }
+    remap[i] = j;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3));
+  g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(C), 3));
+  const idx = src.index ? Array.from(src.index.array, (k) => remap[k]) : Array.from(remap);
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Connected pieces of a non-indexed geometry (triangles sharing a corner), as a triangle -> piece map. */
+function pieces(g) {
+  const p = g.attributes.position.array;
+  const tris = p.length / 9;
+  const parent = new Int32Array(tris);
+  for (let i = 0; i < tris; i++) parent[i] = i;
+  const find = (i) => {
+    while (parent[i] !== i) {
+      parent[i] = parent[parent[i]];
+      i = parent[i];
+    }
+    return i;
+  };
+  const seen = new Map();
+  for (let v = 0; v < tris * 3; v++) {
+    const key = `${Math.round(p[v * 3] * 500)},${Math.round(p[v * 3 + 1] * 500)},${Math.round(p[v * 3 + 2] * 500)}`;
+    const t = (v / 3) | 0;
+    const o = seen.get(key);
+    if (o === undefined) seen.set(key, t);
+    else {
+      const a = find(o);
+      const b = find(t);
+      if (a !== b) parent[a] = b;
+    }
+  }
+  const id = new Int32Array(tris);
+  const ids = new Map();
+  for (let t = 0; t < tris; t++) {
+    const r = find(t);
+    if (!ids.has(r)) ids.set(r, ids.size);
+    id[t] = ids.get(r);
+  }
+  // bounds per piece
+  const count = ids.size;
+  const lo = new Float32Array(count * 3).fill(Infinity);
+  const hi = new Float32Array(count * 3).fill(-Infinity);
+  for (let v = 0; v < tris * 3; v++) {
+    const k = id[(v / 3) | 0] * 3;
+    for (let a = 0; a < 3; a++) {
+      lo[k + a] = Math.min(lo[k + a], p[v * 3 + a]);
+      hi[k + a] = Math.max(hi[k + a], p[v * 3 + a]);
+    }
+  }
+  return { id, lo, hi, count };
+}
+
+/**
+ * Leaf canopies as soft cushions: normals bent outward from each leaf clump's centre, colour darker toward
+ * the inside and the bottom, a slight hue shift per clump.
+ */
+function cushion(g, amount) {
+  const p = g.attributes.position.array;
+  const n = g.attributes.normal.array;
+  const c = g.attributes.color.array;
+  const { id, lo, hi, count } = pieces(g);
+  const jit = new Float32Array(count);
+  for (let i = 0; i < count; i++) jit[i] = Math.sin(i * 12.9898 + lo[i * 3] * 78.233) * 0.5;
+  for (let v = 0; v < p.length / 3; v++) {
+    const k = id[(v / 3) | 0];
+    const cx = (lo[k * 3] + hi[k * 3]) / 2;
+    const cy = (lo[k * 3 + 1] + hi[k * 3 + 1]) / 2;
+    const cz = (lo[k * 3 + 2] + hi[k * 3 + 2]) / 2;
+    const rad = Math.max(1e-3, Math.hypot(hi[k * 3] - lo[k * 3], hi[k * 3 + 1] - lo[k * 3 + 1], hi[k * 3 + 2] - lo[k * 3 + 2]) / 2);
+    let dx = p[v * 3] - cx;
+    let dy = p[v * 3 + 1] - cy;
+    let dz = p[v * 3 + 2] - cz;
+    const len = Math.hypot(dx, dy, dz) || 1;
+    dx /= len;
+    dy /= len;
+    dz /= len;
+    let nx = n[v * 3] + (dx - n[v * 3]) * amount;
+    let ny = n[v * 3 + 1] + (dy - n[v * 3 + 1]) * amount;
+    let nz = n[v * 3 + 2] + (dz - n[v * 3 + 2]) * amount;
+    const nl = Math.hypot(nx, ny, nz) || 1;
+    n[v * 3] = nx / nl;
+    n[v * 3 + 1] = ny / nl;
+    n[v * 3 + 2] = nz / nl;
+    const inner = Math.min(1, len / rad);
+    const f = (0.8 + 0.26 * (dy * 0.5 + 0.5)) * (0.86 + 0.14 * inner);
+    const j = jit[k] * 0.08;
+    c[v * 3] *= f * (1 + j);
+    c[v * 3 + 1] *= f * (1 + j * 0.4);
+    c[v * 3 + 2] *= f * (1 - j * 0.6);
+  }
+}
+
+/** Grass tufts and flowers: normals tipped up like the ground they grow from, darker at the base. */
+function tufts(g) {
+  const p = g.attributes.position.array;
+  const n = g.attributes.normal.array;
+  const c = g.attributes.color.array;
+  const { id, lo, hi } = pieces(g);
+  for (let v = 0; v < p.length / 3; v++) {
+    const k = id[(v / 3) | 0];
+    const nx = n[v * 3] * 0.35;
+    const ny = n[v * 3 + 1] * 0.35 + 0.65;
+    const nz = n[v * 3 + 2] * 0.35;
+    const nl = Math.hypot(nx, ny, nz) || 1;
+    n[v * 3] = nx / nl;
+    n[v * 3 + 1] = ny / nl;
+    n[v * 3 + 2] = nz / nl;
+    const t = THREE.MathUtils.clamp((p[v * 3 + 1] - lo[k * 3 + 1]) / Math.max(0.05, hi[k * 3 + 1] - lo[k * 3 + 1]), 0, 1);
+    const f = 0.7 + 0.36 * t;
+    c[v * 3] *= f;
+    c[v * 3 + 1] *= f;
+    c[v * 3 + 2] *= f;
+  }
+}
+
+/** Foliage sway, on world-space positions (`p` is the vec3 to move). */
+const WIND_GLSL = (p) =>
+  `{float wh=clamp(0.2+(${p}.y-0.3)*0.3,0.,1.);${p}.x+=sin(uWind*1.7+${p}.x*0.45+${p}.z*0.3)*0.05*wh;${p}.z+=cos(uWind*1.3+${p}.x*0.3-${p}.z*0.5)*0.04*wh;}`;
+
+/** Colour grade (display space): shadows lifted toward blue, warm highlights, richer mid-tones. */
+const GRADE_GLSL = /* glsl */ `
+vec3 aGrade(vec3 c){
+  float l = dot(c, vec3(0.299, 0.587, 0.114));
+  c += (1.0 - smoothstep(0.0, 0.42, l)) * vec3(-0.004, 0.008, 0.032);
+  c += smoothstep(0.55, 1.0, l) * vec3(0.028, 0.012, -0.02);
+  float m = 1.0 - abs(l - 0.5) * 2.0;
+  c = mix(vec3(l), c, 1.0 + 0.2 * m);
+  // a gentle S-curve: a little more depth in the darks and sparkle in the lights
+  c = mix(c, c * c * (3.0 - 2.0 * c), 0.18);
+  return clamp(c, 0.0, 1.0);
+}`;
+
+/**
+ * Outline hull: thin, tinted from the object's own colour (a darker, richer shade of it), fading out with
+ * distance (none beyond ~45 m) and into the haze, so far scenery reads as painted, not inked.
+ */
+const outlineVS = (wind) => /* glsl */ `
+uniform float thick; uniform float uWind; uniform vec4 uFog;
+#ifndef USE_COLOR
+uniform vec3 uLine;
+#endif
+varying vec3 vC; varying float vF;
+void main(){
+  vec3 pp = position;
+  ${wind ? WIND_GLSL('pp') : ''}
+  vec4 mv = modelViewMatrix * vec4(pp, 1.0);
+  float dz = -mv.z;
+  vec3 n = normalize(normalMatrix * normal);
+  mv.xyz += n * thick * clamp(dz, 1.0, 40.0) * (1.0 - smoothstep(26.0, 45.0, dz));
+  gl_Position = projectionMatrix * mv;
+#ifdef USE_COLOR
+  float l = dot(color, vec3(0.299, 0.587, 0.114));
+  vC = max(mix(vec3(l), color, 1.45), 0.0) * mix(0.27, 0.11, clamp(l, 0.0, 1.0)) + vec3(0.006, 0.004, 0.014);
+#else
+  vC = uLine;
+#endif
+  vF = (1.0 - exp(-max(dz - uFog.x, 0.0) * uFog.y)) * uFog.z;
+}`;
+const OUTLINE_FS = /* glsl */ `
+uniform vec3 uFogCol; varying vec3 vC; varying float vF;
+void main(){ gl_FragColor = linearToOutputTexel(vec4(vC, 1.0)); gl_FragColor.rgb = mix(gl_FragColor.rgb, uFogCol, vF); }`;
+
+const ART_VS_HEAD = /* glsl */ `
+uniform float uWind;
+varying vec3 vWp;
+#ifdef ART_ATTR
+attribute float aKind; varying float vKind;
+#endif
+`;
+const ART_VS_BODY = /* glsl */ `
+vWp = (modelMatrix * vec4(transformed, 1.0)).xyz;
+#ifdef ART_ATTR
+vKind = aKind;
+#endif
+`;
+const ART_FS_HEAD = /* glsl */ `
+uniform vec3 uShade; uniform vec3 uLit; uniform vec3 uSkyFill; uniform vec3 uRim; uniform vec3 uSkyCol;
+uniform vec3 uFogCol; uniform vec3 uFogLow; uniform vec4 uFog;
+uniform sampler2D uGround; uniform vec4 uGInfo; uniform float uGStep; uniform vec4 uPlayer;
+uniform float uWind; uniform float uKind; uniform float uCloudSh;
+varying vec3 vWp;
+#ifdef ART_ATTR
+varying float vKind;
+#endif
+float gNdl = 1.0; float gShadow = 1.0; vec3 gL = vec3(0.0, 1.0, 0.0);
+float aH(vec2 p){ p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+float aN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(aH(i), aH(i + vec2(1.0, 0.0)), f.x), mix(aH(i + vec2(0.0, 1.0)), aH(i + vec2(1.0, 1.0)), f.x), f.y); }
+vec4 aGround(vec2 xz){ return texture2D(uGround, (xz - uGInfo.xy) * uGInfo.zw); }
+${GRADE_GLSL}
+`;
+// the toon light model replaced: the light loop only records N·L, the sun direction and the shadow-map term
+const ART_LIGHTS = /* glsl */ `
+varying vec3 vViewPosition;
+struct ToonMaterial { vec3 diffuseColor; };
+void RE_Direct_Toon( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in ToonMaterial material, inout ReflectedLight reflectedLight ) {
+  gNdl = dot( geometryNormal, directLight.direction );
+  gL = directLight.direction;
+#if NUM_DIR_LIGHTS > 0
+  gShadow = clamp( dot( directLight.color, vec3( 1.0 ) ) / max( dot( directionalLights[ 0 ].color, vec3( 1.0 ) ), 1e-4 ), 0.0, 1.0 );
+#endif
+}
+void RE_IndirectDiffuse_Toon( const in vec3 irradiance, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in ToonMaterial material, inout ReflectedLight reflectedLight ) {}
+#define RE_Direct RE_Direct_Toon
+#define RE_IndirectDiffuse RE_IndirectDiffuse_Toon
+`;
+const ART_SHADE = /* glsl */ `
+#ifdef ART_ATTR
+  float kind = floor(vKind + 0.5);
+#else
+  float kind = uKind;
+#endif
+  bool leafy = kind > 3.5 && kind < 5.5;
+  vec3 wN = inverseTransformDirection(normal, viewMatrix);
+  vec3 V = normalize(vViewPosition);
+  vec3 albedo = diffuseColor.rgb;
+#if !defined(ART_LOW) && !defined(ART_WATER)
+  {
+    // brush pattern: world-space value noise on the plane the surface faces most
+    vec3 an = abs(wN);
+    vec2 uv = an.y > max(an.x, an.z) ? vWp.xz : (an.x > an.z ? vWp.zy : vWp.xy);
+    float n1 = aN(uv * 0.45);
+    float paint = (n1 - 0.5) * 0.07;
+    if (kind > 0.5 && kind < 1.5) {
+      float n2 = aN(uv * vec2(1.7, 4.3) + n1 * 2.3);
+      paint = (n1 - 0.5) * 0.18 + (n2 - 0.5) * 0.16;
+      // sunny yellow-green patches and cooler blue-green ones, like a painted meadow
+      albedo = mix(albedo, albedo * vec3(1.1, 1.05, 0.78), smoothstep(0.55, 0.85, n1) * 0.7);
+      albedo = mix(albedo, albedo * vec3(0.88, 0.98, 1.1), smoothstep(0.45, 0.15, n1) * 0.55);
+    } else if (kind > 1.5 && kind < 2.5) {
+      float n2 = aN(uv * vec2(2.4, 5.5) + n1 * 1.7);
+      float band = smoothstep(0.35, 0.95, sin(vWp.y * 4.4 + n1 * 3.2));
+      paint = (n2 - 0.5) * 0.13 + (n1 - 0.5) * 0.06 - band * 0.09;
+      albedo *= mix(vec3(1.0), vec3(0.95, 0.96, 1.05), band);
+    } else if (kind > 2.5 && kind < 3.5) {
+      paint = (aN(uv * vec2(8.0, 0.9)) - 0.5) * 0.16;
+    } else if (kind > 5.5 && kind < 6.5) {
+      paint = (aN(uv * 2.6 + n1) - 0.5) * 0.13;
+    }
+  #ifdef ART_HIGH
+    paint += (aN(uv * 9.0 + n1) - 0.5) * 0.05;
+  #endif
+    albedo *= 1.0 + paint;
+  }
+#endif
+  // two-tone light: a soft but clear edge (wider on leaves), cool shadow side, warm lit side, sky fill
+  float term = leafy ? smoothstep(-0.18, 0.28, gNdl) : smoothstep(-0.02, 0.07, gNdl);
+  float lit = term * gShadow;
+#ifndef ART_LOW
+  // slow cloud shadows drifting over the island (day only)
+  float cs = sin(vWp.x * 0.11 + vWp.z * 0.05 + uWind * 0.05) * sin(vWp.z * 0.13 - vWp.x * 0.04 - uWind * 0.035 + 1.7)
+    + 0.35 * sin(vWp.x * 0.31 - vWp.z * 0.23 + uWind * 0.08);
+  lit *= 1.0 - uCloudSh * smoothstep(0.28, 0.62, cs);
+#endif
+  vec3 Lc = mix(uShade, uLit, lit) * mix(0.9, 1.0, smoothstep(0.1, 0.8, gNdl));
+  Lc += uSkyFill * (0.55 + 0.45 * wN.y) * (1.0 - 0.6 * lit);
+  float ao = 1.0;
+#ifndef ART_WATER
+  {
+    // contact AO: surfaces just above the ground in front of them; terrace walls darker toward their foot
+    vec4 gs = aGround(vWp.xz + wN.xz * 0.35);
+    float hh = vWp.y - gs.r * uGStep;
+    float cliffy = kind > 1.5 && kind < 2.5 ? 1.0 : 0.0;
+    float range = mix(0.6, 1.4, cliffy);
+    ao -= 0.34 * (1.0 - smoothstep(0.0, range, hh)) * smoothstep(-0.6, -0.05, hh) * (1.0 - gs.b) * (1.0 - smoothstep(0.55, 0.85, wN.y));
+    // baked shade on the ground itself (under trees, around trunks and houses, at the foot of walls)
+    ao *= mix(1.0, gs.g, smoothstep(0.45, 0.8, wN.y) * (1.0 - smoothstep(0.08, 0.4, abs(hh))));
+    // the island's underside fades cool and dark toward the cloud sea
+    Lc *= mix(vec3(0.62, 0.66, 0.92), vec3(1.0), mix(1.0, smoothstep(-9.0, 0.4, vWp.y), cliffy));
+    // the player's soft blob shadow on the ground under them
+    float pd = length(vWp.xz - uPlayer.xz);
+    ao *= 1.0 - uPlayer.w * (1.0 - smoothstep(0.1, 0.5, pd)) * (1.0 - smoothstep(0.05, 0.4, abs(vWp.y - uPlayer.y))) * smoothstep(0.3, 0.7, wN.y);
+  }
+#endif
+  vec3 col = albedo * Lc * ao;
+  // rim: sky-coloured on the lit side, a faint one on the shadow side
+  float rimF = 1.0 - clamp(dot(normal, V), 0.0, 1.0);
+  col += uRim * (smoothstep(0.62, 0.82, rimF) * lit * 0.24 + smoothstep(0.75, 0.96, rimF) * (1.0 - lit) * 0.07) * ao;
+  // leaves glow where the sun shines through them from behind
+  if (leafy) col += albedo * uLit * vec3(1.0, 1.08, 0.5) * pow(clamp(dot(-V, gL), 0.0, 1.0), 3.0) * (1.0 - 0.55 * lit) * 0.5;
+#ifdef ART_WATER
+  {
+    float fres = pow(rimF, 3.0);
+  #ifdef ART_FALL
+    fres *= 0.4;
+  #endif
+    col = mix(col, uSkyCol * 1.05 + uSkyFill, fres * 0.45);
+  #ifdef ART_FALL
+    float wv = step(0.78, fract(vWp.y * 1.4 + uWind * 1.6 + sin(vWp.x * 5.0) * 0.2));
+  #else
+    float wv = step(0.86, sin(vWp.x * 2.6 + uWind * 1.1) * sin(vWp.z * 2.2 - uWind * 0.9) + 0.25 * sin(vWp.x * 7.0 + vWp.z * 5.0 + uWind * 2.0));
+    // foam along the shore, broken up and drifting
+    float shore = aGround(vWp.xz).a;
+    float fn = aN(vWp.xz * 3.2 + vec2(uWind * 0.35, -uWind * 0.2));
+    wv = max(wv, smoothstep(0.22, 0.5, shore + (fn - 0.5) * 0.25));
+  #endif
+    col = mix(col, vec3(0.95, 0.99, 1.0), wv * 0.8);
+    diffuseColor.a = mix(diffuseColor.a, 1.0, wv * 0.7 + fres * 0.2);
+  }
+#endif
+  vec3 outgoingLight = col + totalEmissiveRadiance;
+`;
+// atmospheric perspective: haze toward the horizon colour with distance, the cloud sea's mist below the island
+const ART_HAZE = /* glsl */ `
+{
+  float d = length(vWp - cameraPosition);
+  float f = (1.0 - exp(-max(d - uFog.x, 0.0) * uFog.y)) * uFog.z;
+  float low = (1.0 - smoothstep(-12.0, 0.3, vWp.y)) * smoothstep(5.0, 28.0, d) * uFog.w;
+  f = 1.0 - (1.0 - f) * (1.0 - 0.78 * low);
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(uFogCol, uFogLow, low), f);
+#ifdef ART_GRADE
+  gl_FragColor.rgb = aGrade(gl_FragColor.rgb);
+#endif
+}
+`;
 
 /** Interactable things, in the ids the panel uses. */
 export function villageItems() {
@@ -265,6 +760,10 @@ export function villageItems() {
  */
 export function initVillage({ canvas, root, overlay, quality, reducedMotion, labels, onNear, onOpen, onProgress, onReady, onPlay }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: quality.antialias, powerPreference: 'high-performance' });
+  // art level from the device tier: 'high' (shadow maps, bloom, post-pass grade, 3 noise octaves), 'mid' (phones:
+  // no extra passes, 2 octaves, the grade inside the materials), 'low' (forced 3D on weak devices: no brush noise)
+  const art = quality.art || (quality.shadows || quality.bloom ? 'high' : quality.outlines ? 'mid' : 'low');
+  const postGrade = Boolean(quality.bloom); // the high tier grades in its post pass, others in the materials
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality.maxPixelRatio));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.shadowMap.enabled = quality.shadows;
@@ -287,10 +786,12 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
       side: THREE.BackSide,
       depthWrite: false,
       uniforms: skyU,
+      defines: postGrade ? {} : { ART_GRADE: '' },
       vertexShader: 'varying vec3 d;void main(){d=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
       // painted gradient with a warm band at the horizon and flat, hard-edged anime clouds
       fragmentShader: [
         'uniform vec3 top;uniform vec3 bot;uniform float cloud;uniform float time;varying vec3 d;',
+        GRADE_GLSL,
         'float hs(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}',
         'float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);',
         'return mix(mix(hs(i),hs(i+vec2(1,0)),f.x),mix(hs(i+vec2(0,1)),hs(i+vec2(1,1)),f.x),f.y);}',
@@ -301,6 +802,9 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
         'float m=smoothstep(.56,.585,n)*smoothstep(.02,.22,h);',
         'vec3 cc=mix(vec3(.83,.87,.98),vec3(1.),smoothstep(.6,.68,fb(uv+vec2(.05,.09))));',
         'c=mix(c,cc,m*cloud);}',
+        '#ifdef ART_GRADE',
+        'c=aGrade(c);',
+        '#endif',
         'gl_FragColor=vec4(c,1.);}',
       ].join('\n'),
     }),
@@ -520,53 +1024,69 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
 
   const atmos = createAtmosphere({ scene, quality, reducedMotion, sun: new THREE.Vector3(20, 16, -12) });
 
-  // ------------------------------------------------------------ cel-shading
-  // hard two-tone anime ramp with a thin bright band where the sun hits straight on
-  const gradient = new THREE.DataTexture(
-    new Uint8Array([110, 110, 110, 255, 110, 110, 110, 255, 228, 228, 228, 255, 228, 228, 228, 255, 255, 255, 255, 255]),
-    5,
-    1,
-  );
-  gradient.minFilter = THREE.NearestFilter;
-  gradient.magFilter = THREE.NearestFilter;
-  gradient.needsUpdate = true;
+  // ------------------------------------------------------------ painted anime shading
+  const windU = { value: 0 }; // wind time: foliage sways, water flows
+  // A two-tone anime look painted in the material shaders: a soft, clear light/shadow edge, a cool blue-violet
+  // shadow side and a warm lit side (both follow the mood), sky fill, a sky-coloured rim, world-space brush
+  // noise per surface kind (ground patches, cliff strata, wood grain), cushion-shaded leaves that glow when the
+  // sun is behind them, contact AO and the player's blob shadow from the height field, and atmospheric haze.
+  // One program per bucket; phones ('mid') get 2 noise octaves and the colour grade inside the materials.
+  const ground = groundTexture(GROUND);
+  disposables.push(ground.tex);
+  const artU = {
+    uShade: { value: MOOD.dayShade.clone() },
+    uLit: { value: MOOD.dayLit.clone() },
+    uSkyFill: { value: MOOD.daySkyFill.clone() },
+    uRim: { value: MOOD.dayRim.clone() },
+    uSkyCol: { value: MOOD.dayTop.clone() },
+    uFogCol: { value: MOOD.dayHaze.clone() },
+    uFogLow: { value: MOOD.dayCloud.clone() },
+    // near (m), 1/scale (1/m), max, cloud-sea strength
+    uFog: { value: new THREE.Vector4(12, 1 / 62, 0.86, 1) },
+    uGround: { value: ground.tex },
+    uGInfo: { value: ground.info },
+    uGStep: { value: ground.step },
+    // player feet: x, ground y, z, blob strength
+    uPlayer: { value: new THREE.Vector4(0, -99, 0, 0) },
+    uCloudSh: { value: 0.5 }, // how dark the drifting cloud shadows are
+  };
+  const artDefs = {};
+  if (art === 'high') artDefs.ART_HIGH = '';
+  if (art === 'low') artDefs.ART_LOW = '';
+  if (!postGrade) artDefs.ART_GRADE = '';
 
+  const LINE = new THREE.Color('#2b1a33'); // the player's dark brown-indigo line
+  const outlineU = { thick: { value: 0.0029 }, uWind: windU, uFogCol: artU.uFogCol, uFog: artU.uFog };
   const outlineMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
-    uniforms: { color: { value: new THREE.Color('#1a1626') }, thick: { value: 0.0048 } },
-    vertexShader:
-      'uniform float thick;void main(){vec4 mv=modelViewMatrix*vec4(position,1.);vec3 n=normalize(normalMatrix*normal);' +
-      'mv.xyz+=n*thick*clamp(-mv.z,1.,40.);gl_Position=projectionMatrix*mv;}',
-    fragmentShader: 'uniform vec3 color;void main(){gl_FragColor=vec4(color,1.);}',
+    vertexColors: true,
+    uniforms: outlineU,
+    vertexShader: outlineVS(false),
+    fragmentShader: OUTLINE_FS,
   });
-
   // wind: foliage (leaf_* materials) sways; baked geometry is in world space, so position is world position
-  const windU = { value: 0 };
   const outlineWind = new THREE.ShaderMaterial({
     side: THREE.BackSide,
-    uniforms: { color: outlineMat.uniforms.color, thick: outlineMat.uniforms.thick, uWind: windU },
-    vertexShader:
-      'uniform float thick;uniform float uWind;void main(){vec3 pp=position;float wh=clamp(0.2+(pp.y-0.3)*0.3,0.,1.);pp.x+=sin(uWind*1.7+pp.x*0.45+pp.z*0.3)*0.05*wh;pp.z+=cos(uWind*1.3+pp.x*0.3-pp.z*0.5)*0.04*wh;' +
-      'vec4 mv=modelViewMatrix*vec4(pp,1.);vec3 n=normalize(normalMatrix*normal);' +
-      'mv.xyz+=n*thick*clamp(-mv.z,1.,40.);gl_Position=projectionMatrix*mv;}',
-    fragmentShader: outlineMat.fragmentShader,
+    vertexColors: true,
+    uniforms: outlineU,
+    vertexShader: outlineVS(true),
+    fragmentShader: OUTLINE_FS,
+  });
+  // the player gets a finer, fixed-colour line, so spiky hair keeps its points
+  const outlineFine = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    uniforms: { ...outlineU, thick: { value: 0.0021 }, uLine: { value: LINE } },
+    vertexShader: outlineVS(false),
+    fragmentShader: OUTLINE_FS,
   });
 
-  /** Outline hull for one geometry: smooth normals over welded positions, so flat-shaded edges leave no gaps. */
-  // the player gets a finer line, so spiky hair keeps its points
-  const outlineFine = outlineMat.clone();
-  outlineFine.uniforms.thick.value = 0.0028;
-  function addOutline(mesh, mat = outlineMat) {
+  /**
+   * Outline hull for one geometry: positions welded (so flat-shaded edges leave no gaps) with smooth normals,
+   * and a colour per vertex (the object's own, or `fill`) that the line is tinted from.
+   */
+  function addOutline(mesh, mat = outlineMat, fill = null) {
     if (!quality.outlines) return;
-    // plain float copy: decoded meshopt attributes can be interleaved or quantised, which mergeVertices can't take
-    const src = mesh.geometry.getAttribute('position');
-    const p = new Float32Array(src.count * 3);
-    for (let i = 0; i < src.count; i++) p.set([src.getX(i), src.getY(i), src.getZ(i)], i * 3);
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(p, 3));
-    if (mesh.geometry.index) g.setIndex(Array.from(mesh.geometry.index.array));
-    const welded = mergeVertices(g, 1e-3);
-    welded.computeVertexNormals();
+    const welded = hullGeometry(mesh.geometry, fill || mesh.material?.color || LINE);
     const hull = new THREE.Mesh(welded, mat);
     hull.userData.hull = true;
     hull.raycast = () => {};
@@ -576,76 +1096,60 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
   }
 
   /**
-   * Anime-style rim: a hard-edged light band on the silhouette, on top of the 3-step toon ramp.
-   * `emissiveFromColor` makes emissive follow the vertex colour (glowing windows, LEDs).
+   * The painted shading on a toon material. kind: surface kind (KIND) for unbaked meshes; baked meshes carry
+   * it per vertex (aKind). glow: emissive follows the vertex colour (windows, LEDs). water/fall: moving water.
    */
-  function patchToon(m, { emissiveFromColor = false, wind = false } = {}) {
+  function artify(m, { attr = false, kind = 0, glow = false, wind = false, water = false, fall = false } = {}) {
+    m.fog = false; // the haze is part of the art shader
+    m.defines = { ...(m.defines || {}), ...artDefs };
+    if (attr) m.defines.ART_ATTR = '';
+    if (water) m.defines.ART_WATER = '';
+    if (fall) m.defines.ART_FALL = '';
     m.onBeforeCompile = (sh) => {
-      if (wind) {
-        sh.uniforms.uWind = windU;
-        sh.vertexShader = sh.vertexShader
-          .replace('#include <common>', '#include <common>\nuniform float uWind;')
-          .replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat wh=clamp(0.2+(transformed.y-0.3)*0.3,0.,1.);transformed.x+=sin(uWind*1.7+transformed.x*0.45+transformed.z*0.3)*0.05*wh;transformed.z+=cos(uWind*1.3+transformed.x*0.3-transformed.z*0.5)*0.04*wh;');
-      }
-      if (emissiveFromColor) {
-        sh.fragmentShader = sh.fragmentShader.replace(
-          'vec3 totalEmissiveRadiance = emissive;',
-          'vec3 totalEmissiveRadiance = emissive * vColor.rgb;',
-        );
-      }
-      sh.fragmentShader = sh.fragmentShader.replace(
-        '#include <opaque_fragment>',
-        'float rimF = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);\n' +
-          'outgoingLight += vec3(1.0, 0.95, 0.86) * smoothstep(0.6, 0.66, rimF) * 0.2;\n' +
-          '#include <opaque_fragment>',
-      );
+      Object.assign(sh.uniforms, artU, { uWind: windU, uKind: { value: kind } });
+      let vs = sh.vertexShader.replace('#include <common>', `#include <common>\n${ART_VS_HEAD}`);
+      if (wind) vs = vs.replace('#include <begin_vertex>', `#include <begin_vertex>\n${WIND_GLSL('transformed')}`);
+      sh.vertexShader = vs.replace('#include <project_vertex>', `#include <project_vertex>\n${ART_VS_BODY}`);
+      let fs = sh.fragmentShader
+        .replace('#include <common>', `#include <common>\n${ART_FS_HEAD}`)
+        .replace('#include <lights_toon_pars_fragment>', ART_LIGHTS)
+        .replace(
+          'vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance;',
+          ART_SHADE,
+        )
+        .replace('#include <fog_fragment>', ART_HAZE);
+      if (glow) fs = fs.replace('vec3 totalEmissiveRadiance = emissive;', 'vec3 totalEmissiveRadiance = emissive * vColor.rgb;');
+      sh.fragmentShader = fs;
     };
-    m.customProgramCacheKey = () => `toon-rim${emissiveFromColor ? '-glow' : ''}${wind ? '-wind' : ''}`;
+    m.customProgramCacheKey = () =>
+      `art-${art}${postGrade ? '-pg' : ''}${attr ? '-attr' : ''}${glow ? '-glow' : ''}${wind ? '-wind' : ''}${water ? (fall ? '-fall' : '-water') : ''}`;
     return m;
   }
 
-  /** Moving anime water: bright foam ripples drift across ponds and streams, streaks run down falls. */
-  function waterize(m, fall) {
-    m.depthWrite = false;
-    m.onBeforeCompile = (sh) => {
-      sh.uniforms.uWind = windU;
-      sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vWp;')
-        .replace('#include <project_vertex>', '#include <project_vertex>\nvWp=(modelMatrix*vec4(transformed,1.)).xyz;');
-      sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform float uWind;varying vec3 vWp;')
-        .replace(
-          '#include <opaque_fragment>',
-          (fall
-            ? 'float wv=step(0.78,fract(vWp.y*1.4+uWind*1.6+sin(vWp.x*5.)*0.2));'
-            : 'float wv=step(0.86,sin(vWp.x*2.6+uWind*1.1)*sin(vWp.z*2.2-uWind*0.9)+0.25*sin(vWp.x*7.+vWp.z*5.+uWind*2.));') +
-            'outgoingLight=mix(outgoingLight,vec3(0.94,0.98,1.),wv*0.7);\n#include <opaque_fragment>',
-        );
-    };
-    m.customProgramCacheKey = () => (fall ? 'water-fall' : 'water');
-  }
-
   const toonMats = new Map();
-  /** Shared vertex-colour toon material; `glow` ones light up at night, `blink` ones blink. */
+  /** Shared vertex-colour toon material per bucket; `glow` ones light up at night, `blink` ones blink. */
   function toon(kind) {
     if (toonMats.has(kind)) return toonMats.get(kind);
-    const m = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: gradient });
+    const m = new THREE.MeshToonMaterial({ vertexColors: true });
     if (kind !== 'solid' && kind !== 'sway') {
       // emissive follows the vertex colour, scaled by emissiveIntensity
       m.emissive.set('#ffffff');
       m.emissiveIntensity = 0;
     }
-    patchToon(m, { emissiveFromColor: kind === 'glow' || kind === 'blink', wind: kind === 'sway' });
+    artify(m, { attr: true, glow: kind === 'glow' || kind === 'blink', wind: kind === 'sway' });
     toonMats.set(kind, m);
     return m;
   }
 
-  /** Float copy of a mesh's geometry in world space, with a colour attribute from its material. */
-  function bakePiece(mesh, color) {
+  /**
+   * Float copy of a mesh's geometry in world space, with a colour attribute from its material and the
+   * surface kind per vertex. Leaf canopies get cushion normals, grass and flowers ground-like ones.
+   */
+  function bakePiece(mesh, color, name = '') {
     const src = mesh.geometry;
     const pos = src.getAttribute('position');
     const nor = src.getAttribute('normal');
-    const g = new THREE.BufferGeometry();
+    let g = new THREE.BufferGeometry();
     const p = new Float32Array(pos.count * 3);
     const n = new Float32Array(pos.count * 3);
     for (let i = 0; i < pos.count; i++) {
@@ -661,7 +1165,12 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
     mesh.updateWorldMatrix(true, false);
     g.applyMatrix4(mesh.matrixWorld);
     if (!nor) g.computeVertexNormals();
-    return g.index ? g.toNonIndexed() : g;
+    if (g.index) g = g.toNonIndexed();
+    const kind = kindOf(name);
+    g.setAttribute('aKind', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(kind), 1));
+    if (kind === KIND.canopy) cushion(g, /pine/i.test(name) ? 0.6 : 0.82);
+    else if (kind === KIND.plant) tufts(g);
+    return g;
   }
 
   const buckets = { solid: [], glow: [], blink: [], sway: [] };
@@ -685,9 +1194,9 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
     const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
     const next = mats.map((m) => {
       const kind = bucketFor(m);
-      const t = patchToon(
-        new THREE.MeshToonMaterial({ color: m.color, gradientMap: gradient, transparent: m.transparent, opacity: m.opacity }),
-      );
+      const t = artify(new THREE.MeshToonMaterial({ color: m.color, transparent: m.transparent, opacity: m.opacity }), {
+        kind: kindOf(m.name),
+      });
       if (kind !== 'solid') {
         t.emissive.copy(m.color);
         t.userData.kind = kind;
@@ -725,7 +1234,7 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
         transparents.push({ mesh: o, mat: m });
         return;
       }
-      buckets[bucketFor(m)].push(bakePiece(o, m.color));
+      buckets[bucketFor(m)].push(bakePiece(o, m.color, m.name));
     });
     for (const o of anim) {
       // re-parent the animated part into the scene, keeping its world transform
@@ -856,8 +1365,10 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
       disposables.push(geo);
     }
     for (const { mesh, mat } of transparents) {
-      const t = new THREE.MeshToonMaterial({ color: mat.color, gradientMap: gradient, transparent: true, opacity: mat.opacity });
-      if (/^water_/i.test(mat.name)) waterize(t, /fall/i.test(mat.name));
+      const t = new THREE.MeshToonMaterial({ color: mat.color, transparent: true, opacity: mat.opacity });
+      const isWater = /^water_/i.test(mat.name);
+      if (isWater) t.depthWrite = false;
+      artify(t, { kind: kindOf(mat.name), water: isWater, fall: isWater && /fall/i.test(mat.name) });
       if (/mist/i.test(mat.name)) {
         mesh.updateWorldMatrix(true, false);
         const mm = new THREE.Mesh(
@@ -891,6 +1402,23 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
         console.warn('[village] season effects:', err);
         seasonFx = null;
       }
+    }
+
+    try {
+      grass =
+        createGrass({
+          THREE,
+          scene,
+          ground: GROUND ? { x0: GROUND.x0, z0: GROUND.z0, cell: GROUND.cell, nx: GROUND.nx, nz: GROUND.nz, heights: GROUND.h } : null,
+          layout,
+          obstacles,
+          quality,
+          reducedMotion,
+          wind: windU,
+        }) || null;
+    } catch (err) {
+      console.warn('[village] grass:', err);
+      grass = null;
     }
 
     player = await createPlayer({ scene, renderer, lowRes: quality.lowRes, vrmUrl: PLAYER_VRM });
@@ -947,9 +1475,13 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
         return { x: p.x, z: p.z, r: p.r, y0: y, y1: y, h: 2.0, low: true };
       }),
   ];
+  // contact shade on the ground around everything that stands on it (real shadows do part of it on high tier)
+  bakeGroundAO(GROUND, ground, obstacles, quality.shadows ? 0.6 : 1);
   const items = villageItems();
   /** @type {null|{update:Function, dispose:Function}} */
   let seasonFx = null;
+  /** @type {null|{update:Function, dispose:Function}} */
+  let grass = null;
   // feet: world height of the soles, vertical speed, airborne (jumping or falling)
   const feet = { footY: yOf(SPAWN), vy: 0, air: false };
   let lastGroundY = feet.footY; // ground height when the feet last stood on it
@@ -1212,6 +1744,16 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
     bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.1, 0.32, 0.92);
     composer.addPass(bloom);
     composer.addPass(new OutputPass());
+    // colour grade and a gentle vignette, in display space after the output pass
+    composer.addPass(
+      new ShaderPass({
+        uniforms: { tDiffuse: { value: null }, uVig: { value: 0.2 } },
+        vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+        fragmentShader: `uniform sampler2D tDiffuse;uniform float uVig;varying vec2 vUv;${GRADE_GLSL}
+void main(){vec4 c=texture2D(tDiffuse,vUv);vec3 g=aGrade(c.rgb);vec2 q=vUv-0.5;
+g*=1.0-uVig*smoothstep(0.12,0.62,dot(q,q)*2.0);gl_FragColor=vec4(g,c.a);}`,
+      }),
+    );
   }
 
   // ------------------------------------------------------------ day / night
@@ -1226,6 +1768,15 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
     hemi.intensity = lerp(1.0, 0.55, m);
     hemi.color.lerpColors(MOOD.dayHemi, MOOD.nightHemi, m);
     hemi.groundColor.lerpColors(MOOD.dayGround, MOOD.nightGround, m);
+    artU.uShade.value.lerpColors(MOOD.dayShade, MOOD.nightShade, m);
+    artU.uLit.value.lerpColors(MOOD.dayLit, MOOD.nightLit, m);
+    artU.uSkyFill.value.lerpColors(MOOD.daySkyFill, MOOD.nightSkyFill, m);
+    artU.uRim.value.lerpColors(MOOD.dayRim, MOOD.nightRim, m);
+    artU.uSkyCol.value.copy(skyU.top.value);
+    artU.uCloudSh.value = lerp(0.5, 0, m);
+    artU.uFogCol.value.lerpColors(MOOD.dayHaze, MOOD.nightHaze, m);
+    artU.uFogLow.value.lerpColors(MOOD.dayCloud, MOOD.nightCloud, m);
+    scene.fog.color.copy(artU.uFogCol.value);
     skyU.cloud.value = lerp(1, 0.2, m);
     stars.material.opacity = m * 0.55;
     for (const mm of mistMeshes) mm.material.color.setRGB(1, 1, 1).lerp(MOOD.nightBot, m * 0.8);
@@ -1485,6 +2036,18 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
     windU.value = reducedMotion ? 0 : t;
     if (!reducedMotion) life.update(dt, t, player ? player.object3d.position : camLook, mix);
     atmos.update(dt, t, camera, mix);
+    if (grass) {
+      try {
+        const pp = player ? player.object3d.position : null;
+        grass.update(dt, t, camera, pp ? { x: pp.x, y: pp.y, z: pp.z } : null, mix);
+      } catch (err) {
+        console.warn('[village] grass stopped:', err);
+        try {
+          grass.dispose();
+        } catch {}
+        grass = null;
+      }
+    }
     if (seasonFx) {
       try {
         seasonFx.update(dt, t, camera, mix);
@@ -1557,6 +2120,13 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
       }
       if (!feet.air) lastGroundY = feet.footY;
       pos.y = feet.footY;
+      {
+        // the blob shadow sits on the ground under the feet and fades as they rise (jumps, falls)
+        const g = groundAt(pos.x, pos.z);
+        const gy = g === g ? g : feet.footY;
+        const k = 1 - THREE.MathUtils.clamp((feet.footY - gy) / 2.2, 0, 1);
+        artU.uPlayer.value.set(pos.x, gy, pos.z, (quality.shadows ? 0.22 : 0.42) * k * (player.object3d.visible ? 1 : 0));
+      }
       // the camera ignores the rise of a jump, follows falls at once and eases onto new ground
       const camFoot = feet.air ? Math.min(feet.footY, lastGroundY) : feet.footY;
       lookFoot = reducedMotion
@@ -1732,12 +2302,15 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
         seasonFx?.dispose();
       } catch {}
       seasonFx = null;
+      try {
+        grass?.dispose();
+      } catch {}
+      grass = null;
       scene.traverse((o) => {
         o.geometry?.dispose?.();
         for (const m of Array.isArray(o.material) ? o.material : o.material ? [o.material] : []) m.dispose?.();
       });
       for (const g of disposables) g.dispose();
-      gradient.dispose();
       outlineMat.dispose();
       outlineFine.dispose();
       outlineWind.dispose();
