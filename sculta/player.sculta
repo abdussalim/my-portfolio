@@ -1,107 +1,174 @@
-# player — the site owner's mascot in 3D, semi-realistic: a slim young man of 1.75 m, about seven and a half
-# heads tall, with natural shoulders, neck and hands. Soft tousled black hair with volume, built from layered
-# locks over a light base: a full fringe swept toward his right that stops at the brows, locks over the tops
-# of the ears and a layered nape. A black single-breasted blazer worn open (notch lapels, two buttons, chest
-# welt pocket, flap pockets, sleeve folds at the elbows, cuff seams) over a black crew-neck tee, slim black
-# trousers with a pressed crease and a small break over black derby shoes with stitched soles and heels.
-# The face has a modelled nose, lips, brow and ears; eyes, brows, lip line and skin shading are a canvas decal
-# added at runtime (player.js). Front faces -Y, feet on z=0, top of the hair ~1.75.
+# player — the site owner's mascot as a 3D anime hero (cel shaded, ink outlined in player.js): a tall athletic
+# young man of about 1.81 m, roughly seven and a half heads: broad shoulders, a defined chest and arms, a tapered
+# waist and long legs. The mascot's own tousled black hair in anime locks (a full fringe swept toward his right
+# down to the brows, locks over the tops of the ears, a layered nape and a few loose tufts on the crown), his
+# oval face with a defined jaw and his light warm skin.
+# Outfit: a fitted dark charcoal technician work jacket, zipped up to the chest so the collar lies open (a short
+# fold-down collar with points on the chest, the neck and the black tee's neckline visible), a cobalt zip tape
+# with a metal zip pull, a cobalt piping line across the chest yoke, two chest pocket flaps with snaps, a hem band,
+# cuffs, and on the left sleeve a round patch with an original emblem: a gear around a terminal prompt ">_"
+# (the owner works in DevOps / SRE). Fitted black work trousers with knee seams and black work boots with laces
+# and chunky warm-grey soles.
+# Thin "ink" pieces (material ink*) are drawn line accents: fold lines at the waist, under the arms, at the
+# elbows and the back of the knees, side seams, knuckles, laces and the zip's teeth. player.js draws them flat
+# in ink and leaves them out of the outline hulls.
+# The face (eyes, brows, nose line, grin) is a canvas decal added at runtime (player.js). Front faces -Y, feet on
+# z = 0, top of the hair ~1.81.
 # Animatable parts, each pivoted at its joint: player_body (hips), player_head (neck), player_arm_l/r
 # (shoulders), player_fore_l/r (elbows), player_leg_l/r (hip joints), player_shin_l/r (knees).
 # Left/right are the character's own: left = +X, right = -X.
-# Materials are PBR (player.js turns them into MeshStandardMaterial with its own hair highlight).
 
 smooth(60)
 
-_hipz = 0.88
-_neckz = 1.45
-_shz = 1.395
-_shx = 0.182
+_hipz = 0.93
+_neckz = 1.505
+_shz = 1.412
+_shx = 0.205
 
 # ellipse sections for lofts: half-widths rx, ry, centre (cx, cy)
 def ell(rx, ry, cx=0, cy=0) = [(cx + rx * cos(2 * pi * i / 16), cy + ry * sin(2 * pi * i / 16)) for i in range(16)]
+def ellm(rx, ry, cx=0, cy=0) = [(cx + rx * cos(2 * pi * i / 20), cy + ry * sin(2 * pi * i / 20)) for i in range(20)]
 def ellf(rx, ry, cx=0, cy=0) = [(cx + rx * cos(2 * pi * i / 24), cy + ry * sin(2 * pi * i / 24)) for i in range(24)]
 def circ(r) = [(r * cos(2 * pi * i / 6), r * sin(2 * pi * i / 6)) for i in range(6)]
+# a tapered brush stroke from (u0, v0) to (u1, v1) with half-width w at its middle, as a 2D outline
+def slen(u0, v0, u1, v1) = sqrt((u1 - u0) * (u1 - u0) + (v1 - v0) * (v1 - v0))
+def stroke(u0, v0, u1, v1, w) = [(u0, v0), ((u0 + u1) / 2 - (v1 - v0) * w / slen(u0, v0, u1, v1), (v0 + v1) / 2 + (u1 - u0) * w / slen(u0, v0, u1, v1)), (u1, v1), ((u0 + u1) / 2 + (v1 - v0) * w * 0.35 / slen(u0, v0, u1, v1), (v0 + v1) / 2 - (u1 - u0) * w * 0.35 / slen(u0, v0, u1, v1))]
+# 2D outlines (x, z) as prisms through the front (-y) or the back (+y) of the body, or (y, z) through the sides
+def front2d(pts) = extrude2d(pts, 0.0, 0.4) | rot(90, 0, 0)
+def back2d(pts) = extrude2d(pts, -0.4, 0.0) | rot(90, 0, 0)
+def side2d(pts) = extrude2d(pts, -0.4, 0.4) | rot(90, 0, 90)
 
-# ---------------- body (blazer + tee + hips), pivot at the hips
+_tee_c = (0.10, 0.10, 0.11)
+_jacket_c = (0.25, 0.255, 0.28)
+_dark_c = (0.17, 0.172, 0.19)
+_accent_c = (0.114, 0.306, 0.847)
+_trousers_c = (0.12, 0.12, 0.135)
+_skin_c = (0.96, 0.79, 0.70)
+_ink_c = (0.10, 0.07, 0.08)
+# (colours are sRGB, as SCULTA writes them; player.js shades them as display colours)
+
+# ---------------- body (jacket + tee + hips), pivot at the hips
 _tee = loft([
-  (0.90, ell(0.142, 0.094)),
-  (1.05, ell(0.140, 0.093, 0, -0.004)),
-  (1.22, ell(0.156, 0.104, 0, -0.010)),
-  (1.33, ell(0.166, 0.100, 0, -0.006)),
-  (1.395, ell(0.132, 0.082)),
-  (1.428, ell(0.072, 0.064, 0, 0.006))
-]) | mat("tee", color=(0.022,0.022,0.027), roughness=0.9)
-_rib = torus(0.068, 0.006, segs=18, rings=5) | scale(1.04, 0.92, 1) | rot(-6, 0, 0) | move(0, 0.006, 1.430) | mat("tee", color=(0.022,0.022,0.027), roughness=0.9)
+  (1.30, ellm(0.172, 0.110, 0, -0.012)),
+  (1.40, ellm(0.180, 0.104, 0, -0.006)),
+  (1.45, ellm(0.150, 0.090)),
+  (1.485, ellm(0.098, 0.074, 0, 0.006)),
+  (1.507, ellm(0.064, 0.061, 0, 0.008))
+]) | mat("tee", color=_tee_c, roughness=0.9)
+_rib = torus(0.063, 0.006, segs=18, rings=5) | scale(1.04, 0.94, 1) | rot(-8, 0, 0) | move(0, 0.006, 1.506) | mat("tee", color=_tee_c, roughness=0.9)
 _hips = loft([
-  (0.79, ell(0.152, 0.098)),
-  (0.87, ell(0.158, 0.102)),
-  (0.95, ell(0.146, 0.096))
-]) | mat("trousers", color=(0.030,0.030,0.034), roughness=0.85)
-# the coat volume; d grows it outward (lapels, flaps and pockets are thin skins of the grown coat). Broad,
-# lightly padded shoulders, a chest, a gently fitted waist and a hem a little fuller over the seat.
+  (0.80, ellm(0.152, 0.100)),
+  (0.86, ellm(0.160, 0.106)),
+  (0.96, ellm(0.152, 0.100))
+]) | mat("trousers", color=_trousers_c, roughness=0.85)
+# the jacket volume; d grows it outward (flaps, collar points, piping and ink are thin skins of the grown jacket).
+# A hem band at the hips with the body bloused a touch over it, a tapered waist, a full chest, broad shoulders.
 def coat(d) = loft([
-  (0.735, ell(0.184 + d, 0.128 + d, 0, 0.004)),
-  (0.80, ell(0.180 + d, 0.124 + d, 0, 0.004)),
-  (0.90, ell(0.170 + d, 0.114 + d)),
-  (1.00, ell(0.162 + d, 0.108 + d, 0, -0.002)),
-  (1.10, ell(0.164 + d, 0.110 + d, 0, -0.006)),
-  (1.20, ell(0.174 + d, 0.118 + d, 0, -0.012)),
-  (1.29, ell(0.186 + d, 0.120 + d, 0, -0.010)),
-  (1.355, ell(0.200 + d, 0.114 + d, 0, -0.004)),
-  (1.395, ell(0.204 + d, 0.104 + d)),
-  (1.418, ell(0.186 + d, 0.094 + d)),
-  (1.438, ell(0.140 + d, 0.084 + d, 0, 0.003)),
-  (1.456, ell(0.094 + d, 0.074 + d, 0, 0.007)),
-  (1.470, ell(0.068 + d, 0.064 + d, 0, 0.010)),
-  (1.482, ell(0.064 + d, 0.062 + d, 0, 0.012))
+  (0.855, ellm(0.166 + d, 0.115 + d)),
+  (0.912, ellm(0.167 + d, 0.116 + d)),
+  (0.922, ellm(0.170 + d, 0.119 + d)),
+  (0.99, ellm(0.160 + d, 0.110 + d, 0, -0.002)),
+  (1.07, ellm(0.151 + d, 0.104 + d, 0, -0.005)),
+  (1.17, ellm(0.164 + d, 0.113 + d, 0, -0.011)),
+  (1.26, ellm(0.182 + d, 0.125 + d, 0, -0.016)),
+  (1.33, ellm(0.194 + d, 0.125 + d, 0, -0.013)),
+  (1.385, ellm(0.205 + d, 0.117 + d, 0, -0.006)),
+  (1.42, ellm(0.202 + d, 0.107 + d)),
+  (1.446, ellm(0.180 + d, 0.097 + d, 0, 0.002)),
+  (1.470, ellm(0.136 + d, 0.086 + d, 0, 0.005)),
+  (1.492, ellm(0.090 + d, 0.073 + d, 0, 0.008)),
+  (1.508, ellm(0.070 + d, 0.066 + d, 0, 0.010))
 ])
-# open front: a V from the collar to the roll point, the fronts hang nearly straight, then round away at the hem
-_opening = extrude2d([(-0.090, 1.52), (0.090, 1.52), (0.052, 1.12), (0.056, 0.86), (0.074, 0.81), (0.11, 0.775), (0.17, 0.74), (0.17, 0.60), (-0.17, 0.60), (-0.17, 0.74), (-0.11, 0.775), (-0.074, 0.81), (-0.056, 0.86), (-0.052, 1.12)], 0.02, 0.4) | rot(90, 0, 0)
-_hemcut = box(1, 1, 0.4) | rot(-3, 0, 0) | move(0, 0, 0.535)
-_vent = box(0.010, 0.12, 0.17, at=(0, 0.13, 0.76))
-_blazer = coat(0) | cut(_opening) | cut(_hemcut) | cut(_vent) | mat("blazer", color=(0.036,0.036,0.043), roughness=0.88)
-# notch lapels: the grown coat clipped to the lapel outline (gorge, notch, pointed lapel, roll line)
-def lapel_shape(sx) = extrude2d([(sx * 0.052, 1.11), (sx * 0.090, 1.52), (sx * 0.128, 1.430), (sx * 0.138, 1.392), (sx * 0.165, 1.402), (sx * 0.162, 1.360), (sx * 0.064, 1.13)], 0.02, 0.4) | rot(90, 0, 0)
-_lapels = coat(0.006) | intersect(union([lapel_shape(1), lapel_shape(-1)])) | cut(_opening) | mat("lapel", color=(0.042,0.042,0.050), roughness=0.7)
-# upper collar standing round the back of the neck
-_collar = torus(0.068, 0.012, segs=20, rings=6) | scale(1.0, 0.92, 1.3) | move(0, 0.014, 1.470) | cut(box(0.4, 0.2, 0.2, at=(0, -0.115, 1.47))) | mat("lapel", color=(0.042,0.042,0.050), roughness=0.7)
-# two buttons on his right front, button holes on the left; flap pockets at the hips, welt pocket on the left chest
-_buttons = union([
-  cyl(0.008, 0.008, segs=10, axis=y, at=(-0.066, -0.110, 1.085)),
-  cyl(0.008, 0.008, segs=10, axis=y, at=(-0.068, -0.112, 0.985))
-]) | mat("button", color=(0.02,0.02,0.022), roughness=0.35)
-_holes = coat(0.003) | intersect(union([box(0.024, 0.3, 0.0035, at=(0.076, -0.15, 1.085)), box(0.024, 0.3, 0.0035, at=(0.078, -0.15, 0.985))])) | mat("button", color=(0.02,0.02,0.022), roughness=0.35)
-_flaps = coat(0.006) | intersect(union([box(0.068, 0.3, 0.028, at=(0.134, -0.16, 0.955)), box(0.068, 0.3, 0.028, at=(-0.134, -0.16, 0.955))])) | mat("lapel", color=(0.042,0.042,0.050), roughness=0.7)
-_welt = coat(0.005) | intersect(box(0.062, 0.3, 0.012, at=(0.122, -0.16, 1.27)) | rot(0, -6, 0)) | mat("lapel", color=(0.042,0.042,0.050), roughness=0.7)
-# the centre back seam
-_seams = coat(0.002) | intersect(box(0.004, 0.4, 0.62, at=(0, 0.2, 1.06))) | cut(_hemcut) | mat("seam", color=(0.026,0.026,0.031), roughness=0.9)
-player_body = union([_tee, _rib, _hips, _blazer, _lapels, _collar, _buttons, _holes, _flaps, _welt, _seams]) | decimate(0.88) | pivot((0, 0, _hipz))
+def skin(a, b) = coat(a) | cut(coat(b))
+# zipped up to the chest: a V from the neck down to the zip pull shows the tee
+_vcut = front2d([(-0.092, 1.57), (0.092, 1.57), (0.064, 1.478), (0.0, 1.372)]) | move(0, -0.024, 0)
+_jacket = coat(0) | cut(_vcut) | mat("jacket", color=_jacket_c, roughness=0.85)
+_hemband = skin(0.002, -0.002) | intersect(box(0.6, 0.4, 0.057, at=(0, 0, 0.8835))) | mat("jacket_dark", color=_dark_c, roughness=0.85)
+# short fold-down collar round the back of the neck, open at the front, with its points lying on the chest
+_collar = revolve([(0.066, 1.512), (0.074, 1.523), (0.114, 1.487), (0.108, 1.477)], segs=28) | scale(1, 0.9, 1) | move(0, 0.012, 0) | cut(front2d([(-0.135, 1.62), (0.135, 1.62), (0.0, 1.40)])) | mat("jacket_dark", color=_dark_c, roughness=0.85)
+def cpoint(sx) = front2d([(sx * 0.044, 1.472), (sx * 0.078, 1.508), (sx * 0.136, 1.470), (sx * 0.074, 1.390)])
+_cpoints = skin(0.009, 0.002) | intersect(union([cpoint(1), cpoint(-1)])) | mat("jacket_dark", color=_dark_c, roughness=0.85)
+# zip: cobalt tape, ink teeth, and the metal slider with its pull tab at the top
+_ziptape = skin(0.0028, -0.001) | intersect(box(0.013, 0.3, 0.52, at=(0, -0.16, 1.113))) | mat("accent", color=_accent_c, roughness=0.6)
+_zipteeth = skin(0.0036, -0.001) | intersect(box(0.0034, 0.3, 0.52, at=(0, -0.16, 1.113))) | mat("ink", color=_ink_c)
+_zippull = union([
+  box(0.013, 0.008, 0.017, at=(0, -0.133, 1.366)),
+  box(0.009, 0.004, 0.026) | rot(-10, 0, 0) | move(0, -0.139, 1.346)
+]) | mat("metal", color=(0.75, 0.76, 0.78), roughness=0.35, metallic=0.8)
+# cobalt piping across the chest yoke, front and back
+_piping = skin(0.0042, -0.001) | intersect(box(0.6, 0.4, 0.0075, at=(0, 0, 1.346))) | mat("accent", color=_accent_c, roughness=0.6)
+# two chest pockets: the patch, a flap with a pointed middle and a snap
+def flap2d(x) = [(x - 0.044, 1.318), (x + 0.044, 1.318), (x + 0.044, 1.293), (x, 1.284), (x - 0.044, 1.293)]
+_pockets = skin(0.0035, -0.001) | intersect(union([box(0.080, 0.3, 0.092, at=(0.097, -0.16, 1.248)), box(0.080, 0.3, 0.092, at=(-0.097, -0.16, 1.248))])) | mat("jacket", color=_jacket_c, roughness=0.85)
+_flaps = skin(0.0075, 0.001) | intersect(union([front2d(flap2d(0.097)), front2d(flap2d(-0.097))])) | mat("jacket_dark", color=_dark_c, roughness=0.85)
+_snaps = union([
+  cyl(0.0055, 0.006, segs=10, axis=y, at=(0.097, -0.141, 1.297)),
+  cyl(0.0055, 0.006, segs=10, axis=y, at=(-0.097, -0.141, 1.297))
+]) | mat("metal", color=(0.75, 0.76, 0.78), roughness=0.35, metallic=0.8)
+# drawn line accents on the jacket: folds at the waist and under the arms, gathers over the hem band, the side
+# seams, and folds across the back
+_inkfront = union([
+  front2d(stroke(0.132, 1.018, 0.100, 1.072, 0.0032)),
+  front2d(stroke(-0.132, 1.018, -0.100, 1.072, 0.0032)),
+  front2d(stroke(0.140, 0.962, 0.118, 0.995, 0.0026)),
+  front2d(stroke(-0.140, 0.962, -0.118, 0.995, 0.0026)),
+  front2d(stroke(0.176, 1.338, 0.138, 1.300, 0.0030)),
+  front2d(stroke(-0.176, 1.338, -0.138, 1.300, 0.0030)),
+  front2d(stroke(0.168, 1.300, 0.146, 1.262, 0.0024)),
+  front2d(stroke(-0.168, 1.300, -0.146, 1.262, 0.0024)),
+  front2d(stroke(0.050, 0.924, 0.056, 0.960, 0.0022)),
+  front2d(stroke(-0.052, 0.924, -0.046, 0.958, 0.0022))
+])
+_inkback = union([
+  back2d(stroke(0.100, 1.300, 0.050, 1.240, 0.0030)),
+  back2d(stroke(-0.100, 1.300, -0.050, 1.240, 0.0030)),
+  back2d(stroke(0.080, 1.030, 0.020, 0.985, 0.0030)),
+  back2d(stroke(-0.080, 1.030, -0.020, 0.985, 0.0030)),
+  back2d(stroke(0.0, 1.20, 0.004, 1.12, 0.0024))
+])
+_inkside = side2d([(-0.0015, 0.924), (0.0055, 0.924), (0.0055, 1.335), (-0.0015, 1.335)])
+_inkjacket = skin(0.0040, 0.0008) | intersect(union([_inkfront, _inkback, _inkside])) | mat("ink", color=_ink_c)
+player_body = union([_tee, _rib, _hips, _jacket, _hemband, _collar, _cpoints, _ziptape, _zipteeth, _zippull, _piping, _pockets, _flaps, _snaps, _inkjacket]) | pivot((0, 0, _hipz))
 
-# ---------------- legs, pivot at the hip joints: thigh + knee, with the shin + shoe as their own parts
+# ---------------- legs, pivot at the hip joints: thigh + knee, with the shin + boot as their own parts
 # (player_shin_l/r, pivot at the knee) so the knees bend when he runs; player.js parents them to the legs.
-_kneez = 0.47
-_legx = 0.088
-_thighprof = [(0.056, 0.45), (0.059, 0.50), (0.061, 0.56), (0.066, 0.67), (0.073, 0.78), (0.077, 0.87), (0.070, 0.94), (0.0, 0.97)]
-_shinprof = [(0.0, 0.035), (0.056, 0.040), (0.058, 0.070), (0.055, 0.12), (0.054, 0.22), (0.055, 0.33), (0.055, 0.42), (0.052, 0.48), (0.0, 0.50)]
+_kneez = 0.50
+_legx = 0.092
+_thighprof = [(0.0, 0.47), (0.060, 0.48), (0.063, 0.53), (0.068, 0.62), (0.075, 0.74), (0.080, 0.84), (0.081, 0.91), (0.073, 0.97), (0.0, 1.0)]
+_shinprof = [(0.0, 0.13), (0.065, 0.132), (0.064, 0.16), (0.060, 0.22), (0.059, 0.33), (0.060, 0.43), (0.058, 0.50), (0.0, 0.53)]
 def thigh(sx) = union([
-  revolve(_thighprof, segs=16) | move(sx * _legx, 0, 0) | mat("trousers", color=(0.030,0.030,0.034), roughness=0.85),
-  sphere(1, segs=14, rings=8) | scale(0.057, 0.058, 0.05) | move(sx * _legx, 0, _kneez) | mat("trousers", color=(0.030,0.030,0.034), roughness=0.85),
-  revolve(_thighprof, segs=16) | scale(1.05, 1.05, 1) | move(sx * _legx, 0, 0) | intersect(box(0.005, 0.1, 0.40, at=(sx * _legx, -0.06, 0.66))) | mat("crease", color=(0.024,0.024,0.028), roughness=0.85)
-])
-# shin, the trouser break over the shoe, and a derby shoe: toe box, quarters, a stitched welt sole and a heel
-def shin(sx) = union([
-  revolve(_shinprof, segs=16) | move(sx * _legx, 0, 0) | mat("trousers", color=(0.030,0.030,0.034), roughness=0.85),
-  revolve(_shinprof, segs=16) | scale(1.05, 1.05, 1) | move(sx * _legx, 0, 0) | intersect(box(0.005, 0.1, 0.34, at=(sx * _legx, -0.06, 0.29))) | mat("crease", color=(0.024,0.024,0.028), roughness=0.85),
-  torus(0.054, 0.008, segs=16, rings=5) | scale(1, 1.08, 0.8) | rot(-8, 0, 0) | move(sx * _legx, -0.004, 0.085) | mat("trousers", color=(0.030,0.030,0.034), roughness=0.85),
+  revolve(_thighprof, segs=16) | move(sx * _legx, 0, 0) | mat("trousers", color=_trousers_c, roughness=0.85),
+  sphere(1, segs=14, rings=8) | scale(0.059, 0.062, 0.05) | move(sx * _legx, -0.002, _kneez) | mat("trousers", color=_trousers_c, roughness=0.85),
+  # knee panel seam across the front, folds behind the knee and the outer side seam
   union([
-    sphere(1, segs=16, rings=8) | scale(0.047, 0.118, 0.046) | move(sx * _legx, -0.050, 0.030),
-    sphere(1, segs=14, rings=8) | scale(0.044, 0.060, 0.058) | move(sx * _legx, 0.022, 0.040),
-    sphere(1, segs=10, rings=6) | scale(0.030, 0.050, 0.020) | rot(-28, 0, 0) | move(sx * _legx, -0.060, 0.064)
-  ]) | cut(box(0.4, 0.5, 0.2, at=(0, 0, -0.1 + 0.022))) | mat("shoe", color=(0.018,0.018,0.020), roughness=0.5),
-  extrude2d([(sx * _legx + 0.000, -0.178), (sx * _legx + 0.030, -0.165), (sx * _legx + 0.047, -0.120), (sx * _legx + 0.050, -0.070), (sx * _legx + 0.042, -0.020), (sx * _legx + 0.038, 0.040), (sx * _legx + 0.032, 0.072), (sx * _legx + 0.000, 0.082), (sx * _legx - 0.032, 0.072), (sx * _legx - 0.038, 0.040), (sx * _legx - 0.040, -0.020), (sx * _legx - 0.046, -0.070), (sx * _legx - 0.044, -0.120), (sx * _legx - 0.028, -0.165)], 0.010, 0.024) | mat("sole", color=(0.05,0.045,0.04), roughness=0.6),
-  extrude2d([(sx * _legx + 0.000, -0.178), (sx * _legx + 0.030, -0.165), (sx * _legx + 0.047, -0.120), (sx * _legx + 0.050, -0.070), (sx * _legx + 0.042, -0.020), (sx * _legx - 0.040, -0.020), (sx * _legx - 0.046, -0.070), (sx * _legx - 0.044, -0.120), (sx * _legx - 0.028, -0.165)], 0.0, 0.010) | mat("sole", color=(0.05,0.045,0.04), roughness=0.6),
-  extrude2d([(sx * _legx + 0.036, 0.020), (sx * _legx + 0.033, 0.070), (sx * _legx + 0.000, 0.080), (sx * _legx - 0.033, 0.070), (sx * _legx - 0.036, 0.020)], 0.0, 0.010) | mat("heel", color=(0.03,0.028,0.026), roughness=0.55)
+    sphere(1, segs=10, rings=4) | scale(0.040, 0.0028, 0.0018) | rot(0, sx * -4, 0) | move(sx * _legx, -0.0640, 0.572),
+    sphere(1, segs=8, rings=4) | scale(0.026, 0.0026, 0.0016) | rot(0, sx * 14, 0) | move(sx * _legx, 0.0610, 0.545),
+    sphere(1, segs=8, rings=4) | scale(0.020, 0.0026, 0.0016) | rot(0, sx * -12, 0) | move(sx * _legx, 0.0615, 0.565),
+    sphere(1, segs=8, rings=4) | scale(0.0018, 0.0026, 0.060) | move(sx * (_legx + 0.0785), 0.0, 0.80)
+  ]) | mat("ink", color=_ink_c)
+])
+# shin with the trouser hem stacked over the boot, and a laced work boot: shaft, vamp, heel counter, toe cap,
+# a pull tab, and a chunky warm-grey sole with a heel block
+def shin(sx) = union([
+  revolve(_shinprof, segs=16) | move(sx * _legx, 0, 0) | mat("trousers", color=_trousers_c, roughness=0.85),
+  torus(0.062, 0.007, segs=16, rings=5) | scale(1, 1.05, 0.8) | rot(-6, 0, 0) | move(sx * _legx, 0, 0.145) | mat("trousers", color=_trousers_c, roughness=0.85),
+  union([
+    cyl(0.054, 0.15, segs=16, z0=0.02) | move(sx * _legx, 0.008, 0),
+    sphere(1, segs=16, rings=8) | scale(0.053, 0.128, 0.056) | move(sx * _legx, -0.058, 0.040),
+    sphere(1, segs=14, rings=8) | scale(0.052, 0.066, 0.068) | move(sx * _legx, 0.026, 0.052),
+    box(0.012, 0.010, 0.030) | rot(-8, 0, 0) | move(sx * _legx, 0.062, 0.168)
+  ]) | cut(box(0.4, 0.6, 0.2, at=(0, 0, -0.1 + 0.026))) | mat("boot", color=(0.10, 0.085, 0.08), roughness=0.5),
+  sphere(1, segs=12, rings=6) | scale(0.052, 0.064, 0.044) | move(sx * _legx, -0.124, 0.030) | cut(box(0.4, 0.6, 0.2, at=(0, 0, -0.1 + 0.026))) | mat("boot_cap", color=(0.14, 0.12, 0.11), roughness=0.45),
+  extrude2d([(sx * _legx + 0.000, -0.198), (sx * _legx + 0.034, -0.184), (sx * _legx + 0.054, -0.138), (sx * _legx + 0.058, -0.080), (sx * _legx + 0.050, -0.020), (sx * _legx + 0.050, 0.050), (sx * _legx + 0.040, 0.082), (sx * _legx + 0.000, 0.094), (sx * _legx - 0.040, 0.082), (sx * _legx - 0.050, 0.050), (sx * _legx - 0.048, -0.020), (sx * _legx - 0.054, -0.080), (sx * _legx - 0.050, -0.138), (sx * _legx - 0.032, -0.184)], 0.010, 0.030) | mat("sole", color=(0.55, 0.51, 0.46), roughness=0.7),
+  extrude2d([(sx * _legx + 0.000, -0.198), (sx * _legx + 0.034, -0.184), (sx * _legx + 0.054, -0.138), (sx * _legx + 0.058, -0.080), (sx * _legx + 0.050, -0.020), (sx * _legx - 0.048, -0.020), (sx * _legx - 0.054, -0.080), (sx * _legx - 0.050, -0.138), (sx * _legx - 0.032, -0.184)], 0.0, 0.010) | mat("sole", color=(0.55, 0.51, 0.46), roughness=0.7),
+  extrude2d([(sx * _legx + 0.048, 0.012), (sx * _legx + 0.046, 0.074), (sx * _legx + 0.000, 0.090), (sx * _legx - 0.046, 0.074), (sx * _legx - 0.048, 0.012)], 0.0, 0.010) | mat("sole", color=(0.55, 0.51, 0.46), roughness=0.7),
+  # laces across the vamp
+  union([
+    sphere(1, segs=8, rings=4) | scale(0.024, 0.0030, 0.0026) | rot(-24, 0, 0) | move(sx * _legx, -0.100, 0.0890),
+    sphere(1, segs=8, rings=4) | scale(0.025, 0.0030, 0.0026) | rot(-34, 0, 0) | move(sx * _legx, -0.075, 0.1000),
+    sphere(1, segs=8, rings=4) | scale(0.026, 0.0030, 0.0026) | rot(-46, 0, 0) | move(sx * _legx, -0.050, 0.1110),
+    sphere(1, segs=8, rings=4) | scale(0.025, 0.0030, 0.0026) | rot(-70, 0, 0) | move(sx * _legx, -0.036, 0.1290)
+  ]) | mat("ink", color=_ink_c)
 ])
 player_leg_l = thigh(1) | pivot((_legx, 0, _hipz))
 player_leg_r = thigh(-1) | pivot((-_legx, 0, _hipz))
@@ -110,72 +177,88 @@ player_shin_r = shin(-1) | decimate(0.62) | pivot((-_legx, 0, _kneez))
 
 # ---------------- arms, pivot at the shoulders: sleeve to the elbow; the forearm + hand are their own parts
 # (player_fore_l/r, pivot at the elbow) for the bent-arm run. Built hanging from the origin, tilted out 5°, moved.
-_ua = 0.29
+_ua = 0.30
 def upper(sx) = union([
-  loft([
-    (-0.30, ell(0.047, 0.047, 0, -0.004)),
-    (-0.20, ell(0.052, 0.052)),
-    (-0.08, ell(0.058, 0.057)),
-    (-0.03, ell(0.058, 0.057)),
-    (0.000, ell(0.052, 0.054)),
-    (0.014, ell(0.036, 0.044)),
-    (0.020, ell(0.010, 0.014))
-  ]),
-  sphere(1, segs=12, rings=6) | scale(0.048, 0.048, 0.046) | move(0, -0.004, -_ua),
-  # soft folds in the crook of the elbow
-  torus(0.047, 0.0045, segs=12, rings=4) | scale(1, 1.05, 1) | rot(18, 0, 0) | move(0, -0.006, -0.235),
-  torus(0.049, 0.004, segs=12, rings=4) | scale(1, 1.05, 1) | rot(-12, 0, 0) | move(0, -0.004, -0.265)
-]) | mat("blazer", color=(0.036,0.036,0.043), roughness=0.88) | rot(0, sx * -5, 0) | move(sx * _shx, 0, _shz)
+  union([
+    loft([
+      (-0.31, ell(0.050, 0.050, 0, -0.004)),
+      (-0.22, ell(0.055, 0.055)),
+      (-0.12, ell(0.062, 0.060)),
+      (-0.07, ell(0.064, 0.063)),
+      (-0.035, ell(0.060, 0.060)),
+      (-0.012, ell(0.050, 0.053)),
+      (0.000, ell(0.024, 0.028))
+    ]),
+    sphere(1, segs=12, rings=6) | scale(0.050, 0.051, 0.048) | move(0, -0.004, -_ua)
+  ]) | decimate(0.8) | mat("jacket", color=_jacket_c, roughness=0.85),
+  # folds in the crook of the elbow and one behind it
+  union([
+    sphere(1, segs=8, rings=4) | scale(0.024, 0.0030, 0.0020) | rot(0, sx * 18, 0) | move(sx * 0.010, -0.0505, -0.262),
+    sphere(1, segs=8, rings=4) | scale(0.018, 0.0030, 0.0020) | rot(0, sx * -14, 0) | move(sx * -0.008, -0.0485, -0.287),
+    sphere(1, segs=8, rings=4) | scale(0.016, 0.0030, 0.0020) | move(0, 0.0510, -0.300)
+  ]) | mat("ink", color=_ink_c)
+]) | rot(0, sx * -5, 0) | move(sx * _shx, 0, _shz)
+# the emblem patch on the left sleeve (a round dark patch; player.js draws the emblem on it as a small decal: a
+# gear round a terminal prompt ">_" in cobalt)
+_emb = cyl(0.024, 0.005, segs=12, axis=x) | move(0.0612, 0, -0.105) | rot(0, -5, 0) | move(_shx, 0, _shz) | mat("jacket_dark", color=_dark_c, roughness=0.85)
 # relaxed hand: palm facing the thigh, fingers a little curled forward, thumb in front; built for the left
-# hand and mirrored by sx
-def finger(sx, y, len, r) = sweep(circ(r), bezier([(sx * -0.002, y, -0.632), (sx * -0.004, y - 0.010, -0.632 - len * 0.55), (sx * -0.010, y - 0.022, -0.632 - len)], segs=4), scale_end=0.78)
+# hand and mirrored by sx; knuckle lines across the back of the hand
+def finger(sx, y, len, r) = sweep(circ(r), bezier([(sx * -0.002, y, -0.664), (sx * -0.004, y - 0.011, -0.664 - len * 0.55), (sx * -0.011, y - 0.024, -0.664 - len)], segs=4), scale_end=0.78)
 def fore(sx) = union([
   loft([
-    (-0.548, ell(0.043, 0.044, 0, -0.022)),
-    (-0.53, ell(0.045, 0.046, 0, -0.021)),
-    (-0.42, ell(0.045, 0.046, 0, -0.014)),
-    (-0.32, ell(0.047, 0.048, 0, -0.007)),
-    (-0.27, ell(0.046, 0.047, 0, -0.004))
-  ]) | mat("blazer", color=(0.036,0.036,0.043), roughness=0.88),
-  # cuff seam and two buttons at the cuff
-  torus(0.0445, 0.003, segs=12, rings=4) | move(0, -0.021, -0.525) | mat("seam", color=(0.026,0.026,0.031), roughness=0.9),
-  union([
-    sphere(1, segs=6, rings=4) | scale(0.004, 0.004, 0.004) | move(sx * 0.040, -0.010, -0.535),
-    sphere(1, segs=6, rings=4) | scale(0.004, 0.004, 0.004) | move(sx * 0.041, -0.002, -0.528)
-  ]) | mat("button", color=(0.02,0.02,0.022), roughness=0.35),
+    (-0.560, ell(0.046, 0.047, 0, -0.022)),
+    (-0.51, ell(0.047, 0.048, 0, -0.019)),
+    (-0.42, ell(0.049, 0.050, 0, -0.013)),
+    (-0.33, ell(0.051, 0.052, 0, -0.006)),
+    (-0.28, ell(0.050, 0.051, 0, -0.004))
+  ]) | decimate(0.8) | mat("jacket", color=_jacket_c, roughness=0.85),
+  # cuff band
+  loft([
+    (-0.566, ell(0.044, 0.045, 0, -0.022)),
+    (-0.555, ell(0.0485, 0.0495, 0, -0.022)),
+    (-0.522, ell(0.0485, 0.0495, 0, -0.020)),
+    (-0.515, ell(0.046, 0.047, 0, -0.020))
+  ]) | mat("jacket_dark", color=_dark_c, roughness=0.85),
   # wrist and palm
   loft([
-    (-0.535, ell(0.020, 0.024, 0, -0.020)),
-    (-0.565, ell(0.019, 0.027, 0, -0.020)),
-    (-0.595, ell(0.016, 0.036, 0, -0.020)),
-    (-0.620, ell(0.015, 0.040, 0, -0.018)),
-    (-0.640, ell(0.013, 0.039, 0, -0.016))
-  ]) | mat("skin", color=(0.80,0.56,0.45), roughness=0.6),
+    (-0.560, ell(0.022, 0.026, 0, -0.021)),
+    (-0.590, ell(0.021, 0.029, 0, -0.021)),
+    (-0.622, ell(0.0175, 0.039, 0, -0.021)),
+    (-0.650, ell(0.0165, 0.043, 0, -0.019)),
+    (-0.672, ell(0.014, 0.042, 0, -0.017))
+  ]) | mat("skin", color=_skin_c, roughness=0.6),
   union([
-    finger(sx, -0.047, 0.072, 0.0082),
-    finger(sx, -0.028, 0.080, 0.0085),
-    finger(sx, -0.009, 0.075, 0.0080),
-    finger(sx, 0.009, 0.060, 0.0072),
-    sweep(circ(0.0095), bezier([(sx * -0.006, -0.042, -0.565), (sx * -0.016, -0.060, -0.595), (sx * -0.020, -0.064, -0.625)], segs=4), scale_end=0.8)
-  ]) | mat("skin", color=(0.80,0.56,0.45), roughness=0.6)
-]) | decimate(0.68) | rot(0, sx * -5, 0) | move(sx * _shx, 0, _shz)
+    finger(sx, -0.050, 0.078, 0.0090),
+    finger(sx, -0.030, 0.087, 0.0093),
+    finger(sx, -0.010, 0.082, 0.0088),
+    finger(sx, 0.009, 0.066, 0.0079),
+    sweep(circ(0.0104), bezier([(sx * -0.006, -0.045, -0.594), (sx * -0.017, -0.064, -0.626), (sx * -0.021, -0.068, -0.658)], segs=4), scale_end=0.8)
+  ]) | decimate(0.75) | mat("skin", color=_skin_c, roughness=0.6),
+  union([
+    sphere(1, segs=6, rings=3) | scale(0.0016, 0.0062, 0.0013) | move(sx * 0.0152, -0.050, -0.662),
+    sphere(1, segs=6, rings=3) | scale(0.0016, 0.0064, 0.0013) | move(sx * 0.0152, -0.030, -0.664),
+    sphere(1, segs=6, rings=3) | scale(0.0016, 0.0062, 0.0013) | move(sx * 0.0150, -0.010, -0.663),
+    sphere(1, segs=6, rings=3) | scale(0.0016, 0.0055, 0.0013) | move(sx * 0.0144, 0.009, -0.660),
+    sphere(1, segs=6, rings=3) | scale(0.0014, 0.0030, 0.011) | rot(18, 0, 0) | move(sx * 0.0168, -0.030, -0.628)
+  ]) | mat("ink", color=_ink_c)
+]) | rot(0, sx * -5, 0) | move(sx * _shx, 0, _shz)
 _elbx = _shx + _ua * sin(5 * pi / 180)
 _elbz = _shz - _ua * cos(5 * pi / 180)
-player_arm_l = upper(1) | decimate(0.72) | pivot((_shx, 0, _shz))
-player_arm_r = upper(-1) | decimate(0.72) | pivot((-_shx, 0, _shz))
+player_arm_l = union([upper(1), _emb]) | pivot((_shx, 0, _shz))
+player_arm_r = upper(-1) | pivot((-_shx, 0, _shz))
 player_fore_l = fore(1) | pivot((_elbx, 0, _elbz))
 player_fore_r = fore(-1) | pivot((-_elbx, 0, _elbz))
 
-# ---------------- head (neck, face, ears, hair), pivot at the neck
-_neck = cyl(0.053, 0.14, segs=16, z0=1.40) | move(0, 0.006, 0) | mat("skin", color=(0.80,0.56,0.45), roughness=0.6)
-# natural head: rounded cranium, cheekbones, a defined jaw with a soft angle and a chin, the face a little flat
+# ---------------- head (neck, face, ears, hair), pivot at the neck. Built with the chin at z = 1.50 and moved up.
+_neck = cyl(0.058, 0.15, segs=16, z0=1.39) | move(0, 0.006, 0) | mat("skin", color=_skin_c, roughness=0.6)
+# the mascot's oval face: rounded cranium, cheekbones, a defined jaw tapering to a neat anime chin
 _skull = loft([
-  (1.500, ellf(0.014, 0.010, 0, -0.074)),
-  (1.506, ellf(0.030, 0.022, 0, -0.066)),
-  (1.518, ellf(0.046, 0.042, 0, -0.050)),
-  (1.535, ellf(0.059, 0.064, 0, -0.031)),
-  (1.555, ellf(0.066, 0.081, 0, -0.016)),
-  (1.580, ellf(0.071, 0.091, 0, -0.006)),
+  (1.500, ellf(0.013, 0.010, 0, -0.075)),
+  (1.506, ellf(0.028, 0.021, 0, -0.067)),
+  (1.518, ellf(0.044, 0.041, 0, -0.051)),
+  (1.535, ellf(0.057, 0.063, 0, -0.032)),
+  (1.555, ellf(0.065, 0.080, 0, -0.016)),
+  (1.580, ellf(0.071, 0.090, 0, -0.006)),
   (1.605, ellf(0.075, 0.097, 0, 0.000)),
   (1.635, ellf(0.078, 0.100, 0, 0.004)),
   (1.665, ellf(0.077, 0.098, 0, 0.008)),
@@ -183,37 +266,34 @@ _skull = loft([
   (1.708, ellf(0.050, 0.064, 0, 0.010)),
   (1.720, ellf(0.026, 0.034, 0, 0.010)),
   (1.725, ellf(0.006, 0.008, 0, 0.010))
-]) | mat("skin", color=(0.80,0.56,0.45), roughness=0.6)
-# nose (bridge to a rounded tip, small wings), lips, a soft brow and the ears
+]) | mat("skin", color=_skin_c, roughness=0.6)
+# a small anime nose (bridge and tip; skin_nose: no ink outline round it) and the ears; eyes, brows and mouth
+# are drawn
+_nose = union([
+  sphere(1, segs=8, rings=6) | scale(0.0065, 0.010, 0.024) | rot(-18, 0, 0) | move(0, -0.090, 1.580),
+  sphere(1, segs=8, rings=5) | scale(0.0075, 0.0075, 0.0070) | move(0, -0.0985, 1.562)
+]) | mat("skin_nose", color=_skin_c, roughness=0.6)
 _features = union([
-  sphere(1, segs=10, rings=8) | scale(0.0085, 0.013, 0.027) | rot(-16, 0, 0) | move(0, -0.091, 1.578),
-  sphere(1, segs=10, rings=6) | scale(0.0095, 0.009, 0.009) | move(0, -0.101, 1.560),
-  sphere(1, segs=8, rings=5) | scale(0.0075, 0.0065, 0.0065) | move(0.0095, -0.094, 1.557),
-  sphere(1, segs=8, rings=5) | scale(0.0075, 0.0065, 0.0065) | move(-0.0095, -0.094, 1.557),
-  sphere(1, segs=12, rings=6) | scale(0.020, 0.0045, 0.0045) | move(0, -0.0925, 1.539),
-  sphere(1, segs=12, rings=6) | scale(0.017, 0.0050, 0.0050) | move(0, -0.0895, 1.530),
-  sphere(1, segs=12, rings=5) | scale(0.029, 0.0045, 0.0055) | rot(0, 6, 0) | move(0.030, -0.0895, 1.6215),
-  sphere(1, segs=12, rings=5) | scale(0.029, 0.0045, 0.0055) | rot(0, -6, 0) | move(-0.030, -0.0895, 1.6215),
   sphere(1, segs=10, rings=6) | scale(0.011, 0.020, 0.030) | rot(0, 0, -12) | move(0.077, 0.012, 1.586),
   sphere(1, segs=10, rings=6) | scale(0.011, 0.020, 0.030) | rot(0, 0, 12) | move(-0.077, 0.012, 1.586)
-]) | mat("skin", color=(0.80,0.56,0.45), roughness=0.6)
+]) | mat("skin", color=_skin_c, roughness=0.6)
 
-# hair: a light base volume over the skull (in over the tops of the ears, down over the nape), opened at the
-# front for the face, and layered locks over it. hp(a, z, d) is a point on the hair shell at angle a (degrees;
-# 0 = front, 90 = his left) and height z, d metres out from it; the shell is close to an ellipsoid.
+# hair: a base volume over the skull (in over the tops of the ears, down over the nape), opened at the front for
+# the face, and anime locks over it. hp(a, z, d) is a point on the hair shell at angle a (degrees; 0 = front,
+# 90 = his left) and height z, d metres out from it; the shell is close to an ellipsoid.
 def hk(z) = sqrt(abs(1 - ((z - 1.632) / 0.118) * ((z - 1.632) / 0.118)))
 def hp(a, z, d) = ((0.093 * hk(z) + d) * sin(a * pi / 180), 0.004 - (0.110 * hk(z) + d) * cos(a * pi / 180), z)
 _mass = loft([
   (1.505, ellf(0.040, 0.033, 0, 0.033)),
   (1.525, ellf(0.058, 0.042, 0, 0.032)),
   (1.550, ellf(0.075, 0.058, 0, 0.028)),
-  (1.580, ellf(0.086, 0.079, 0, 0.019)),
-  (1.605, ellf(0.090, 0.103, 0, 0.003)),
-  (1.635, ellf(0.093, 0.110, 0, 0.004)),
-  (1.665, ellf(0.091, 0.108, 0, 0.007)),
-  (1.690, ellf(0.083, 0.099, 0, 0.009)),
-  (1.712, ellf(0.066, 0.078, 0, 0.010)),
-  (1.730, ellf(0.044, 0.051, 0, 0.011)),
+  (1.580, ellf(0.087, 0.080, 0, 0.019)),
+  (1.605, ellf(0.091, 0.104, 0, 0.003)),
+  (1.635, ellf(0.094, 0.111, 0, 0.004)),
+  (1.665, ellf(0.092, 0.109, 0, 0.007)),
+  (1.690, ellf(0.084, 0.100, 0, 0.009)),
+  (1.712, ellf(0.067, 0.079, 0, 0.010)),
+  (1.730, ellf(0.045, 0.052, 0, 0.011)),
   (1.743, ellf(0.022, 0.025, 0, 0.013)),
   (1.748, ellf(0.005, 0.005, 0, 0.015))
 ])
@@ -227,66 +307,64 @@ _notches = union([
 ])
 _cap = _mass | cut(_faceopen) | cut(_notches)
 
-# one lock: a flat lens section swept from its root (buried in the base, angle a0 at height z0) out to a
-# bend at (a1, z1), keeping its width, then on to its tip at (a2, z2), tapering; d1 / d2 lift it off the
-# shell there (layering), w is its half-width, t its thickness / width
+# one anime lock: a lens section swept from its root (buried in the base, angle a0 at height z0) out to a bend at
+# (a1, z1), keeping its width, then on to a sharp tip at (a2, z2); d1 / d2 lift it off the shell there (volume),
+# w is its half-width, t its thickness / width
 def sec(w, t) = [(w, 0), (w * 0.5, w * t), (-w * 0.5, w * t), (-w, 0), (-w * 0.5, -w * t), (w * 0.5, -w * t)]
-def lock(a0, z0, a1, z1, a2, z2, d1, d2, w, t=0.34) = union([
-  sweep(sec(w, t), bezier([hp(a0, z0, -0.012), hp((a0 + a1) / 2, (z0 + z1) / 2, d1 + 0.006), hp(a1, z1, d1)], segs=4), scale_end=0.9),
-  sweep(sec(w * 0.9, t), bezier([hp(a1 + (a0 - a1) * 0.08, z1 + (z0 - z1) * 0.08, d1), hp((a1 + a2) / 2, (z1 + z2) / 2, (d1 + d2) / 2 + 0.004), hp(a2, z2, d2)], segs=5), scale_end=0.3)
+def lock(a0, z0, a1, z1, a2, z2, d1, d2, w, t=0.32) = union([
+  sweep(sec(w, t), bezier([hp(a0, z0, -0.012), hp((a0 + a1) / 2, (z0 + z1) / 2, d1 + 0.008), hp(a1, z1, d1)], segs=4), scale_end=0.92),
+  sweep(sec(w * 0.92, t), bezier([hp(a1 + (a0 - a1) * 0.08, z1 + (z0 - z1) * 0.08, d1), hp((a1 + a2) / 2, (z1 + z2) / 2, (d1 + d2) / 2 + 0.006), hp(a2, z2, d2)], segs=5), scale_end=0.12)
 ])
-def lockp(pa, pb, w, t=0.34) = union([
-  sweep(sec(w, t), bezier(pa, segs=4), scale_end=0.9),
-  sweep(sec(w * 0.9, t), bezier(pb, segs=5), scale_end=0.3)
+def lockp(pa, pb, w, t=0.30) = union([
+  sweep(sec(w, t), bezier(pa, segs=4), scale_end=0.92),
+  sweep(sec(w * 0.92, t), bezier(pb, segs=5), scale_end=0.12)
 ])
-# the fringe: full, swept toward his right (-a), the tips at the brows, a gap here and there showing the forehead
+# the fringe: full, in bold clumps swept toward his right (-a), the tips at the brows, one lock falling between
+# the eyes and a gap or two showing the forehead
 _fringe = union([
-  lock(18, 1.748, 6, 1.700, -12, 1.628, 0.006, 0.012, 0.030),
-  lock(4, 1.748, -8, 1.700, -26, 1.633, 0.006, 0.012, 0.032),
-  lock(-10, 1.746, -22, 1.698, -40, 1.630, 0.006, 0.011, 0.030),
-  lock(-24, 1.742, -36, 1.694, -54, 1.624, 0.006, 0.010, 0.028),
-  lock(-36, 1.736, -50, 1.686, -66, 1.612, 0.006, 0.009, 0.026),
-  lock(30, 1.746, 22, 1.700, 6, 1.632, 0.006, 0.012, 0.030),
-  lock(42, 1.742, 36, 1.698, 22, 1.638, 0.006, 0.011, 0.028),
-  lock(54, 1.736, 48, 1.690, 38, 1.630, 0.006, 0.010, 0.026),
-  lock(64, 1.728, 60, 1.680, 54, 1.618, 0.006, 0.009, 0.024),
-  lock(11, 1.746, 0, 1.700, -18, 1.640, 0.003, 0.006, 0.030),
-  lock(-3, 1.746, -15, 1.698, -33, 1.642, 0.003, 0.006, 0.030),
-  lock(-17, 1.744, -29, 1.696, -47, 1.636, 0.003, 0.006, 0.028),
-  lock(24, 1.746, 14, 1.700, -2, 1.644, 0.003, 0.006, 0.030),
-  lock(36, 1.744, 29, 1.698, 14, 1.646, 0.003, 0.006, 0.028),
-  lock(48, 1.740, 42, 1.694, 30, 1.640, 0.003, 0.006, 0.026)
+  lock(18, 1.748, 6, 1.702, -12, 1.622, 0.010, 0.014, 0.036),
+  lock(2, 1.748, -10, 1.700, -30, 1.626, 0.010, 0.014, 0.038),
+  lock(-14, 1.746, -26, 1.696, -46, 1.622, 0.010, 0.013, 0.036),
+  lock(-30, 1.740, -42, 1.690, -62, 1.606, 0.010, 0.014, 0.034),
+  lock(-44, 1.732, -58, 1.680, -76, 1.592, 0.010, 0.016, 0.030),
+  lock(32, 1.746, 24, 1.702, 8, 1.630, 0.010, 0.013, 0.034),
+  lock(46, 1.742, 40, 1.698, 26, 1.636, 0.010, 0.012, 0.032),
+  lock(58, 1.734, 54, 1.688, 44, 1.626, 0.010, 0.013, 0.028),
+  lock(68, 1.726, 66, 1.676, 60, 1.612, 0.010, 0.015, 0.026),
+  lock(10, 1.746, 2, 1.700, -6, 1.610, 0.006, 0.010, 0.026),
+  lock(-4, 1.746, -18, 1.698, -38, 1.640, 0.005, 0.008, 0.032),
+  lock(26, 1.746, 16, 1.700, 0, 1.646, 0.005, 0.008, 0.032),
+  lock(40, 1.744, 32, 1.698, 18, 1.648, 0.005, 0.008, 0.030)
 ])
 # the crown: locks lying over the top from the whorl at the back
 _top = union([
-  lockp([(-0.0195, 0.0495, 1.7256), (-0.0072, 0.0228, 1.7578), (0.0104, -0.0134, 1.7523)], [(0.0076, -0.0078, 1.7536), (0.0245, -0.0422, 1.7446), (0.0358, -0.0654, 1.7226)], 0.032, 0.28),
-  lockp([(0.0195, 0.0495, 1.7256), (0.0072, 0.0228, 1.7578), (-0.0104, -0.0134, 1.7523)], [(-0.0076, -0.0078, 1.7536), (-0.0245, -0.0422, 1.7446), (-0.0358, -0.0654, 1.7226)], 0.032, 0.28),
-  lockp([(-0.0280, 0.0141, 1.7316), (-0.0018, 0.0084, 1.7600), (0.0307, 0.0016, 1.7499)], [(0.0257, 0.0026, 1.7518), (0.0563, -0.0037, 1.7393), (0.0754, -0.0077, 1.7163)], 0.032, 0.28),
-  lockp([(0.0280, 0.0141, 1.7316), (0.0018, 0.0084, 1.7600), (-0.0307, 0.0016, 1.7499)], [(-0.0257, 0.0026, 1.7518), (-0.0563, -0.0037, 1.7393), (-0.0754, -0.0077, 1.7163)], 0.032, 0.28),
-  lockp([(-0.0110, -0.0034, 1.7364), (0.0084, 0.0163, 1.7593), (0.0290, 0.0369, 1.7470)], [(0.0258, 0.0337, 1.7489), (0.0475, 0.0550, 1.7360), (0.0610, 0.0686, 1.7136)], 0.034, 0.28),
-  lockp([(0.0110, -0.0034, 1.7364), (-0.0084, 0.0163, 1.7593), (-0.0290, 0.0369, 1.7470)], [(-0.0258, 0.0337, 1.7489), (-0.0475, 0.0550, 1.7360), (-0.0610, 0.0686, 1.7136)], 0.034, 0.28),
-  lockp([(-0.0000, -0.0132, 1.7357), (0.0000, 0.0188, 1.7595), (0.0000, 0.0530, 1.7470)], [(0.0000, 0.0476, 1.7490), (0.0000, 0.0850, 1.7337), (0.0000, 0.1083, 1.7072)], 0.036, 0.28)
+  lockp([(-0.0195, 0.0495, 1.7256), (-0.0072, 0.0228, 1.7608), (0.0104, -0.0134, 1.7553)], [(0.0076, -0.0078, 1.7566), (0.0245, -0.0422, 1.7476), (0.0358, -0.0654, 1.7236)], 0.036),
+  lockp([(0.0195, 0.0495, 1.7256), (0.0072, 0.0228, 1.7608), (-0.0104, -0.0134, 1.7553)], [(-0.0076, -0.0078, 1.7566), (-0.0245, -0.0422, 1.7476), (-0.0358, -0.0654, 1.7236)], 0.036),
+  lockp([(-0.0280, 0.0141, 1.7316), (-0.0018, 0.0084, 1.7630), (0.0307, 0.0016, 1.7529)], [(0.0257, 0.0026, 1.7548), (0.0563, -0.0037, 1.7423), (0.0784, -0.0077, 1.7163)], 0.036),
+  lockp([(0.0280, 0.0141, 1.7316), (0.0018, 0.0084, 1.7630), (-0.0307, 0.0016, 1.7529)], [(-0.0257, 0.0026, 1.7548), (-0.0563, -0.0037, 1.7423), (-0.0784, -0.0077, 1.7163)], 0.036),
+  lockp([(-0.0110, -0.0034, 1.7364), (0.0084, 0.0163, 1.7623), (0.0290, 0.0369, 1.7500)], [(0.0258, 0.0337, 1.7519), (0.0475, 0.0550, 1.7390), (0.0640, 0.0716, 1.7136)], 0.036),
+  lockp([(0.0110, -0.0034, 1.7364), (-0.0084, 0.0163, 1.7623), (-0.0290, 0.0369, 1.7500)], [(-0.0258, 0.0337, 1.7519), (-0.0475, 0.0550, 1.7390), (-0.0640, 0.0716, 1.7136)], 0.036),
+  lockp([(-0.0000, -0.0132, 1.7357), (0.0000, 0.0188, 1.7625), (0.0000, 0.0530, 1.7500)], [(0.0000, 0.0476, 1.7520), (0.0000, 0.0880, 1.7367), (0.0000, 0.1113, 1.7072)], 0.038)
 ])
-# over the ears: locks falling a little forward over the temples and the tops of the ears
+# over the ears: locks falling over the temples and the tops of the ears, the tips flicking out a little
 _sides = union([
-  lock(80, 1.724, 86, 1.660, 80, 1.585, 0.008, 0.010, 0.026),
-  lock(96, 1.722, 100, 1.650, 96, 1.570, 0.008, 0.011, 0.028),
-  lock(114, 1.718, 116, 1.640, 112, 1.560, 0.008, 0.012, 0.028),
-  lock(-80, 1.724, -86, 1.660, -80, 1.588, 0.008, 0.010, 0.026),
-  lock(-96, 1.722, -100, 1.650, -96, 1.572, 0.008, 0.011, 0.028),
-  lock(-114, 1.718, -116, 1.640, -112, 1.562, 0.008, 0.012, 0.028)
+  lock(80, 1.724, 88, 1.660, 84, 1.578, 0.011, 0.020, 0.030),
+  lock(98, 1.722, 104, 1.650, 102, 1.562, 0.011, 0.022, 0.031),
+  lock(118, 1.718, 122, 1.640, 122, 1.552, 0.011, 0.022, 0.031),
+  lock(-80, 1.724, -88, 1.660, -84, 1.580, 0.011, 0.020, 0.030),
+  lock(-98, 1.722, -104, 1.650, -102, 1.564, 0.011, 0.022, 0.031),
+  lock(-118, 1.718, -122, 1.640, -122, 1.554, 0.011, 0.022, 0.031)
 ])
-# the back in two layers: long locks to the nape, shorter ones lying over them
+# the back in two layers: long locks to the nape with flicked tips, shorter ones lying over them
 _back = union([
-  lock(136, 1.724, 140, 1.620, 142, 1.530, 0.005, 0.006, 0.032),
-  lock(160, 1.728, 162, 1.615, 164, 1.516, 0.005, 0.006, 0.034),
-  lock(182, 1.730, 181, 1.612, 180, 1.510, 0.005, 0.006, 0.034),
-  lock(204, 1.728, 202, 1.615, 198, 1.516, 0.005, 0.006, 0.034),
-  lock(226, 1.724, 222, 1.620, 218, 1.530, 0.005, 0.006, 0.032),
-  lock(150, 1.738, 152, 1.670, 156, 1.592, 0.010, 0.010, 0.030),
-  lock(178, 1.740, 178, 1.668, 176, 1.584, 0.011, 0.011, 0.032),
-  lock(208, 1.738, 206, 1.670, 202, 1.592, 0.010, 0.010, 0.030)
+  lock(138, 1.724, 142, 1.620, 146, 1.520, 0.008, 0.016, 0.036),
+  lock(162, 1.728, 164, 1.615, 168, 1.506, 0.008, 0.014, 0.038),
+  lock(184, 1.730, 183, 1.612, 182, 1.500, 0.008, 0.014, 0.038),
+  lock(206, 1.728, 204, 1.615, 198, 1.506, 0.008, 0.014, 0.038),
+  lock(228, 1.724, 224, 1.620, 216, 1.520, 0.008, 0.016, 0.036),
+  lock(150, 1.738, 152, 1.672, 158, 1.588, 0.014, 0.018, 0.034),
+  lock(180, 1.740, 179, 1.670, 176, 1.580, 0.015, 0.019, 0.036),
+  lock(210, 1.738, 208, 1.672, 202, 1.588, 0.014, 0.018, 0.034)
 ])
-_hair = union([_cap, _fringe, _top, _sides, _back]) | decimate(0.46) | mat("hair", color=(0.022,0.021,0.024), roughness=0.45)
-# a touch larger than life (x1.06 about the chin) so the head reads at game-camera distance
-player_head = union([_neck, _skull, _features, _hair]) | move(0, 0, -1.5) | scale(1.06, 1.06, 1.06) | move(0, 0, 1.5) | pivot((0, 0, _neckz))
+_hair = union([_cap, _fringe, _top, _sides, _back]) | decimate(0.36) | mat("hair", color=(0.12, 0.118, 0.135), roughness=0.45)
+player_head = union([_neck, _skull, _nose, _features, _hair]) | move(0, 0, 0.055) | pivot((0, 0, _neckz))

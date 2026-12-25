@@ -2814,6 +2814,7 @@ gl_FragColor=vec4(uCol*(0.9+0.2*q.y),a);\n${pointsTail}`,
       playing = Boolean(v);
       controls.setPlaying(playing);
       minimap.setVisible(playing);
+      if (playing) player?.ready?.(); // a quick salute to the camera as play starts
       start();
     },
     /** Zoom the follow camera: f < 1 moves it closer. */
