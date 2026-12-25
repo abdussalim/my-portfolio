@@ -1,8 +1,9 @@
-// Village player: the site owner's anime mascot walking around the village.
-// Tries a VRM model first (/models/player.vrm, procedural idle + walk), then the anime SCULTA model
-// (/models/player.glb, built from sculta/player.sculta, pivoted parts animated procedurally, face drawn as a
-// canvas decal), and falls back to the 2D cut-out sprites from /mascot/ drawn on a camera-facing plane
-// (cylindrical billboard) with pose switching.
+// Village player: the site owner's mascot walking around the village.
+// Tries a VRM model first (/models/player.vrm, procedural idle + walk), then the semi-realistic SCULTA model
+// (/models/player.glb, built from sculta/player.sculta, pivoted parts animated procedurally: walk, run, jump
+// tuck and landing, idle breathing; physically based materials; face drawn as a lit canvas decal), and falls
+// back to the 2D cut-out sprites from /mascot/ drawn on a camera-facing plane (cylindrical billboard) with
+// pose switching.
 // Axes as in layout.js: x east, z south (toward the default camera), y up. Units: metres.
 //
 // The three-quarter sprite faces the viewer's LEFT in the image, so it is mirrored (scale.x = -1) to walk
@@ -264,17 +265,22 @@ async function createVrmPlayer({ group, renderer, vrmUrl }) {
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// SCULTA player: the anime hero from sculta/player.sculta. Named nodes, each with its origin at its joint:
-// player_body (hips), player_head (neck), player_arm_l/r (shoulders), player_leg_l/r (hip joints), and,
-// in newer builds, player_fore_l/r (elbows) and player_shin_l/r (knees). The model faces +z with its feet
-// on y = 0. Left/right are the character's own (left = +x). The face is a canvas decal made here.
+// SCULTA player: the semi-realistic mascot from sculta/player.sculta. Named nodes, each with its origin at its
+// joint: player_body (hips), player_head (neck), player_arm_l/r (shoulders), player_leg_l/r (hip joints), and
+// player_fore_l/r (elbows) and player_shin_l/r (knees). The model faces +z with its feet on y = 0. Left/right
+// are the character's own (left = +x). Materials are physically based (MeshStandardMaterial) with a strand
+// highlight on the hair, a little light bleeding through the skin past the terminator and a soft sheen on the
+// cloth; the face (eyes, brows, lip line, skin shading) is a lit canvas decal made here.
 
 const SCULTA_PARTS = ['player_body', 'player_head', 'player_arm_l', 'player_arm_r', 'player_leg_l', 'player_leg_r'];
 const SCULTA_OPTIONAL = ['player_fore_l', 'player_fore_r', 'player_shin_l', 'player_shin_r'];
 const SCULTA_WALK_STRIDE = 1.35; // metres per full cycle (two steps) at a walk
-const SCULTA_RUN_STRIDE = 2.1; // ... and at a run (WALK_SPEED in world.js is a jog of ~3.3 m/s)
-const SCULTA_LEG = 0.88; // hip-joint height: how far the hips drop when a straight leg swings out
+const SCULTA_RUN_STRIDE = 2.3; // ... and at a run (RUN_SPEED in world.js is ~5.4 m/s)
+const SCULTA_LEG = 0.88; // hip-joint height above the soles
+const SCULTA_THIGH = 0.41; // hip joint to knee
+const SCULTA_SHIN = 0.47; // knee to sole
 const BLINK_EVERY = 4; // seconds between blinks, on average
+const JUMP_KICK = 4.2; // m/s: a rise of the feet this sudden is a jump (stairs at a run stay below ~3.2)
 
 /** First node (closest to the root) whose name starts with `name`; GLTFLoader may sanitise or suffix names. */
 function findPart(root, name) {
@@ -285,190 +291,372 @@ function findPart(root, name) {
   return found;
 }
 
-// Face decal area in the head node's local space (metres; +y up from the neck joint, +z out of the face).
-// Eyes sit at y ≈ 0.137, brows ≈ 0.166, nose tip ≈ 0.103, mouth ≈ 0.074, chin ≈ 0.048 (sculta/player.sculta).
-const FACE = { x0: -0.085, x1: 0.085, y0: 0.035, y1: 0.205 };
-const FACE_PX = 256;
+// ------------------------------------------------------------------ materials
+/** Roughness by glTF material name (cloth is matte, leather and buttons have a soft shine). */
+const ROUGH = {
+  skin: 0.6,
+  hair: 0.45,
+  blazer: 0.9,
+  tee: 0.9,
+  trousers: 0.9,
+  crease: 0.9,
+  seam: 0.9,
+  lapel: 0.8,
+  shoe: 0.5,
+  sole: 0.6,
+  heel: 0.55,
+  button: 0.35,
+};
+const kindOfMat = (name) => {
+  const n = (name || '').toLowerCase();
+  if (n.startsWith('skin')) return 'skin';
+  if (n.startsWith('hair')) return 'hair';
+  if (/^(blazer|tee|trousers|crease|seam|lapel)/.test(n)) return 'cloth';
+  return 'plain';
+};
+
+// One extra term per directional light, added inside three's light loop (so it is shadowed like the rest):
+// hair gets two shifted Kajiya-Kay strand highlights (a white primary, a warm secondary) along the strands, which
+// run down the head and back over the crown; skin gets a red-shifted wrap past the terminator (the cheap look of
+// light scattering under the skin); cloth a faint sheen at grazing angles so black fabric keeps its form.
+const EXTRA_GLSL = {
+  hair: /* glsl */ `
+    uniform vec2 uHairSpec; uniform vec3 uHairTint; varying vec3 vHairT;
+    void extraDirect(const in IncidentLight dl, const in vec3 N, const in vec3 V, const in PhysicalMaterial m, inout ReflectedLight rl) {
+      vec3 L = dl.direction;
+      vec3 H = normalize(L + V);
+      vec3 T = normalize(vHairT);
+      float vis = smoothstep(-0.1, 0.35, dot(N, L));
+      float a = dot(normalize(T + N * 0.12), H);
+      float b = dot(normalize(T - N * 0.16), H);
+      float s1 = pow(max(1.0 - a * a, 0.0), 280.0);
+      float s2 = pow(max(1.0 - b * b, 0.0), 70.0);
+      rl.directSpecular += dl.color * vis * (s1 * uHairSpec.x + s2 * uHairSpec.y * uHairTint);
+    }`,
+  skin: /* glsl */ `
+    void extraDirect(const in IncidentLight dl, const in vec3 N, const in vec3 V, const in PhysicalMaterial m, inout ReflectedLight rl) {
+      float ndl = dot(N, dl.direction);
+      float scatter = max(saturate((ndl + 0.4) / 1.4) - saturate(ndl), 0.0);
+      rl.directDiffuse += dl.color * m.diffuseColor * RECIPROCAL_PI * scatter * vec3(0.62, 0.2, 0.12);
+    }`,
+  cloth: /* glsl */ `
+    void extraDirect(const in IncidentLight dl, const in vec3 N, const in vec3 V, const in PhysicalMaterial m, inout ReflectedLight rl) {
+      float rim = pow(1.0 - saturate(dot(N, V)), 4.0);
+      rl.directSpecular += dl.color * rim * saturate(dot(N, dl.direction) + 0.25) * 0.05;
+    }`,
+};
+
+let litChunk = null;
+/** lights_fragment_begin with extraDirect() called after each directional light's RE_Direct. */
+function lightsWithExtra() {
+  if (litChunk) return litChunk;
+  const src = THREE.ShaderChunk.lights_fragment_begin;
+  const at = src.indexOf('NUM_DIR_LIGHTS > 0');
+  const call = at < 0 ? -1 : src.indexOf('RE_Direct(', at);
+  const end = call < 0 ? -1 : src.indexOf(';', call);
+  litChunk =
+    end < 0
+      ? src
+      : `${src.slice(0, end + 1)}\n\t\textraDirect( directLight, geometryNormal, geometryViewDir, material, reflectedLight );${src.slice(end + 1)}`;
+  return litChunk;
+}
 
 /**
- * Draw the mascot's face on a 256×256 canvas mapped onto FACE: calm almond eyes (dark upper lash line, double
- * lid crease, dark grey-brown iris with one highlight), straight defined brows rising a little outward, a small
- * nose drawn as a shadow line with a tip, and a gentle closed smile. `closed` draws the blink frame.
+ * A MeshStandardMaterial for one of the model's materials, with the extra light term for its kind.
+ * @param {string} name glTF material name
+ * @param {THREE.Color} color
+ * @param {object} [extra] more MeshStandardMaterial parameters (map, transparent, ...)
+ */
+function pbrMaterial(name, color, extra = {}) {
+  const base = (name || '').toLowerCase().replace(/[^a-z].*$/, '');
+  const kind = kindOfMat(name);
+  const mat = new THREE.MeshStandardMaterial({
+    name,
+    color,
+    roughness: ROUGH[base] ?? 0.7,
+    metalness: 0,
+    ...extra,
+  });
+  mat.userData.keepMaterial = true;
+  if (!EXTRA_GLSL[kind]) return mat;
+  mat.onBeforeCompile = (shader) => {
+    if (kind === 'hair') {
+      shader.uniforms.uHairSpec = { value: new THREE.Vector2(0.06, 0.018) };
+      shader.uniforms.uHairTint = { value: new THREE.Color(0.75, 0.55, 0.42) };
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vHairT;')
+        .replace(
+          '#include <beginnormal_vertex>',
+          `#include <beginnormal_vertex>
+          // strands run down the head, and back over the crown (head space: +y up, +z front)
+          vec3 hairD = vec3(0.0, -0.857, -0.514);
+          vHairT = normalize(normalMatrix * (hairD - objectNormal * dot(hairD, objectNormal) + vec3(0.0, 0.0, -1e-3)));`,
+        );
+    }
+    if (kind === 'hair') {
+      // most of hair's shine runs along the strands (extraDirect); keep only a little of the round GGX lobe
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <lights_physical_fragment>',
+        '#include <lights_physical_fragment>\nmaterial.specularColor *= 0.3;\nmaterial.specularF90 = 0.3;',
+      );
+    }
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>\n${EXTRA_GLSL[kind]}`)
+      .replace('#include <lights_fragment_begin>', lightsWithExtra());
+  };
+  mat.customProgramCacheKey = () => `player-${kind}`;
+  return mat;
+}
+
+// ------------------------------------------------------------------ face decal
+// Face decal area in the head node's local space (metres; +y up from the neck joint, +z out of the face).
+// From sculta/player.sculta (the head is scaled x1.06 about the chin): eyes at y ≈ 0.156 (x ±0.033), brows
+// ≈ 0.180, nose tip ≈ 0.114, nostrils ≈ 0.105, lips 0.082..0.092 (mouth line 0.0866), chin ≈ 0.05.
+const FACE = { x0: -0.088, x1: 0.088, y0: 0.042, y1: 0.218 };
+const SKIN_SRGB = '#e7c5b2'; // the skin material's colour (linear 0.80, 0.56, 0.45) in sRGB
+
+/** Small deterministic random numbers for the brow hairs. */
+function seeded(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+/**
+ * Draw the mascot's face on a square canvas mapped onto FACE, in a natural, lightly stylised way: almond eyes
+ * of real size with a brown iris, pupil, limbal ring and catch-light, lid crease, upper lash line and a soft
+ * lower lid; soft socket and under-eye shading; brows built from a soft base and short hair strokes; nostrils
+ * and soft shading beside the bridge (the nose itself is modelled); a closed mouth with a lip tint, a calm line
+ * lifting a touch at the corners and a shade under the lower lip; warm cheeks. `closed` draws the blink frame.
  * @param {boolean} closed
+ * @param {number} [px=512] canvas size
  * @returns {HTMLCanvasElement}
  */
-function drawFace(closed) {
+export function drawFace(closed, px = 512) {
   const canvas = document.createElement('canvas');
-  canvas.width = FACE_PX;
-  canvas.height = FACE_PX;
+  canvas.width = px;
+  canvas.height = px;
   const ctx = canvas.getContext('2d');
-  const X = (m) => ((m - FACE.x0) / (FACE.x1 - FACE.x0)) * FACE_PX;
-  const Y = (m) => ((FACE.y1 - m) / (FACE.y1 - FACE.y0)) * FACE_PX;
-  const PX = FACE_PX / (FACE.x1 - FACE.x0); // canvas px per metre
-  const LASH = '#16131a';
-  const W = 0.045 * PX; // eye width
-  const H = 0.0195 * PX; // eye height
+  const PX = px / (FACE.x1 - FACE.x0); // canvas px per metre
+  const X = (m) => (m - FACE.x0) * PX;
+  const Y = (m) => (FACE.y1 - m) * PX;
+  const L = (m) => m * PX; // a length
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
+  const soft = (r, x, y, rx, ry, color, alpha) => {
+    // a soft elliptical shade: radial gradient from color at alpha to transparent
+    ctx.save();
+    ctx.translate(X(x), Y(y));
+    ctx.scale(L(rx), L(ry));
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+    g.addColorStop(0, `rgba(${color},${alpha})`);
+    g.addColorStop(r, `rgba(${color},${alpha * 0.55})`);
+    g.addColorStop(1, `rgba(${color},0)`);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, 1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  };
 
-  // side: -1 = the eye on the canvas' left (his right eye), +1 = his left eye; the outer corner points to `side`
+  // skin shading first: warm cheeks, eye sockets, the sides of the bridge, under the nose and the lower lip
+  for (const s of [-1, 1]) {
+    soft(0.4, s * 0.047, 0.121, 0.026, 0.02, '214,112,100', 0.16);
+    soft(0.5, s * 0.034, 0.161, 0.026, 0.017, '128,82,74', 0.16);
+    soft(0.5, s * 0.033, 0.146, 0.02, 0.007, '128,86,84', 0.09);
+    soft(0.5, s * 0.011, 0.136, 0.006, 0.02, '140,92,80', 0.12);
+  }
+  soft(0.5, 0, 0.101, 0.012, 0.004, '130,82,72', 0.18);
+  soft(0.5, 0, 0.0782, 0.014, 0.0035, '130,82,74', 0.15);
+  soft(0.6, 0, 0.0955, 0.004, 0.0055, '150,100,90', 0.07); // philtrum
+
+  // eyes; side -1 = the eye on the canvas' left (his right eye), +1 = his left eye; the outer corner points to `side`
+  const W = L(0.031);
+  const H = L(0.0115);
   const eye = (side) => {
-    const cx = X(side * 0.036);
-    const cy = Y(0.137);
+    const cx = X(side * 0.033);
+    const cy = Y(0.156);
     const p = (dx, dy) => [cx + side * dx * W, cy + dy * H];
-    const inner = p(-0.5, 0.12);
+    const inner = p(-0.5, 0.06);
     const outer = p(0.5, -0.1);
-    // almond: the upper lid peaks a little past the middle, the lower lid is flatter
     const upper = (c) => {
       c.moveTo(...inner);
-      c.bezierCurveTo(...p(-0.3, -0.5), ...p(0.22, -0.62), ...outer);
+      c.bezierCurveTo(...p(-0.26, -0.6), ...p(0.22, -0.66), ...outer);
     };
-    const lower = (c) => c.bezierCurveTo(...p(0.3, 0.42), ...p(-0.22, 0.5), ...inner);
+    const lower = (c) => c.bezierCurveTo(...p(0.26, 0.5), ...p(-0.22, 0.52), ...inner);
+    // lid crease and the slightly darker lid skin above the lash line
+    ctx.strokeStyle = 'rgba(120, 78, 68, 0.42)';
+    ctx.lineWidth = L(0.0005);
+    ctx.beginPath();
+    ctx.moveTo(...p(-0.34, -0.66));
+    ctx.bezierCurveTo(...p(-0.1, -1.18), ...p(0.32, -1.12), ...p(0.56, -0.48));
+    ctx.stroke();
     if (closed) {
-      ctx.strokeStyle = LASH;
-      ctx.lineWidth = 3.6;
+      ctx.fillStyle = SKIN_SRGB;
       ctx.beginPath();
-      ctx.moveTo(...p(-0.5, 0.1));
-      ctx.quadraticCurveTo(...p(0.0, 0.42), ...p(0.52, 0.0));
-      ctx.stroke();
-      ctx.lineWidth = 1.2;
-      ctx.strokeStyle = 'rgba(120, 78, 66, 0.6)';
+      upper(ctx);
+      lower(ctx);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(40, 26, 24, 0.9)';
+      ctx.lineWidth = L(0.0009);
       ctx.beginPath();
-      ctx.moveTo(...p(-0.3, -0.35));
-      ctx.quadraticCurveTo(...p(0.1, -0.6), ...p(0.42, -0.36));
+      ctx.moveTo(...p(-0.5, 0.08));
+      ctx.bezierCurveTo(...p(-0.2, 0.42), ...p(0.22, 0.4), ...p(0.52, -0.04));
       ctx.stroke();
       return;
     }
-    // white of the eye, then the iris clipped to it (the lids cover its top and bottom)
+    // the white of the eye (shaded toward the corners and under the upper lid), then the iris clipped to it
     ctx.save();
     ctx.beginPath();
     upper(ctx);
     lower(ctx);
     ctx.closePath();
-    ctx.fillStyle = '#f7f5f2';
+    const sg = ctx.createRadialGradient(cx, cy, 0, cx, cy, W * 0.55);
+    sg.addColorStop(0, '#e8e0da');
+    sg.addColorStop(0.7, '#d8cac2');
+    sg.addColorStop(1, '#bfa196');
+    ctx.fillStyle = sg;
     ctx.fill();
     ctx.clip();
-    const ix = cx + side * 0.02 * W;
-    const iy = cy + 0.04 * H;
-    const ir = 0.3 * W;
-    const g = ctx.createLinearGradient(0, iy - ir, 0, iy + ir);
-    g.addColorStop(0, '#1e1a19');
-    g.addColorStop(0.55, '#3d3532');
-    g.addColorStop(1, '#6e625b');
-    ctx.fillStyle = g;
+    const ix = cx + side * 0.03 * W;
+    const iy = cy + 0.02 * H;
+    const ir = L(0.0058);
+    const ig = ctx.createRadialGradient(ix, iy, ir * 0.15, ix, iy, ir);
+    ig.addColorStop(0, '#6e4a33');
+    ig.addColorStop(0.55, '#4b3121');
+    ig.addColorStop(0.88, '#2e1e16');
+    ig.addColorStop(1, '#1a110d');
+    ctx.fillStyle = ig;
     ctx.beginPath();
     ctx.arc(ix, iy, ir, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = '#141011';
-    ctx.lineWidth = 1.3;
-    ctx.stroke();
-    ctx.fillStyle = '#0e0b0b';
+    // a few lighter fibres in the iris
+    ctx.strokeStyle = 'rgba(160, 120, 84, 0.22)';
+    ctx.lineWidth = L(0.00025);
+    for (let k = 0; k < 14; k++) {
+      const a = (k / 14) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(ix + Math.cos(a) * ir * 0.42, iy + Math.sin(a) * ir * 0.42);
+      ctx.lineTo(ix + Math.cos(a) * ir * 0.85, iy + Math.sin(a) * ir * 0.85);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#0b0807';
     ctx.beginPath();
-    ctx.arc(ix, iy, 0.12 * W, 0, Math.PI * 2);
+    ctx.arc(ix, iy, L(0.0023), 0, Math.PI * 2);
     ctx.fill();
-    // shadow of the upper lid on the eyeball
-    ctx.fillStyle = 'rgba(60, 50, 60, 0.3)';
+    // the upper lid's shadow on the eyeball
+    const lg = ctx.createLinearGradient(0, cy - H * 0.62, 0, cy - H * 0.05);
+    lg.addColorStop(0, 'rgba(50, 32, 30, 0.55)');
+    lg.addColorStop(1, 'rgba(50, 32, 30, 0)');
+    ctx.fillStyle = lg;
+    ctx.fillRect(cx - W, cy - H, W * 2, H);
+    // catch-light
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
     ctx.beginPath();
-    ctx.ellipse(cx, cy - 0.62 * H, 0.62 * W, 0.42 * H, 0, 0, Math.PI * 2);
+    ctx.ellipse(ix - side * ir * 0.32, iy - ir * 0.38, L(0.0011), L(0.0009), 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(ix - side * 0.1 * W, iy - 0.28 * H, 0.06 * W, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalAlpha = 0.7;
-    ctx.beginPath();
-    ctx.arc(ix + side * 0.12 * W, iy + 0.3 * H, 0.03 * W, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalAlpha = 1;
     ctx.restore();
-    // upper lash line: heavier toward the outer corner, with a short flick
-    ctx.strokeStyle = LASH;
-    ctx.lineWidth = 3.4;
+    // upper lash line, heavier toward the outer corner
+    ctx.strokeStyle = '#211716';
+    ctx.lineWidth = L(0.0011);
     ctx.beginPath();
     upper(ctx);
     ctx.stroke();
-    ctx.fillStyle = LASH;
+    ctx.lineWidth = L(0.0016);
+    ctx.strokeStyle = 'rgba(33, 23, 22, 0.7)';
     ctx.beginPath();
-    ctx.moveTo(...p(0.12, -0.6));
-    ctx.quadraticCurveTo(...p(0.45, -0.45), ...p(0.6, -0.2));
-    ctx.lineTo(...p(0.47, -0.02));
-    ctx.quadraticCurveTo(...p(0.36, -0.32), ...p(0.1, -0.46));
-    ctx.closePath();
-    ctx.fill();
-    // lower lid: a light line over the outer two thirds
-    ctx.lineWidth = 1.2;
-    ctx.strokeStyle = 'rgba(70, 48, 44, 0.75)';
-    ctx.beginPath();
-    ctx.moveTo(...p(0.46, 0.02));
-    ctx.bezierCurveTo(...p(0.3, 0.42), ...p(-0.05, 0.5), ...p(-0.25, 0.44));
+    ctx.moveTo(...p(0.1, -0.6));
+    ctx.bezierCurveTo(...p(0.3, -0.56), ...p(0.44, -0.36), ...p(0.54, -0.14));
     ctx.stroke();
-    // double-lid crease
-    ctx.lineWidth = 1.1;
-    ctx.strokeStyle = 'rgba(122, 80, 66, 0.6)';
+    // lower lid: a soft line and a light rim
+    ctx.strokeStyle = 'rgba(110, 72, 66, 0.45)';
+    ctx.lineWidth = L(0.0005);
     ctx.beginPath();
-    ctx.moveTo(...p(-0.24, -0.72));
-    ctx.bezierCurveTo(...p(0.0, -0.98), ...p(0.32, -0.9), ...p(0.5, -0.5));
+    ctx.moveTo(...p(0.48, -0.06));
+    ctx.bezierCurveTo(...p(0.26, 0.56), ...p(-0.22, 0.58), ...p(-0.44, 0.14));
     ctx.stroke();
   };
   eye(-1);
   eye(1);
 
-  // brows: straight and defined, rising a little toward the outer end, which tapers
-  ctx.fillStyle = '#1a1a22';
+  // brows: a soft base, then short hairs growing up at the inner end and outward along the rest
+  const rnd = seeded(7);
   for (const side of [-1, 1]) {
     const bx = (m) => X(side * m);
+    ctx.save();
+    ctx.filter = `blur(${Math.max(0.5, L(0.0004)).toFixed(2)}px)`;
+    ctx.fillStyle = 'rgba(30, 23, 21, 0.8)';
     ctx.beginPath();
-    ctx.moveTo(bx(0.013), Y(0.1655));
-    ctx.lineTo(bx(0.014), Y(0.1610));
-    ctx.quadraticCurveTo(bx(0.040), Y(0.1655), bx(0.064), Y(0.1680));
-    ctx.quadraticCurveTo(bx(0.045), Y(0.1735), bx(0.016), Y(0.1680));
+    ctx.moveTo(bx(0.011), Y(0.1748));
+    ctx.quadraticCurveTo(bx(0.009), Y(0.1815), bx(0.014), Y(0.1832));
+    ctx.quadraticCurveTo(bx(0.036), Y(0.1872), bx(0.057), Y(0.1808));
+    ctx.quadraticCurveTo(bx(0.041), Y(0.1802), bx(0.030), Y(0.1785));
+    ctx.quadraticCurveTo(bx(0.018), Y(0.1762), bx(0.011), Y(0.1748));
     ctx.closePath();
     ctx.fill();
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(24, 18, 16, 0.38)';
+    ctx.lineWidth = L(0.0003);
+    for (let k = 0; k < 40; k++) {
+      const u = rnd();
+      const m = 0.012 + u * 0.042;
+      const top = 0.1828 + Math.sin(Math.min(1, u * 1.4) * Math.PI * 0.75) * 0.0035 - Math.max(0, u - 0.7) * 0.012;
+      const bot = 0.1762 + u * 0.004;
+      const yy = bot + (top - bot) * rnd();
+      const ang = u < 0.18 ? 1.25 : 0.32 - u * 0.25; // up at the head, then flatter toward the tail
+      const len = 0.0028 + rnd() * 0.0018;
+      ctx.beginPath();
+      ctx.moveTo(bx(m), Y(yy));
+      ctx.lineTo(bx(m + Math.cos(ang) * len), Y(yy + Math.sin(ang) * len));
+      ctx.stroke();
+    }
   }
 
-  // nose: a soft shadow down his left side of the bridge, then a small tip and nostril tick
-  const ng = ctx.createLinearGradient(X(0.0), 0, X(0.012), 0);
-  ng.addColorStop(0, 'rgba(196, 136, 116, 0.0)');
-  ng.addColorStop(1, 'rgba(196, 136, 116, 0.35)');
-  ctx.fillStyle = ng;
+  // nostrils under the modelled tip
+  ctx.save();
+  ctx.filter = `blur(${Math.max(0.5, L(0.0004)).toFixed(2)}px)`;
+  ctx.fillStyle = 'rgba(86, 46, 42, 0.75)';
+  for (const s of [-1, 1]) {
+    ctx.beginPath();
+    ctx.ellipse(X(s * 0.0066), Y(0.1048), L(0.0031), L(0.0014), s * 0.35, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // lips: a soft tint over both lips, then the mouth line with its corners lifting a touch
+  ctx.save();
+  ctx.filter = `blur(${Math.max(0.6, L(0.0006)).toFixed(2)}px)`;
+  ctx.fillStyle = 'rgba(186, 104, 96, 0.36)';
   ctx.beginPath();
-  ctx.moveTo(X(0.004), Y(0.132));
-  ctx.lineTo(X(0.010), Y(0.112));
-  ctx.lineTo(X(0.008), Y(0.102));
-  ctx.lineTo(X(0.001), Y(0.104));
+  ctx.moveTo(X(-0.0188), Y(0.0872));
+  ctx.quadraticCurveTo(X(-0.010), Y(0.0915), X(-0.003), Y(0.0912));
+  ctx.quadraticCurveTo(X(0.0), Y(0.0905), X(0.003), Y(0.0912));
+  ctx.quadraticCurveTo(X(0.010), Y(0.0915), X(0.0188), Y(0.0872));
+  ctx.quadraticCurveTo(X(0.010), Y(0.0792), X(0.0), Y(0.0790));
+  ctx.quadraticCurveTo(X(-0.010), Y(0.0792), X(-0.0188), Y(0.0872));
   ctx.closePath();
   ctx.fill();
-  ctx.strokeStyle = '#b77c69';
-  ctx.lineWidth = 1.6;
+  ctx.restore();
+  ctx.strokeStyle = 'rgba(98, 50, 48, 0.85)';
+  ctx.lineWidth = L(0.0007);
   ctx.beginPath();
-  ctx.moveTo(X(0.006), Y(0.124));
-  ctx.quadraticCurveTo(X(0.009), Y(0.110), X(0.007), Y(0.103));
-  ctx.quadraticCurveTo(X(0.002), Y(0.0995), X(-0.004), Y(0.1015));
+  ctx.moveTo(X(-0.0185), Y(0.0874));
+  ctx.bezierCurveTo(X(-0.008), Y(0.0862), X(0.008), Y(0.0862), X(0.0185), Y(0.0874));
   ctx.stroke();
-
-  // mouth: a gentle closed smile, corners lifted, a faint lower-lip shade
-  ctx.strokeStyle = '#8a4c44';
-  ctx.lineWidth = 2.1;
-  ctx.beginPath();
-  ctx.moveTo(X(-0.0175), Y(0.0765));
-  ctx.quadraticCurveTo(X(0.0), Y(0.0705), X(0.0175), Y(0.0765));
-  ctx.stroke();
-  ctx.strokeStyle = 'rgba(176, 112, 98, 0.45)';
-  ctx.lineWidth = 1.4;
-  ctx.beginPath();
-  ctx.moveTo(X(-0.007), Y(0.0655));
-  ctx.quadraticCurveTo(X(0.0), Y(0.0635), X(0.007), Y(0.0655));
-  ctx.stroke();
+  for (const s of [-1, 1]) soft(0.4, s * 0.0188, 0.0872, 0.0016, 0.0014, '90,48,46', 0.4);
   return canvas;
 }
 
 /**
  * Face decal: a grid over FACE, each vertex dropped onto the head's skin by a ray along -z (head space) and
- * lifted 2.5 mm off it, so the drawn face hugs the narrow face shape. Unlit MeshBasicMaterial (the world
- * leaves those alone), drawn after the opaque head with a polygon offset so it never z-fights.
+ * lifted 1.5 mm off it, so the drawn face hugs the modelled face. Lit like the skin (the same material kind),
+ * drawn after the opaque head with a polygon offset so it never z-fights.
  * @param {THREE.Object3D} head the player_head node, world matrices up to date
  */
-function makeFaceDecal(head, renderer) {
+function makeFaceDecal(head, renderer, px) {
   const skin = [];
   const all = [];
   head.traverse((o) => {
@@ -480,7 +668,7 @@ function makeFaceDecal(head, renderer) {
   const targets = skin.length ? skin : all;
   const w = FACE.x1 - FACE.x0;
   const h = FACE.y1 - FACE.y0;
-  const geo = new THREE.PlaneGeometry(w, h, 24, 24);
+  const geo = new THREE.PlaneGeometry(w, h, 44, 44);
   geo.translate((FACE.x0 + FACE.x1) / 2, (FACE.y0 + FACE.y1) / 2, 0);
   const pos = geo.getAttribute('position');
   const ray = new THREE.Raycaster();
@@ -495,7 +683,7 @@ function makeFaceDecal(head, renderer) {
     const hit = ray.intersectObjects(targets, false)[0];
     if (hit) {
       head.worldToLocal(hit.point);
-      pos.setZ(i, hit.point.z + 0.0025);
+      pos.setZ(i, hit.point.z + 0.0015);
     } else {
       pos.setZ(i, 0); // off the face: tucked inside the head, and transparent there anyway
     }
@@ -506,17 +694,18 @@ function makeFaceDecal(head, renderer) {
 
   const maxAniso = renderer?.capabilities?.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 1;
   const makeTex = (closed) => {
-    const tex = new THREE.CanvasTexture(drawFace(closed));
+    const tex = new THREE.CanvasTexture(drawFace(closed, px));
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = Math.min(4, maxAniso);
     return tex;
   };
   const open = makeTex(false);
   const shut = makeTex(true);
-  const mat = new THREE.MeshBasicMaterial({
+  const mat = pbrMaterial('skin_face', new THREE.Color(1, 1, 1), {
     map: open,
     transparent: true,
     depthWrite: false,
+    roughness: 0.55,
     polygonOffset: true,
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -2,
@@ -525,7 +714,8 @@ function makeFaceDecal(head, renderer) {
   mesh.name = 'player-face';
   mesh.renderOrder = 2;
   mesh.castShadow = false;
-  mesh.receiveShadow = false;
+  mesh.receiveShadow = true;
+  mesh.userData.art = true; // keep this material (world.js restyles meshes it hasn't marked)
   mesh.raycast = () => {};
   head.add(mesh);
 
@@ -559,7 +749,7 @@ function makeFaceDecal(head, renderer) {
   };
 }
 
-async function createScultaPlayer({ group, renderer, scultaUrl }) {
+async function createScultaPlayer({ group, renderer, scultaUrl, lowRes }) {
   const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([
     import('three/addons/loaders/GLTFLoader.js'),
     import('three/addons/libs/meshopt_decoder.module.js'),
@@ -596,18 +786,26 @@ async function createScultaPlayer({ group, renderer, scultaUrl }) {
   body.attach(armL);
   body.attach(armR);
 
+  // physically based materials, one per glTF material (shared by the meshes that use it)
+  const made = new Map();
   model.traverse((o) => {
     if (!o.isMesh) return;
-    o.castShadow = true;
-    o.receiveShadow = false;
-    // The hair shine is a thin band just over the hair: give it its own lit toon material, so the world
-    // (which converts MeshStandard materials and outlines them) leaves it alone; an outline would swallow it.
-    if (/^hair_hi/i.test(o.material?.name || '')) {
-      const shine = new THREE.MeshToonMaterial({ color: o.material.color, name: o.material.name });
-      o.material.dispose();
-      o.material = shine;
-      o.castShadow = false;
+    const src = o.material;
+    // an older build's painted shine band over the hair has no place in this look
+    if (/^hair_hi/i.test(src?.name || '')) {
+      o.visible = false;
+      return;
     }
+    let mat = made.get(src);
+    if (!mat) {
+      mat = pbrMaterial(src?.name || '', src?.color ? src.color.clone() : new THREE.Color(0.5, 0.5, 0.5));
+      made.set(src, mat);
+      src?.dispose?.();
+    }
+    o.material = mat;
+    o.castShadow = true;
+    o.receiveShadow = true;
+    o.userData.art = true; // keep these materials (world.js restyles meshes it hasn't marked)
   });
 
   const holder = new THREE.Group(); // yaw + bob
@@ -621,7 +819,7 @@ async function createScultaPlayer({ group, renderer, scultaUrl }) {
 
   let face = null;
   try {
-    face = makeFaceDecal(head, renderer);
+    face = makeFaceDecal(head, renderer, lowRes ? 320 : 512);
   } catch (err) {
     console.warn('[village] player face decal failed:', err);
   }
@@ -644,63 +842,111 @@ async function createScultaPlayer({ group, renderer, scultaUrl }) {
   let walk = 0; // 0 idle .. 1 moving, smoothed
   let run = 0; // 0 walk .. 1 run, smoothed
   let yaw = 0;
+  // jumps: from the feet state when world.js passes it, else read off the group's own height
+  let lastY = null;
+  let lastVy = 0;
+  let still = 0; // frames the feet kept their height
+  let airborne = false;
+  let airT = 0;
+  let air = 0; // 0 grounded .. 1 tucked, smoothed
+  let rise = 0; // +1 going up .. -1 coming down
+  let land = 0; // landing dip, decays
 
   return {
     kind: 'sculta',
-    update(dt, velocity) {
+    update(dt, velocity, _camera, feet) {
       t += dt;
       const vx = velocity ? velocity.x : 0;
       const vz = velocity ? velocity.z : 0;
       const speed = Math.hypot(vx, vz) || 0;
       walk += (Math.min(1, speed / 1.2) - walk) * Math.min(1, dt * 8);
-      run += (Math.min(1, Math.max(0, (speed - 1.5) / 1.5)) - run) * Math.min(1, dt * 6);
-      if (speed > MOVING_SPEED) {
+      run += (Math.min(1, Math.max(0, (speed - 2.6) / 2.2)) - run) * Math.min(1, dt * 6);
+
+      // airborne?
+      const y = group.position.y;
+      const vy = lastY === null || dt <= 0 ? 0 : (y - lastY) / dt;
+      lastY = y;
+      let nowAir;
+      let vyNow = vy;
+      if (feet && typeof feet.air === 'boolean') {
+        nowAir = feet.air;
+        vyNow = Number.isFinite(feet.vy) ? feet.vy : vy;
+      } else {
+        nowAir = airborne;
+        still = Math.abs(vy) < 0.3 ? still + 1 : 0;
+        if (!airborne && (vy - lastVy > JUMP_KICK || vy < -3.5)) nowAir = true;
+        // landed: the fall stopped short, or the feet have kept still for a few frames (the apex never does)
+        else if (airborne && (airT > 2.5 || (airT > 0.1 && vy - lastVy > 2.5) || still > 3)) nowAir = false;
+      }
+      lastVy = vy;
+      if (airborne && !nowAir) land = 1;
+      airborne = nowAir;
+      airT = airborne ? airT + dt : 0;
+      air += ((airborne ? 1 : 0) - air) * Math.min(1, dt * (airborne ? 14 : 18));
+      rise += (Math.max(-1, Math.min(1, vyNow / 4)) - rise) * Math.min(1, dt * 10);
+      land = Math.max(0, land - dt * 5.5);
+      const ground = 1 - air;
+
+      if (speed > MOVING_SPEED && !airborne) {
         const stride = SCULTA_WALK_STRIDE + (SCULTA_RUN_STRIDE - SCULTA_WALK_STRIDE) * run;
         phase += (dt * speed * Math.PI * 2) / stride;
-        yaw = lerpAngle(yaw, yawFromDir(vx, vz), dt * 10);
-      } else {
+      } else if (!airborne) {
         phase += dt * walk * 4; // let the limbs settle instead of freezing mid-stride
       }
+      if (speed > MOVING_SPEED) yaw = lerpAngle(yaw, yawFromDir(vx, vz), dt * 10);
       holder.rotation.y = yaw;
 
       // +x rotation swings a hanging limb backward (toward -z). Left leg forward while sin(phase) > 0.
       const s = Math.sin(phase);
-      const idle = 1 - walk;
+      const idle = (1 - walk) * ground;
       const breath = Math.sin(t * 2.1) * idle;
-      const legA = walk * (0.42 + 0.3 * run);
-      legL.rotation.x = rest.legL.rot.x - s * legA;
-      legR.rotation.x = rest.legR.rot.x + s * legA;
+      const legA = walk * (0.42 + 0.38 * run) * ground;
+      // tuck: thighs up, knees folded (the leading leg higher), easing open toward the ground on the way down
+      const tuck = air * (0.75 + 0.25 * Math.max(0, rise));
+      const lead = s >= 0 ? 1 : -1;
+      legL.rotation.x = rest.legL.rot.x - s * legA - tuck * (lead > 0 ? 1.1 : 0.7) - land * 0.35;
+      legR.rotation.x = rest.legR.rot.x + s * legA - tuck * (lead > 0 ? 0.7 : 1.1) - land * 0.35;
       // knees fold while the leg swings through (most just after push-off), much deeper at a run
-      const kneeMax = 0.55 + 0.8 * run;
+      const kneeMax = 0.55 + 0.95 * run;
       const swing = (ph) => Math.max(0, Math.cos(ph + 0.3)) ** 1.4;
-      if (shinL) shinL.rotation.x = rest.shinL.rot.x + walk * (0.06 + kneeMax * swing(phase));
-      if (shinR) shinR.rotation.x = rest.shinR.rot.x + walk * (0.06 + kneeMax * swing(phase + Math.PI));
+      const knee = (ph) => walk * ground * (0.06 + kneeMax * swing(ph));
+      if (shinL) shinL.rotation.x = rest.shinL.rot.x + knee(phase) + tuck * 1.55 + land * 0.7;
+      if (shinR) shinR.rotation.x = rest.shinR.rot.x + knee(phase + Math.PI) + tuck * 1.4 + land * 0.7;
 
-      // arms swing against the legs; elbows bend into a pumping run
-      const armA = walk * (0.32 + 0.38 * run);
-      armL.rotation.x = rest.armL.rot.x + s * armA;
-      armR.rotation.x = rest.armR.rot.x - s * armA;
-      armL.rotation.z = rest.armL.rot.z + 0.035 + breath * 0.012 + walk * run * 0.1;
-      armR.rotation.z = rest.armR.rot.z - 0.035 - breath * 0.012 - walk * run * 0.1;
-      const elbow = 0.12 + walk * (0.18 + 0.85 * run);
-      const pump = walk * (0.15 + 0.3 * run);
+      // arms swing against the legs; elbows bend into a pumping run; up and out for balance in the air
+      const armA = walk * (0.32 + 0.5 * run) * ground;
+      armL.rotation.x = rest.armL.rot.x + s * armA - air * (0.55 + 0.35 * Math.max(0, rise));
+      armR.rotation.x = rest.armR.rot.x - s * armA - air * (0.45 + 0.35 * Math.max(0, rise));
+      armL.rotation.z = rest.armL.rot.z + 0.035 + breath * 0.012 + walk * run * 0.1 + air * 0.35;
+      armR.rotation.z = rest.armR.rot.z - 0.035 - breath * 0.012 - walk * run * 0.1 - air * 0.35;
+      const elbow = 0.12 + walk * ground * (0.18 + 1.05 * run) + air * 0.7;
+      const pump = walk * ground * (0.15 + 0.35 * run);
       if (foreL) foreL.rotation.x = rest.foreL.rot.x - elbow - pump * Math.max(0, -s);
       if (foreR) foreR.rotation.x = rest.foreR.rot.x - elbow - pump * Math.max(0, s);
 
-      // hips drop as a straight leg swings out (the natural walk bob); a run adds a little flight
-      holder.position.y =
-        -SCULTA_LEG * (1 - Math.cos(legA * s)) * (1 - 0.5 * run) + walk * run * 0.045 * Math.abs(s);
+      // on the ground the hips sit so the lower sole touches it (from the thigh and shin angles: the walk bob,
+      // the run's crouch, the knees giving on landing), plus a little flight at a run; in the air they ride the
+      // jump arc and the tucked feet hang where the legs put them
+      const reach = (thigh, shin) => {
+        const th = thigh.rotation.x + (shin ? shin.rotation.x : 0); // the shoe's pitch (+ = toe down)
+        const c = Math.cos(th);
+        const sn = Math.sin(th);
+        const s2 = SCULTA_SHIN - 0.02; // the sole's ends sit a little higher than its middle
+        return SCULTA_THIGH * Math.cos(thigh.rotation.x) + Math.max(SCULTA_SHIN * c, s2 * c + 0.17 * sn, s2 * c - 0.08 * sn);
+      };
+      const lowest = Math.max(reach(legL, shinL), reach(legR, shinR));
+      holder.position.y = (lowest - SCULTA_LEG) * ground + walk * run * ground * 0.05 * Math.abs(s);
 
       // lean into the move, counter-twist the torso, sway a touch at a walk; idle breathing and weight shift
-      const lean = walk * (0.05 + 0.15 * run);
+      const lean = walk * ground * (0.05 + 0.17 * run) + air * 0.12 + land * 0.12;
       body.rotation.x = rest.body.rot.x + lean + breath * 0.008;
-      body.rotation.y = rest.body.rot.y - s * walk * (0.07 + 0.05 * run);
-      body.rotation.z = rest.body.rot.z + s * walk * 0.025 * (1 - run) + Math.sin(t * 0.7) * 0.012 * idle;
+      body.rotation.y = rest.body.rot.y - s * walk * ground * (0.07 + 0.06 * run);
+      body.rotation.z = rest.body.rot.z + s * walk * ground * 0.025 * (1 - run) + Math.sin(t * 0.7) * 0.012 * idle;
       body.scale.y = rest.body.scale.y * (1 + breath * 0.006);
 
       // head: keeps looking ahead through the lean; slow look-around when idle
       head.rotation.x = rest.head.rot.x - lean * 0.7 + Math.sin(t * 0.9) * 0.02 * idle;
-      head.rotation.y = rest.head.rot.y + Math.sin(t * 0.55) * 0.14 * idle + s * walk * 0.05;
+      head.rotation.y = rest.head.rot.y + Math.sin(t * 0.55) * 0.14 * idle + s * walk * ground * 0.05;
       head.rotation.z = rest.head.rot.z + Math.sin(t * 0.4 + 1.3) * 0.035 * idle;
 
       face?.update(dt);
@@ -709,12 +955,9 @@ async function createScultaPlayer({ group, renderer, scultaUrl }) {
       face?.dispose();
       group.remove(holder);
       model.traverse((o) => {
-        if (o.isMesh) {
-          o.geometry?.dispose();
-          const mats = Array.isArray(o.material) ? o.material : [o.material];
-          for (const m of mats) m?.dispose?.();
-        }
+        if (o.isMesh) o.geometry?.dispose();
       });
+      for (const m of made.values()) m.dispose();
     },
   };
 }
@@ -836,14 +1079,16 @@ function createPlaceholderPlayer({ group }) {
  * @property {THREE.Group} object3d group at the player's feet; already added to `scene`. Move it to move the
  *   player (position.x / position.z); keep its rotation at zero, facing is handled inside.
  * @property {'vrm' | 'sculta' | 'sprite'} kind which body loaded
- * @property {(dt: number, velocity: THREE.Vector3, camera: THREE.Camera) => void} update call once per
- *   frame with the frame time in seconds and the world velocity in m/s (y ignored)
+ * @property {(dt: number, velocity: THREE.Vector3, camera: THREE.Camera, feet?: {air: boolean, vy: number}) => void}
+ *   update call once per frame with the frame time in seconds and the world velocity in m/s (y ignored);
+ *   `feet` (optional: world.js's feet state) says when the player is airborne for the jump tuck, otherwise
+ *   the SCULTA body reads jumps off the rise and fall of `object3d`
  * @property {() => void} dispose removes the player from the scene and frees its GPU resources
  */
 
 /**
  * Create the village player. Uses `vrmUrl` when the file exists (HEAD answers 200), otherwise the SCULTA
- * anime model at `scultaUrl` (same check), otherwise the 2D mascot sprites. Never throws: on any failure it
+ * model at `scultaUrl` (same check), otherwise the 2D mascot sprites. Never throws: on any failure it
  * falls back to the next body, ending with a plain capsule.
  * @param {object} opts
  * @param {THREE.Scene} opts.scene scene to add the player to
@@ -881,7 +1126,7 @@ export async function createPlayer({
   }
   if (!impl && scultaUrl && (await vrmAvailable(scultaUrl))) {
     try {
-      impl = await createScultaPlayer({ group, renderer, scultaUrl });
+      impl = await createScultaPlayer({ group, renderer, scultaUrl, lowRes });
     } catch (err) {
       console.warn('[village] SCULTA player failed, using sprites:', err);
       impl = null;
@@ -901,10 +1146,10 @@ export async function createPlayer({
   return {
     object3d: group,
     kind: impl.kind,
-    update(dt, velocity, camera) {
+    update(dt, velocity, camera, feet) {
       if (disposed) return;
       try {
-        impl.update(Math.min(dt, 0.1), velocity, camera);
+        impl.update(Math.min(dt, 0.1), velocity, camera, feet);
       } catch (err) {
         console.warn('[village] player update failed:', err);
       }

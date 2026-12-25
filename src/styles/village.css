@@ -542,3 +542,40 @@ html.village-playing body {
   font-weight: 600;
   letter-spacing: 0.01em;
 }
+
+/* sound toggle: a speaker icon with its label; on narrow screens the label is kept for screen readers only */
+.village-sound-icon {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  fill: currentColor;
+}
+
+.village-sound-waves {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+}
+
+.village-sound[aria-pressed='false'] {
+  color: var(--ink-muted);
+}
+
+@media (max-width: 560px) {
+  .village-sound {
+    min-width: 44px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .village-sound-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

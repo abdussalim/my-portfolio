@@ -1,18 +1,20 @@
-// Grass field: instanced, wind-swept blades on the flat grass of the terraces, one draw call.
+// Grass field: instanced, wind-swept tufts of thin blades on the flat grass of the terraces, one draw call.
 //
 // Placement (CPU, once): candidates are scattered over every flat, solid cell of the height field, kept with a
 // clumpy noise density (thick tufts, thin turf, a few bare spots), and dropped where they would stand on the
 // void, a cliff lip or terrace wall, a path or stair, water, the village square or inside an obstacle. Blades
-// grow taller at the foot of terrace walls, round tree bases and rocks, by water and along the rim, and short
-// at path edges. Little flower heads (white, yellow, pink, lilac) gather in a few drifts.
+// grow taller and lusher (darker, richer green) at the foot of terrace walls, round tree bases and rocks, by
+// water and along the rim, and short at path edges. A few flowers (white, yellow, pink, lilac) gather in
+// drifts, and seed heads stand up out of the taller grass.
 //
-// Drawing (GPU): every blade is a 5-vertex tapered, curved card. The vertex shader bends it with travelling
-// wind gusts (the waves brighten the tips, the way painted anime meadows shimmer), presses it away from the
-// player's feet, and shrinks it out with distance from the camera (far blades thin out first), so the field
-// lives within ~22 m of the camera and costs no fragments past that. The fragment shader is unlit toon
-// colouring: dark roots, light yellow-green tips with a hard lighter band, a warm back-light glow when looking
-// toward the sun, the directional light's shadow where shadows are on (desktop), blue-green and dimmer at
-// night, and the scene fog.
+// Drawing (GPU): every instance is a small tuft of thin tapered, curved blades (3 on desktop, 2 on phones). The
+// vertex shader bends them with travelling wind gusts, presses them away from the player's feet, and shrinks
+// them out with distance from the camera (far blades thin out first), so the field lives within ~22 m of the
+// camera and costs no fragments past that. The fragment shader lights them physically: the scene's sun (its
+// colour, direction and shadow map, whatever tier casts shadows) as Lambert diffuse plus light through the
+// blades when they are back-lit, the sky and ground fill (hemisphere / ambient lights, or a fill from the fog
+// colour where the world lights with an environment map instead), occlusion toward the roots; albedo varies
+// with dry straw patches, lush patches and per-blade tone; the scene's tone mapping and fog apply.
 //
 //   const grass = createGrass({ THREE, scene, ground, layout, obstacles, quality, reducedMotion, wind });
 //   loop: grass?.update(dt, t, camera, player /* {x,y,z} feet, or null */, night /* 0..1 */);
@@ -33,19 +35,19 @@ const MARGIN_RANGE = 0.3; // ... and the cells round it by this much (keeps a ma
 const WALL_RISE = 0.5; // a sample this much higher counts as a terrace wall (taller grass at its foot)
 const SEARCH = 4; // samples searched round each sample for walls and the rim
 
-// Colours (sRGB; converted to the working colour space). Day and night pairs.
+// Albedo colours (sRGB; converted to the working colour space).
 const COL = {
-  root: '#3b8a4e',
-  tip: '#c4e77c',
-  rootN: '#10283f',
-  tipN: '#3f7f8c',
-  sheen: '#e9ffb0',
-  sheenN: '#6fa3c8',
-  back: '#ffe9a6',
-  backN: '#8ea8ff',
-  flowers: ['#fffaf0', '#ffd64a', '#ff9cc2', '#c6b0ff'],
+  root: '#2c4519',
+  tip: '#7f9a3c',
+  dry: '#b3a160',
+  lush: '#36602a',
+  trans: '#d9f07a', // tint of the light that comes through a back-lit blade
+  seed: '#c2b48a',
+  flowers: ['#f1eee4', '#e6c23c', '#d68aa5', '#a493d3'],
 };
-const SUN_POS = [20, 16, -12]; // the world's sun position (relative to the origin)
+/** Blades per tuft (instance): desktop, phones. */
+const BLADES_HIGH = 3;
+const BLADES_PHONE = 2;
 
 /**
  * @param {object} o
@@ -60,7 +62,7 @@ const SUN_POS = [20, 16, -12]; // the world's sun position (relative to the orig
  * @param {{value:number}} [o.wind] time-like uniform for the sway (shared with the foliage)
  * @param {Array<{x:number,z:number,r:number}>} [o.exclude] optional extra keep-clear circles (baked footprints
  *   such as a vegetable plot, bridges, stepping stones)
- * @param {{x:number,y:number,z:number}} [o.sun] sun position (direction from the origin)
+ * @param {any} [o.sun] unused: the blades read the scene's directional light (colour, direction, shadow)
  * @param {number} [o.count] override the blade count (tests)
  * @returns {{ update(dt:number, t:number, camera:any, player:{x:number,y:number,z:number}|null, night:number): void,
  *   dispose(): void, mesh:any, count:number, stats:object } | null}
@@ -77,12 +79,23 @@ export function createGrass(o) {
   if (!field || field.count === 0) return null;
   const { iA, iB, count, bounds } = field;
 
-  // ------------------------------------------------------------ geometry: one blade, instanced
-  // x across (-0.5..0.5), y up the blade (0..1): base pair, mid pair, tip
-  const blade = new Float32Array([-0.5, 0, 0, 0.5, 0, 0, -0.33, 0.55, 0, 0.33, 0.55, 0, 0, 1, 0]);
+  // ------------------------------------------------------------ geometry: one tuft, instanced
+  // per blade: x across (-0.5..0.5), y up the blade (0..1): base pair, mid pair, tip
+  const nb = tier === 'high' ? BLADES_HIGH : BLADES_PHONE;
+  const one = [-0.5, 0, 0, 0.5, 0, 0, -0.33, 0.55, 0, 0.33, 0.55, 0, 0, 1, 0];
+  const blade = new Float32Array(nb * 15);
+  const bladeId = new Float32Array(nb * 5);
+  const index = [];
+  for (let b = 0; b < nb; b++) {
+    blade.set(one, b * 15);
+    bladeId.fill(b, b * 5, b * 5 + 5);
+    const o = b * 5;
+    index.push(o, o + 1, o + 2, o + 2, o + 1, o + 3, o + 2, o + 3, o + 4);
+  }
   const geo = new THREE.InstancedBufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(blade, 3));
-  geo.setIndex([0, 1, 2, 2, 1, 3, 2, 3, 4]);
+  geo.setAttribute('aBlade', new THREE.BufferAttribute(bladeId, 1));
+  geo.setIndex(index);
   geo.setAttribute('iA', new THREE.InstancedBufferAttribute(iA, 4));
   geo.setAttribute('iB', new THREE.InstancedBufferAttribute(iB, 4, true));
   geo.instanceCount = count;
@@ -93,14 +106,9 @@ export function createGrass(o) {
   );
 
   const c = (hex) => new THREE.Color(hex);
-  const pal = Object.fromEntries(Object.entries(COL).map(([k, v]) => [k, Array.isArray(v) ? v.map(c) : c(v)]));
-  const sun = o.sun ? new THREE.Vector3(o.sun.x, o.sun.y, o.sun.z) : new THREE.Vector3(...SUN_POS);
   const ownWind = { value: 0 };
   const wind = o.wind && typeof o.wind.value === 'number' ? o.wind : ownWind;
   const fade = tier === 'high' ? FADE_HIGH : FADE_PHONE;
-  const shadeDay = new THREE.Vector3(0.6, 0.64, 0.84);
-  const shadeNight = new THREE.Vector3(0.82, 0.84, 0.94);
-  const flowerNight = c('#5b68a8');
 
   const uniforms = THREE.UniformsUtils.merge([
     THREE.UniformsLib.lights,
@@ -108,25 +116,26 @@ export function createGrass(o) {
     {
       uPlayer: { value: new THREE.Vector3(1e4, -1e4, 1e4) },
       uFade: { value: new THREE.Vector2(fade[0], fade[1]) },
-      uWidth: { value: tier === 'high' ? 1 : 1.55 },
-      uRoot: { value: pal.root.clone() },
-      uTip: { value: pal.tip.clone() },
-      uSheen: { value: pal.sheen.clone() },
-      uBack: { value: pal.back.clone() },
-      uSunDir: { value: sun.clone().normalize() },
-      uShadow: { value: shadeDay.clone() },
-      uFlowerA: { value: pal.flowers[0].clone() },
-      uFlowerB: { value: pal.flowers[1].clone() },
-      uFlowerC: { value: pal.flowers[2].clone() },
-      uFlowerD: { value: pal.flowers[3].clone() },
-      uFlowerMul: { value: new THREE.Vector3(1, 1, 1) },
+      uWidth: { value: tier === 'high' ? 1 : 1.35 },
+      uRoot: { value: c(COL.root) },
+      uTip: { value: c(COL.tip) },
+      uDry: { value: c(COL.dry) },
+      uLush: { value: c(COL.lush) },
+      uTrans: { value: c(COL.trans) },
+      uSeedC: { value: c(COL.seed) },
+      uFlowerA: { value: c(COL.flowers[0]) },
+      uFlowerB: { value: c(COL.flowers[1]) },
+      uFlowerC: { value: c(COL.flowers[2]) },
+      uFlowerD: { value: c(COL.flowers[3]) },
+      uSkyFill: { value: new THREE.Color(0, 0, 0) },
+      uGroundFill: { value: new THREE.Color(0, 0, 0) },
     },
   ]);
   uniforms.uWind = wind; // the shared object, so it follows the world's wind clock
 
   const mat = new THREE.ShaderMaterial({
     uniforms,
-    lights: true, // for the sun's shadow map (USE_SHADOWMAP is only defined where shadows are on)
+    lights: true, // the sun's colour, direction and shadow map; the sky's hemisphere / ambient light
     fog: true,
     side: THREE.DoubleSide,
     vertexShader: GRASS_VERT,
@@ -136,34 +145,42 @@ export function createGrass(o) {
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'grass';
   mesh.castShadow = false;
-  mesh.receiveShadow = Boolean(quality.shadows);
+  mesh.receiveShadow = true; // the shadow map is only read where the renderer draws one
   scene.add(mesh);
 
-  const tmp = new THREE.Color();
-  let lastNight = -1;
-  function setNight(n) {
-    uniforms.uRoot.value.lerpColors(pal.root, pal.rootN, n);
-    uniforms.uTip.value.lerpColors(pal.tip, pal.tipN, n);
-    uniforms.uSheen.value.lerpColors(pal.sheen, pal.sheenN, n).multiplyScalar(1 - n * 0.55);
-    uniforms.uBack.value.lerpColors(pal.back, pal.backN, n).multiplyScalar(1 - n * 0.5);
-    uniforms.uShadow.value.copy(shadeDay).lerp(shadeNight, n); // the moon casts fainter shadows
-    tmp.setRGB(1, 1, 1).lerp(flowerNight, n * 0.75);
-    uniforms.uFlowerMul.value.set(tmp.r, tmp.g, tmp.b);
+  // Fill light: where the world lights with an environment map instead of a hemisphere light, the blades (which
+  // can't read the environment map) take a sky fill from the fog colour (the haze of the sky round the
+  // island) and a warm bounce from below; checked about once a second, as the mood changes it.
+  let checkIn = 0;
+  const groundTint = c('#8a7a56');
+  function updateFill() {
+    let hemi = false;
+    scene.traverseVisible((x) => {
+      if ((x.isHemisphereLight || x.isAmbientLight) && x.intensity > 0.05) hemi = true;
+    });
+    const fogC = scene.fog?.color;
+    if (hemi || !scene.environment || !fogC) {
+      uniforms.uSkyFill.value.setRGB(0, 0, 0);
+      uniforms.uGroundFill.value.setRGB(0, 0, 0);
+      return;
+    }
+    const k = (scene.environmentIntensity ?? 1) * Math.PI;
+    uniforms.uSkyFill.value.copy(fogC).multiplyScalar(0.55 * k);
+    uniforms.uGroundFill.value.copy(fogC).multiply(groundTint).multiplyScalar(0.3 * k);
   }
-  setNight(0);
 
   return {
     mesh,
     count,
     stats: field.stats,
     update(dt, t, camera, player, night = 0) {
-      void dt;
       void camera; // the shaders read cameraPosition
+      void night; // the scene's lights carry the mood
       if (wind === ownWind) ownWind.value = reducedMotion ? 0 : t;
-      const n = Math.min(1, Math.max(0, night || 0));
-      if (Math.abs(n - lastNight) > 1e-3) {
-        setNight(n);
-        lastNight = n;
+      checkIn -= dt || 0;
+      if (checkIn <= 0) {
+        updateFill();
+        checkIn = 1;
       }
       if (player) uniforms.uPlayer.value.set(player.x, player.y, player.z);
       else uniforms.uPlayer.value.set(1e4, -1e4, 1e4);
@@ -188,34 +205,46 @@ export const GRASS_VERT = /* glsl */ `
 #include <fog_pars_vertex>
 #include <shadowmap_pars_vertex>
 uniform float uWind; uniform vec3 uPlayer; uniform vec2 uFade; uniform float uWidth;
-attribute vec4 iA; // root x, y, z, yaw
-attribute vec4 iB; // height (m), width (0..1), tone (0..0.98; 251..254 of 255 = flower kinds), seed
-varying float vH; varying float vTone; varying float vFlower; varying float vGust; varying vec3 vWorld;
+attribute vec4 iA; // root x, y, z, yaw + 8 * lushness step (0..15)
+attribute vec4 iB; // height (m), width (0..1), tone (0..0.98; 251..254 of 255 = flower kinds, 255 = seed head), seed
+attribute float aBlade; // which blade of the tuft
+varying float vH; varying float vTone; varying float vFlower; varying float vGust; varying float vLush;
+varying vec3 vWorld; varying vec3 vN; varying float vSeed;
 ${NOISE_GLSL}
 void main(){
-  vec3 root = iA.xyz;
   float seed = iB.w;
+  float k = aBlade;
+  float hk = fract(seed * 13.71 + k * 0.618);
+  vec3 root = iA.xyz;
+  // the tuft: blades round the first one, a little shorter
+  vec2 off = (vec2(fract(seed * 31.1 + k * 0.37), fract(seed * 17.3 + k * 0.73)) - 0.5) * (k > 0.5 ? 0.085 : 0.0);
+  root.xz += off;
   // thin out with distance: each blade has its own cut-off, so the field gets sparser before it ends
   float d = distance(root.xz, cameraPosition.xz) + abs(root.y - cameraPosition.y) * 0.5;
-  float cut = mix(uFade.x, uFade.y, fract(seed * 7.31 + 0.13));
-  float k = 1.0 - smoothstep(cut - 3.0, cut, d);
-  if (k < 0.002) { gl_Position = vec4(0.0, 0.0, -2.0, 1.0); return; } // clipped: no fragments
+  float cut = mix(uFade.x, uFade.y, fract(seed * 7.31 + 0.13 + k * 0.29));
+  float fk = 1.0 - smoothstep(cut - 3.0, cut, d);
+  if (fk < 0.002) { gl_Position = vec4(0.0, 0.0, -2.0, 1.0); return; } // clipped: no fragments
 
   float tone8 = iB.z * 255.0;
-  float flower = tone8 > 250.5 ? floor(tone8 - 250.5) : -1.0;
+  float flower = (tone8 > 250.5 && k < 0.5) ? floor(tone8 - 250.5) : -1.0; // 0..3 flowers, 4 seed head
   vFlower = flower;
-  vTone = flower < 0.0 ? iB.z / 0.98 : 0.5;
+  vTone = tone8 > 250.5 ? 0.5 : iB.z / 0.98;
+  vLush = floor(iA.w / 8.0) / 15.0;
+  vSeed = fract(seed * 5.3 + k * 0.41);
 
-  float h = iB.x * sqrt(k);
-  float w = (0.025 + 0.06 * iB.y) * uWidth * mix(0.6, 1.0, k);
+  float h = iB.x * sqrt(fk) * (k > 0.5 ? mix(0.55, 0.95, hk) : 1.0);
+  float w = (0.007 + 0.017 * iB.y) * uWidth * mix(0.6, 1.0, fk) * (k > 0.5 ? mix(0.75, 1.05, hk) : 1.0);
   float s = position.y;
   float x = position.x;
   if (flower >= 0.0) {
-    // a thin stem with a small diamond head
-    if (s > 0.1 && s < 0.9) { s = 0.84; x *= 2.4; } else if (s < 0.1) x *= 0.45;
+    if (flower > 3.5) {
+      // seed head: a thin stem ending in a slim spike
+      if (s > 0.1 && s < 0.9) { s = 0.7; x *= 0.55; } else if (s < 0.1) x *= 0.3; else x *= 0.8;
+      h *= 1.25;
+    } else if (s > 0.1 && s < 0.9) { s = 0.86; x *= 1.9; } else if (s < 0.1) x *= 0.35;
   }
 
-  float yaw = iA.w;
+  float yaw = mod(iA.w, 8.0) + k * 2.1 + hk;
   vec2 across = vec2(cos(yaw), sin(yaw));
   vec2 fwd = vec2(-across.y, across.x);
 
@@ -223,11 +252,11 @@ void main(){
   vec2 wdir = vec2(0.94, 0.34);
   float gust = gn(root.xz * 0.085 - wdir * uWind * 0.55);
   gust = smoothstep(0.42, 0.88, gust) * 0.85 + 0.15 * gn(root.xz * 0.3 - wdir * uWind * 1.3);
-  float flutter = sin(uWind * 2.3 + seed * 6.2831 + dot(root.xz, wdir) * 0.8) * 0.08
-                + sin(uWind * 4.1 + seed * 19.0) * 0.03;
+  float flutter = sin(uWind * 2.3 + seed * 6.2831 + k * 1.7 + dot(root.xz, wdir) * 0.8) * 0.08
+                + sin(uWind * 4.1 + seed * 19.0 + k * 3.1) * 0.03;
   vGust = gust;
-  float lean = 0.12 + 0.3 * fract(seed * 3.7);
-  vec2 bend = fwd * lean + wdir * (0.08 + gust * 0.55 + flutter) + fwd * flutter * 0.5;
+  float lean = 0.1 + 0.32 * fract(seed * 3.7 + k * 0.53);
+  vec2 bend = fwd * lean + wdir * (0.08 + gust * 0.5 + flutter) + fwd * flutter * 0.5;
 
   // the player's feet press the blades aside (only on the same terrace)
   vec2 dv = root.xz - uPlayer.xz;
@@ -245,6 +274,8 @@ void main(){
   p.y += up * s + (h - up) * s * (1.0 - s) * 0.6;
 
   vH = s;
+  // the blade faces fwd; tipped up so the turf lights softly like the ground it grows from
+  vN = normalize(vec3(fwd.x - bend.x * 0.6, 0.55 + 0.3 * s, fwd.y - bend.y * 0.6));
   vec4 worldPosition = modelMatrix * vec4(p, 1.0);
   vWorld = worldPosition.xyz;
   vec4 mvPosition = viewMatrix * worldPosition;
@@ -255,10 +286,11 @@ void main(){
 }`;
 
 export const GRASS_FRAG = /* glsl */ `
-uniform vec3 uRoot; uniform vec3 uTip; uniform vec3 uSheen; uniform vec3 uBack; uniform vec3 uSunDir;
-uniform vec3 uShadow; uniform vec3 uFlowerA; uniform vec3 uFlowerB; uniform vec3 uFlowerC; uniform vec3 uFlowerD;
-uniform vec3 uFlowerMul;
-varying float vH; varying float vTone; varying float vFlower; varying float vGust; varying vec3 vWorld;
+uniform vec3 uRoot; uniform vec3 uTip; uniform vec3 uDry; uniform vec3 uLush; uniform vec3 uTrans;
+uniform vec3 uFlowerA; uniform vec3 uFlowerB; uniform vec3 uFlowerC; uniform vec3 uFlowerD; uniform vec3 uSeedC;
+uniform vec3 uSkyFill; uniform vec3 uGroundFill;
+varying float vH; varying float vTone; varying float vFlower; varying float vGust; varying float vLush;
+varying vec3 vWorld; varying vec3 vN; varying float vSeed;
 #include <common>
 #include <packing>
 #include <fog_pars_fragment>
@@ -266,27 +298,55 @@ varying float vH; varying float vTone; varying float vFlower; varying float vGus
 #include <lights_pars_begin>
 #include <shadowmap_pars_fragment>
 #include <shadowmask_pars_fragment>
+${NOISE_GLSL}
 void main(){
   float s = clamp(vH, 0.0, 1.0);
-  vec3 col = mix(uRoot, uTip, smoothstep(0.0, 1.0, s));
-  // patches: some greener and darker, some sun-bleached yellow
-  col *= 0.86 + 0.26 * vTone;
-  col = mix(col, col * vec3(1.07, 1.03, 0.76), smoothstep(0.62, 1.0, vTone) * 0.55);
-  // painted cel band on the upper part of the blade
-  col = mix(col, uTip * 1.08, step(0.66, s) * 0.3);
-  // wind waves catch the light
-  col += uSheen * (vGust * s * s * 0.16);
-  // back-light: tips glow warm when looking toward the sun
-  vec3 V = normalize(vWorld - cameraPosition);
-  float back = pow(max(dot(V, uSunDir), 0.0), 6.0);
-  col += uBack * (back * s * s * 0.5);
-  // dark at the roots, like contact shadow in the turf
-  col *= mix(0.72, 1.0, smoothstep(0.0, 0.42, s));
-  if (vFlower > -0.5 && s > 0.7) {
-    vec3 fc = vFlower < 0.5 ? uFlowerA : vFlower < 1.5 ? uFlowerB : vFlower < 2.5 ? uFlowerC : uFlowerD;
-    col = fc * uFlowerMul * (s > 0.95 ? 1.0 : 0.92);
+  // albedo: green from root to tip, dry straw patches (broad noise + the placement's tone), lush dark green by
+  // water and walls, each blade a little different
+  float patchN = gn(vWorld.xz * 0.11 + 3.7) * 0.65 + gn(vWorld.xz * 0.43 - 1.3) * 0.35;
+  float dry = smoothstep(0.5, 0.82, patchN * 0.6 + vTone * 0.55) * (1.0 - vLush);
+  vec3 tip = mix(uTip, uDry, dry);
+  vec3 root = mix(uRoot, uRoot * vec3(1.15, 1.05, 0.7), dry * 0.6);
+  vec3 alb = mix(root, tip, smoothstep(0.0, 1.0, s));
+  alb = mix(alb, uLush * mix(0.8, 1.1, s), vLush * 0.75);
+  alb *= 0.82 + 0.36 * vSeed;
+  // dry blades bleach toward the tip
+  alb = mix(alb, uDry * 1.15, dry * smoothstep(0.55, 1.0, s) * 0.45 * vSeed);
+  if (vFlower > -0.5 && s > 0.62) {
+    if (vFlower > 3.5) alb = uSeedC * (0.85 + 0.3 * vSeed);
+    else if (s > 0.78) alb = vFlower < 0.5 ? uFlowerA : vFlower < 1.5 ? uFlowerB : vFlower < 2.5 ? uFlowerC : uFlowerD;
   }
-  col *= mix(uShadow, vec3(1.0), getShadowMask());
+
+  vec3 N = normalize(vN);
+  if (!gl_FrontFacing) N.xz = -N.xz;
+  vec3 Nv = normalize((viewMatrix * vec4(N, 0.0)).xyz);
+  vec3 V = normalize(cameraPosition - vWorld);
+  // contact shadow and occlusion in the turf
+  float ao = mix(0.32, 1.0, smoothstep(0.0, 0.55, s));
+  vec3 col = vec3(0.0);
+  float shadow = getShadowMask();
+
+  // sky and ground fill
+  vec3 irr = ambientLightColor;
+  #if NUM_HEMI_LIGHTS > 0
+  for (int i = 0; i < NUM_HEMI_LIGHTS; i++) irr += getHemisphereLightIrradiance(hemisphereLights[i], Nv);
+  #endif
+  irr += mix(uGroundFill, uSkyFill, N.y * 0.5 + 0.5);
+  col += irr * BRDF_Lambert(alb) * ao;
+
+  // the sun: diffuse on the lit face, light through the blade when it comes from behind
+  #if NUM_DIR_LIGHTS > 0
+  vec3 Lv = directionalLights[0].direction; // view space
+  vec3 Lw = normalize((vec4(Lv, 0.0) * viewMatrix).xyz);
+  vec3 sunC = directionalLights[0].color;
+  float ndl = max(dot(N, Lw), 0.0);
+  float back = pow(max(dot(-V, Lw), 0.0), 4.0) * 0.75 + max(-dot(N, Lw), 0.0) * 0.35;
+  vec3 trans = uTrans * mix(alb, vec3(dot(alb, vec3(0.33))), 0.2) * back * smoothstep(0.1, 0.9, s);
+  // wind waves: the bent blades catch a little more light
+  float wave = 1.0 + vGust * s * 0.12;
+  col += sunC * RECIPROCAL_PI * (alb * ndl * wave * mix(0.55, 1.0, ao) + trans) * shadow;
+  #endif
+
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -558,10 +618,11 @@ export function placeGrass({ ground, layout = {}, obstacles = [], exclude = [], 
   const outZ = [];
   const outH = [];
   const outT = [];
-  const stats = { flatArea: +area.toFixed(1), candidates: 0, blocked: 0, sparse: 0, flowers: 0 };
+  const outL = [];
+  const stats = { flatArea: +area.toFixed(1), candidates: 0, blocked: 0, sparse: 0, flowers: 0, seeds: 0 };
   let mult = 2.3; // about 1 in 2 candidates is kept by the density
   for (let pass = 0; pass < 4; pass++) {
-    outX.length = outY.length = outZ.length = outH.length = outT.length = 0;
+    outX.length = outY.length = outZ.length = outH.length = outT.length = outL.length = 0;
     stats.candidates = stats.blocked = stats.sparse = 0;
     const perQuad = ((target * mult) / Math.max(area, 1e-6)) * cell * cell;
     for (let iz = 0; iz < nqz; iz++)
@@ -611,12 +672,15 @@ export function placeGrass({ ground, layout = {}, obstacles = [], exclude = [], 
             const kind = Math.min(3, Math.floor(vnoise(x * 0.15 + 5, z * 0.15 - 8) * 4));
             tone = (251 + kind) / 255;
             h = Math.min(h, 0.22 + 0.18 * rand());
+          } else if (h > 0.3 && rand() < 0.035) {
+            tone = 1; // a seed head standing out of the taller grass
           }
           outX.push(x);
           outY.push(heightAt(x, z));
           outZ.push(z);
           outH.push(h);
           outT.push(tone);
+          outL.push(Math.max(nearWall, nearWater, nearObst * 0.55));
         }
       }
     stats.passes = pass + 1;
@@ -638,12 +702,14 @@ export function placeGrass({ ground, layout = {}, obstacles = [], exclude = [], 
     iA[n * 4] = outX[i];
     iA[n * 4 + 1] = outY[i];
     iA[n * 4 + 2] = outZ[i];
-    iA[n * 4 + 3] = rand() * Math.PI * 2;
+    // yaw (0..2π) plus 8 × lushness step (0..15): decoded with mod / floor in the shader
+    iA[n * 4 + 3] = rand() * Math.PI * 2 + 8 * Math.round(Math.min(1, outL[i]) * 15);
     iB[n * 4] = Math.round(Math.min(1, outH[i]) * 255);
     iB[n * 4 + 1] = Math.round(rand() * 255);
     iB[n * 4 + 2] = Math.round(outT[i] * 255);
     iB[n * 4 + 3] = Math.round(rand() * 255);
-    if (iB[n * 4 + 2] > 250) stats.flowers++;
+    if (iB[n * 4 + 2] === 255) stats.seeds++;
+    else if (iB[n * 4 + 2] > 250) stats.flowers++;
     b.minX = Math.min(b.minX, outX[i]);
     b.maxX = Math.max(b.maxX, outX[i]);
     b.minY = Math.min(b.minY, outY[i]);

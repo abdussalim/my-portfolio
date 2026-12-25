@@ -66,20 +66,58 @@ type WorldApi = {
   setPlaying: (v: boolean) => void;
   close: () => void;
   destroy: () => void;
+  /** read every frame by the sound (src/village/audio.js); may be missing on an older world */
+  audioState?: () => AudioState | null;
 };
+type AudioState = {
+  x: number;
+  y: number;
+  z: number;
+  /** camera yaw, radians; 0: camera south of the player looking north */
+  yaw: number;
+  speed: number;
+  running: boolean;
+  air: boolean;
+  landed: boolean;
+  surface: 'grass' | 'dirt' | 'stone' | 'wood' | 'water';
+  night: number;
+  playing: boolean;
+  focus: string | null;
+};
+type VillageAudio = {
+  start: () => void;
+  setMuted: (b: boolean) => void;
+  readonly muted: boolean;
+  setActive: (b: boolean) => void;
+  update: (dt: number) => void;
+  dispose: () => void;
+};
+const SOUND_KEY = 'village-sound';
 
-/** Renderer settings per device tier. Phones keep the full 3D village: no shadows or bloom, pixel ratio capped. */
+/** Renderer settings per device tier. Phones keep the full 3D village: one 1024 sun shadow map, no bloom or post passes, pixel ratio capped. */
 function worldQuality(tier: string, forced: boolean) {
+  // art: the world's shading level. outlines is no longer drawn; it stays as the tier marker grass.js reads.
   if (tier === 'high')
-    return { maxPixelRatio: 2, shadows: true, antialias: true, bloom: true, outlines: true, lowRes: false };
+    return {
+      maxPixelRatio: 2,
+      shadows: true,
+      shadowMapSize: 2048,
+      antialias: true,
+      bloom: true,
+      outlines: true,
+      lowRes: false,
+      art: 'high' as const,
+    };
   if (tier === 'mid')
     return {
       maxPixelRatio: 1.75,
-      shadows: false,
+      shadows: true, // one 1024 sun shadow map that follows the player
+      shadowMapSize: 1024,
       antialias: true,
       bloom: false,
       outlines: true,
       lowRes: true,
+      art: 'mid' as const,
     };
   return {
     maxPixelRatio: forced ? 1 : 1.25,
@@ -102,6 +140,11 @@ export function VillageWorld({ openCase }: { openCase: (slug: string) => void })
   const overlayRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const apiRef = useRef<WorldApi | null>(null);
+  // sound: made once the world is ready, started by a gesture (Start exploring, the joystick, the sound chip)
+  const audioRef = useRef<VillageAudio | null>(null);
+  const soundStartRef = useRef(false);
+  const onScreenRef = useRef(true);
+  const [soundOn, setSoundOn] = useState(true);
   const [mode, setMode] = useState<Mode>('pending');
   const [progress, setProgress] = useState(0);
   const [night, setNight] = useState(false);
@@ -115,6 +158,29 @@ export function VillageWorld({ openCase }: { openCase: (slug: string) => void })
   // holiday on the island (Christmas, New Year, Imlek, Lebaran, 17 Agustus), read on the client by Jakarta date
   const [season, setSeason] = useState<string | null>(null);
   useEffect(() => setSeason(currentSeason()), []);
+  useEffect(() => {
+    try {
+      setSoundOn(window.localStorage.getItem(SOUND_KEY) !== 'off');
+    } catch (_) {
+      /* storage may be blocked */
+    }
+  }, []);
+  /** Call only inside a user gesture: browsers let sound start from one. */
+  const startSound = () => {
+    soundStartRef.current = true;
+    audioRef.current?.start();
+  };
+  const toggleSound = () => {
+    const next = !soundOn;
+    setSoundOn(next);
+    try {
+      window.localStorage.setItem(SOUND_KEY, next ? 'on' : 'off');
+    } catch (_) {
+      /* storage may be blocked */
+    }
+    audioRef.current?.setMuted(!next);
+    if (next) startSound();
+  };
   const greeting = season ? seasonGreeting(season, lang) : null;
 
   const labelText = useCallback(() => {
@@ -148,6 +214,19 @@ export function VillageWorld({ openCase }: { openCase: (slug: string) => void })
         return;
       }
       setMode('loading');
+      // the sound module loads alongside the world; it is small and optional
+      const audioModule = import('@/village/audio.js').catch(() => null);
+      const makeAudio = () =>
+        audioModule.then((m) => {
+          if (disposed || !m || audioRef.current) return;
+          const audio = m.createAudio({
+            getState: () => apiRef.current?.audioState?.() ?? null,
+            season: currentSeason(),
+          }) as VillageAudio;
+          audio.setActive(onScreenRef.current);
+          audioRef.current = audio;
+          if (soundStartRef.current) audio.start();
+        });
       import('@/village/world.js')
         .then(({ initVillage }) => {
           if (disposed) return;
@@ -161,8 +240,14 @@ export function VillageWorld({ openCase }: { openCase: (slug: string) => void })
             onNear: (it: { id: string } | null) => setNear(it?.id ?? null),
             onOpen: (id: string) => setPanel(id),
             onProgress: setProgress,
-            onReady: () => setMode('live'),
+            onReady: () => {
+              setMode('live');
+              void makeAudio();
+            },
             onPlay: () => {
+              // the joystick's touch is the gesture that may start the sound
+              soundStartRef.current = true;
+              audioRef.current?.start();
               setMoved(true);
               setPlaying(true);
             },
@@ -196,8 +281,25 @@ export function VillageWorld({ openCase }: { openCase: (slug: string) => void })
       window.clearTimeout(idle);
       apiRef.current?.destroy();
       apiRef.current = null;
+      audioRef.current?.dispose();
+      audioRef.current = null;
     };
   }, [want3d]);
+
+  // fade the sound out while the village is scrolled off screen
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root || typeof IntersectionObserver !== 'function') return;
+    const io = new IntersectionObserver(
+      ([e]) => {
+        onScreenRef.current = e.isIntersecting;
+        audioRef.current?.setActive(e.isIntersecting);
+      },
+      { threshold: 0.15 },
+    );
+    io.observe(root);
+    return () => io.disconnect();
+  }, []);
 
   useEffect(() => {
     apiRef.current?.setNight(night);
@@ -282,6 +384,7 @@ export function VillageWorld({ openCase }: { openCase: (slug: string) => void })
                 go('about');
                 return;
               }
+              startSound();
               setMoved(true);
               setPlaying(true);
             }}
@@ -319,6 +422,26 @@ export function VillageWorld({ openCase }: { openCase: (slug: string) => void })
           >
             <span className="village-chip-dot" aria-hidden="true" />
             {night ? t('tour.day') : t('tour.night')}
+          </button>
+        )}
+        {mode === 'live' && (
+          <button
+            className="village-chip village-sound"
+            type="button"
+            aria-pressed={soundOn}
+            onClick={toggleSound}
+          >
+            <svg className="village-sound-icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+              <path d="M3 7.5h3l4-3.5v12l-4-3.5H3z" />
+              {soundOn ? (
+                <path className="village-sound-waves" d="M13 7.2a4 4 0 0 1 0 5.6M15.4 5a7.2 7.2 0 0 1 0 10" />
+              ) : (
+                <path className="village-sound-waves" d="M13 7.5l5 5M18 7.5l-5 5" />
+              )}
+            </svg>
+            <span className="village-sound-label">
+              {soundOn ? t('village.soundOn') : t('village.soundOff')}
+            </span>
           </button>
         )}
         {mode === 'live' && (
