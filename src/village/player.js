@@ -284,8 +284,9 @@ async function createVrmPlayer({ group, renderer, vrmUrl }) {
 //   hard edges don't crack), with weights by material (hair heaviest, jacket, then face and hands thinnest)
 //   and a width that grows a little with camera distance;
 // - drawn line accents (folds, seams, knuckles, laces, zip teeth) are modelled ink pieces drawn flat in ink
-//   and kept out of the hulls; the face (anime eyes, brows, nose line, a lopsided confident grin) and the
-//   sleeve emblem (a gear round a ">_" prompt) are canvas decals.
+//   and kept out of the hulls; the face (calm hooded anime eyes, thick brows, a soft nose, full lips with a
+//   subtle smirk, faint stubble) and the sleeve emblem (a gear round a ">_" prompt) are canvas decals; the
+//   piercings are small modelled metal pieces with no outline.
 
 const SCULTA_PARTS = ['player_body', 'player_head', 'player_arm_l', 'player_arm_r', 'player_leg_l', 'player_leg_r'];
 const SCULTA_OPTIONAL = ['player_fore_l', 'player_fore_r', 'player_shin_l', 'player_shin_r'];
@@ -324,13 +325,13 @@ export function celKindOf(name) {
 
 /**
  * Ink outline weight (x the base width) for a material: heavy on the hair and the big shapes of the clothes,
- * light on the face and neck, lightest on the hands; none on the drawn ink pieces.
+ * light on the face and neck, lightest on the hands; none on the drawn ink pieces, the nose or the piercings.
  * @param {string} name glTF material name
  * @param {boolean} [hand] the material is on a forearm part (the hands)
  */
 export function outlineWeight(name, hand = false) {
   const n = (name || '').toLowerCase();
-  if (n.startsWith('ink') || n.startsWith('skin_nose')) return 0;
+  if (n.startsWith('ink') || n.startsWith('skin_nose') || n.startsWith('metal_fine')) return 0;
   if (n.startsWith('hair')) return 1.3;
   if (n.startsWith('skin')) return hand ? 0.42 : 0.55;
   if (n.startsWith('metal')) return 0.5;
@@ -405,7 +406,7 @@ function makeCelUniforms() {
     uCelAmbShade: { value: 0.62 }, // sky in the shadow tone
     uCelRim: { value: 0.55 }, // warm rim on the lit side
     uCelRimCol: { value: new THREE.Color(1.0, 0.82, 0.62) },
-    uCelHairSpec: { value: new THREE.Color(0.42, 0.44, 0.5) }, // angel ring on black hair
+    uCelHairSpec: { value: new THREE.Color(0.2, 0.21, 0.26) }, // angel ring on black hair: kept dim so the hair reads black, not grey
     uCelExposure: { value: 1 }, // renderer.toneMappingExposure
     uCelGain: { value: 1 }, // follows the world's exposure changes (night)
     uCelInvOut: { value: ACES_OUT_INV.clone() },
@@ -785,11 +786,11 @@ export function bakePart(part) {
 const FACE = { x0: -0.083, x1: 0.083, y0: 0.04, y1: 0.205 };
 
 /**
- * Draw the mascot's face, anime style, on a square canvas mapped onto FACE: bold sharp eyes (a heavy upper lash
- * line with a flick at the outer corner, a dark brown iris with a darker top, a big and a small highlight, a
- * short lower lash), confident brows (his left one a touch higher), a small nose line with a shadow tick, and a
- * lopsided confident grin showing the upper teeth (his left corner higher, a dimple tick), with light blush
- * hatching. `closed` draws the blink frame (closed lids as smiling arcs).
+ * Draw the owner's face, anime style, on a square canvas mapped onto FACE: calm, slightly hooded dark brown eyes
+ * (a heavy, fairly flat upper lash line that sits over the top of the iris, a close lid crease with a soft lid
+ * shadow, a small highlight), thick fairly straight dark brows, a broad soft nose (a bridge line, a tip shadow
+ * and both nostrils), full closed lips with a subtle smirk (his left corner, canvas right, a touch higher), a
+ * faint thin moustache and light chin stubble. `closed` draws the blink frame (heavy closed lids).
  * @param {boolean} closed
  * @param {number} [px=512] canvas size
  * @returns {HTMLCanvasElement}
@@ -806,47 +807,67 @@ export function drawFace(closed, px = 512) {
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   const INK = '#1b1216';
+  // a deterministic jitter for the stubble (the same face every load)
+  let seed = 7;
+  const rnd = () => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  };
 
-  // light blush hatching under the eyes
-  ctx.strokeStyle = 'rgba(214, 104, 104, 0.42)';
+  // very light warmth on the cheeks
+  ctx.strokeStyle = 'rgba(200, 104, 96, 0.22)';
   ctx.lineWidth = L(0.0007);
   for (const s of [-1, 1]) {
     for (let k = 0; k < 3; k++) {
-      const x = s * (0.04 + k * 0.0045);
+      const x = s * (0.042 + k * 0.0045);
       ctx.beginPath();
-      ctx.moveTo(X(x - s * 0.0012), Y(0.1255));
+      ctx.moveTo(X(x - s * 0.0012), Y(0.1265));
       ctx.lineTo(X(x + s * 0.0016), Y(0.1315));
       ctx.stroke();
     }
   }
 
   // eyes; side -1 = the eye on the canvas' left (his right eye), +1 = his left eye; the outer corner points to `side`
-  const W = L(0.0395);
-  const H = L(0.0225);
+  const W = L(0.0385);
+  const H = L(0.0205);
   const eye = (side) => {
     const cx = X(side * 0.0315);
-    const cy = Y(0.150);
+    const cy = Y(0.1495);
     const p = (dx, dy) => [cx + side * dx * W, cy + dy * H];
-    const inner = p(-0.5, 0.12);
-    const outer = p(0.52, -0.22);
-    // upper lid: rises from the inner corner, flat across, falls to the outer corner (a sharp, confident eye)
+    const inner = p(-0.5, 0.1);
+    const outer = p(0.52, 0.02);
+    // hooded upper lid: a low, nearly flat line from the inner corner that droops a little to the outer corner
     const upper = (c) => {
       c.moveTo(...inner);
-      c.bezierCurveTo(...p(-0.3, -0.55), ...p(0.2, -0.62), ...outer);
+      c.bezierCurveTo(...p(-0.3, -0.42), ...p(0.22, -0.46), ...outer);
     };
-    const lower = (c) => c.bezierCurveTo(...p(0.36, 0.42), ...p(-0.2, 0.5), ...inner);
+    const lower = (c) => c.bezierCurveTo(...p(0.34, 0.44), ...p(-0.2, 0.5), ...inner);
+    // the lid crease close over the lash line and a soft shadow on the hooded lid between them
+    ctx.fillStyle = 'rgba(150, 86, 78, 0.22)';
+    ctx.beginPath();
+    ctx.moveTo(...p(-0.48, 0.02));
+    ctx.bezierCurveTo(...p(-0.3, -0.78), ...p(0.28, -0.82), ...p(0.58, -0.08));
+    ctx.bezierCurveTo(...p(0.22, -0.5), ...p(-0.3, -0.46), ...p(-0.48, 0.02));
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(78, 44, 44, 0.75)';
+    ctx.lineWidth = L(0.0007);
+    ctx.beginPath();
+    ctx.moveTo(...p(-0.34, -0.5));
+    ctx.bezierCurveTo(...p(-0.12, -0.8), ...p(0.3, -0.82), ...p(0.56, -0.18));
+    ctx.stroke();
     if (closed) {
-      // closed lids: a downward smiling arc with the lash flick
+      // closed: a heavy lid line that sags gently, with the lashes at the outer corner
       ctx.strokeStyle = INK;
       ctx.lineWidth = L(0.0019);
       ctx.beginPath();
-      ctx.moveTo(...p(-0.5, 0.0));
-      ctx.bezierCurveTo(...p(-0.2, 0.42), ...p(0.25, 0.42), ...p(0.54, -0.05));
+      ctx.moveTo(...p(-0.5, 0.06));
+      ctx.bezierCurveTo(...p(-0.2, 0.3), ...p(0.25, 0.3), ...p(0.54, 0.08));
       ctx.stroke();
-      ctx.lineWidth = L(0.0013);
+      ctx.lineWidth = L(0.0011);
       ctx.beginPath();
-      ctx.moveTo(...p(0.48, 0.02));
-      ctx.lineTo(...p(0.66, -0.12));
+      ctx.moveTo(...p(0.5, 0.1));
+      ctx.lineTo(...p(0.64, 0.02));
       ctx.stroke();
       return;
     }
@@ -856,151 +877,186 @@ export function drawFace(closed, px = 512) {
     upper(ctx);
     lower(ctx);
     ctx.closePath();
-    ctx.fillStyle = '#fbf6f2';
+    ctx.fillStyle = '#f7f0ea';
     ctx.fill();
     ctx.clip();
-    // a soft lid shadow on the white
-    ctx.fillStyle = 'rgba(150, 120, 140, 0.45)';
-    ctx.fillRect(cx - W, cy - H, W * 2, H * 0.62);
-    const ix = cx + side * 0.06 * W;
-    const iy = cy + 0.06 * H;
+    // the lid's shadow on the white and the top of the iris
+    const ix = cx + side * 0.04 * W;
+    const iy = cy + 0.14 * H;
     const irx = L(0.0088);
-    const iry = L(0.0108);
+    const iry = L(0.0104);
     const ig = ctx.createLinearGradient(0, iy - iry, 0, iy + iry);
-    ig.addColorStop(0, '#1a0f0b');
-    ig.addColorStop(0.45, '#3b2418');
-    ig.addColorStop(0.85, '#7a4a2c');
-    ig.addColorStop(1, '#8e5a34');
+    ig.addColorStop(0, '#120a07');
+    ig.addColorStop(0.5, '#2a1810');
+    ig.addColorStop(0.85, '#53321f');
+    ig.addColorStop(1, '#6a4128');
     ctx.fillStyle = ig;
     ctx.beginPath();
     ctx.ellipse(ix, iy, irx, iry, 0, 0, Math.PI * 2);
     ctx.fill();
-    // iris rim and pupil
-    ctx.strokeStyle = '#140b08';
+    ctx.strokeStyle = '#0e0705';
     ctx.lineWidth = L(0.0007);
     ctx.stroke();
-    ctx.fillStyle = '#0d0706';
+    ctx.fillStyle = '#080404';
     ctx.beginPath();
-    ctx.ellipse(ix, iy - iry * 0.06, irx * 0.42, iry * 0.46, 0, 0, Math.PI * 2);
+    ctx.ellipse(ix, iy - iry * 0.04, irx * 0.44, iry * 0.46, 0, 0, Math.PI * 2);
     ctx.fill();
-    // highlights: a big one up toward the light, a small one low on the other side, and a warm lower glint
+    ctx.fillStyle = 'rgba(90, 50, 60, 0.42)';
+    ctx.fillRect(cx - W, cy - H, W * 2, H * 0.78);
+    // a small highlight under the lid and a faint warm glint low in the iris
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.ellipse(ix - side * irx * 0.36, iy - iry * 0.42, L(0.0029), L(0.0034), -0.4 * side, 0, Math.PI * 2);
+    ctx.ellipse(ix - side * irx * 0.34, iy - iry * 0.18, L(0.0021), L(0.0024), -0.4 * side, 0, Math.PI * 2);
     ctx.fill();
+    ctx.strokeStyle = 'rgba(232, 170, 110, 0.45)';
+    ctx.lineWidth = L(0.0007);
     ctx.beginPath();
-    ctx.arc(ix + side * irx * 0.42, iy + iry * 0.44, L(0.0012), 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255, 196, 130, 0.55)';
-    ctx.lineWidth = L(0.0008);
-    ctx.beginPath();
-    ctx.arc(ix, iy, iry * 0.74, Math.PI * 0.25, Math.PI * 0.75);
+    ctx.arc(ix, iy, iry * 0.72, Math.PI * 0.28, Math.PI * 0.72);
     ctx.stroke();
     ctx.restore();
-    // heavy upper lash line, thickest toward the outer corner, with a flick
+    // heavy upper lash line along the hooded lid, thickest toward the outer corner, a short soft flick
     ctx.fillStyle = INK;
     ctx.beginPath();
-    ctx.moveTo(...p(-0.52, 0.1));
-    ctx.bezierCurveTo(...p(-0.3, -0.6), ...p(0.2, -0.68), ...p(0.56, -0.24));
-    ctx.lineTo(...p(0.7, -0.36));
-    ctx.lineTo(...p(0.6, -0.08));
-    ctx.bezierCurveTo(...p(0.2, -0.46), ...p(-0.28, -0.4), ...p(-0.52, 0.1));
+    ctx.moveTo(...p(-0.52, 0.12));
+    ctx.bezierCurveTo(...p(-0.3, -0.5), ...p(0.22, -0.56), ...p(0.56, 0.0));
+    ctx.lineTo(...p(0.66, -0.06));
+    ctx.lineTo(...p(0.58, 0.12));
+    ctx.bezierCurveTo(...p(0.22, -0.3), ...p(-0.28, -0.3), ...p(-0.52, 0.12));
     ctx.closePath();
     ctx.fill();
-    // lid crease above
-    ctx.strokeStyle = 'rgba(70, 40, 44, 0.7)';
-    ctx.lineWidth = L(0.0006);
+    // a soft lower lid line
+    ctx.strokeStyle = 'rgba(60, 34, 34, 0.7)';
+    ctx.lineWidth = L(0.0007);
     ctx.beginPath();
-    ctx.moveTo(...p(-0.22, -0.9));
-    ctx.bezierCurveTo(...p(0.05, -1.08), ...p(0.36, -0.98), ...p(0.5, -0.66));
-    ctx.stroke();
-    // a short lower lash at the outer corner
-    ctx.strokeStyle = 'rgba(40, 24, 28, 0.85)';
-    ctx.lineWidth = L(0.0008);
-    ctx.beginPath();
-    ctx.moveTo(...p(0.5, -0.1));
-    ctx.bezierCurveTo(...p(0.42, 0.24), ...p(0.22, 0.4), ...p(0.0, 0.46));
+    ctx.moveTo(...p(0.5, 0.12));
+    ctx.bezierCurveTo(...p(0.36, 0.44), ...p(0.0, 0.52), ...p(-0.3, 0.42));
     ctx.stroke();
   };
   eye(-1);
   eye(1);
 
-  // brows: bold tapered strokes, low and straight over the eyes (confident), his left one a touch higher
+  // brows: thick and fairly straight, low over the eyes, the inner ends a little feathered, the outer ends
+  // easing down; his left one a touch higher (the smirk side)
   for (const side of [-1, 1]) {
-    const lift = side > 0 ? 0.0016 : 0;
+    const lift = side > 0 ? 0.0008 : 0;
     const bx = (m) => X(side * m);
-    ctx.fillStyle = INK;
+    ctx.fillStyle = '#17100f';
     ctx.beginPath();
-    ctx.moveTo(bx(0.0105), Y(0.1655 + lift * 0.4));
-    ctx.quadraticCurveTo(bx(0.011), Y(0.1712 + lift), bx(0.02), Y(0.1735 + lift));
-    ctx.quadraticCurveTo(bx(0.038), Y(0.1768 + lift), bx(0.0545), Y(0.1705 + lift));
-    ctx.quadraticCurveTo(bx(0.038), Y(0.1722 + lift), bx(0.022), Y(0.1688 + lift));
-    ctx.quadraticCurveTo(bx(0.014), Y(0.1668 + lift), bx(0.0105), Y(0.1655 + lift * 0.4));
+    ctx.moveTo(bx(0.0095), Y(0.1655 + lift));
+    ctx.quadraticCurveTo(bx(0.0092), Y(0.1715 + lift), bx(0.016), Y(0.1728 + lift));
+    ctx.quadraticCurveTo(bx(0.036), Y(0.1752 + lift), bx(0.0525), Y(0.1688 + lift));
+    ctx.quadraticCurveTo(bx(0.040), Y(0.1694 + lift), bx(0.020), Y(0.1668 + lift));
+    ctx.quadraticCurveTo(bx(0.013), Y(0.1658 + lift), bx(0.0095), Y(0.1655 + lift));
     ctx.closePath();
     ctx.fill();
+    // a few hairs at the inner end
+    ctx.strokeStyle = 'rgba(23, 16, 15, 0.7)';
+    ctx.lineWidth = L(0.0006);
+    for (let k = 0; k < 3; k++) {
+      const x = 0.0085 + k * 0.0022;
+      ctx.beginPath();
+      ctx.moveTo(bx(x), Y(0.1652 + lift));
+      ctx.lineTo(bx(x + 0.0012), Y(0.1712 + lift + k * 0.0004));
+      ctx.stroke();
+    }
   }
 
-  // nose: a small line down the side away from the light and a tick under the tip
-  ctx.strokeStyle = 'rgba(120, 62, 58, 0.75)';
+  // nose: a soft bridge line on the shadow side, a shadow under the broad tip and both nostrils
+  ctx.strokeStyle = 'rgba(120, 62, 58, 0.55)';
   ctx.lineWidth = L(0.0007);
   ctx.beginPath();
-  ctx.moveTo(X(-0.0035), Y(0.132));
-  ctx.quadraticCurveTo(X(-0.006), Y(0.118), X(-0.0045), Y(0.1105));
+  ctx.moveTo(X(-0.0045), Y(0.136));
+  ctx.quadraticCurveTo(X(-0.0068), Y(0.122), X(-0.0062), Y(0.1135));
   ctx.stroke();
-  ctx.lineWidth = L(0.0009);
+  ctx.fillStyle = 'rgba(150, 78, 70, 0.28)';
   ctx.beginPath();
-  ctx.moveTo(X(-0.004), Y(0.1065));
-  ctx.lineTo(X(0.003), Y(0.1072));
-  ctx.stroke();
+  ctx.ellipse(X(0.0), Y(0.1048), L(0.0085), L(0.0018), 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(96, 46, 44, 0.85)';
+  ctx.lineWidth = L(0.0008);
+  for (const s of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(X(s * 0.0108), Y(0.1095));
+    ctx.quadraticCurveTo(X(s * 0.0098), Y(0.1052), X(s * 0.0046), Y(0.1056));
+    ctx.stroke();
+  }
 
-  // the grin: an open, lopsided smile, his left corner (canvas right) higher
-  const mL = [X(-0.0175), Y(0.0868)];
-  const mR = [X(0.0195), Y(0.0915)];
-  const top = (c) => {
-    c.moveTo(...mL);
-    c.bezierCurveTo(X(-0.008), Y(0.0858), X(0.008), Y(0.0868), ...mR);
-  };
-  ctx.beginPath();
-  top(ctx);
-  ctx.bezierCurveTo(X(0.012), Y(0.0805), X(-0.006), Y(0.0765), ...mL);
-  ctx.closePath();
-  ctx.fillStyle = '#6a2226';
-  ctx.fill();
-  // upper teeth and a hint of the tongue
-  ctx.save();
-  ctx.clip();
-  ctx.fillStyle = '#fffaf6';
-  ctx.beginPath();
-  ctx.moveTo(X(-0.018), Y(0.0875));
-  ctx.lineTo(X(0.02), Y(0.0925));
-  ctx.lineTo(X(0.016), Y(0.0838));
-  ctx.quadraticCurveTo(X(0.0), Y(0.0812), X(-0.014), Y(0.0832));
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = '#c2525a';
-  ctx.beginPath();
-  ctx.ellipse(X(0.001), Y(0.0778), L(0.009), L(0.0036), 0.08, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = L(0.0011);
-  ctx.beginPath();
-  top(ctx);
-  ctx.stroke();
+  // a faint thin moustache over the upper lip
+  ctx.strokeStyle = 'rgba(52, 34, 32, 0.24)';
   ctx.lineWidth = L(0.0006);
+  for (let k = 0; k < 26; k++) {
+    const t = k / 25;
+    const x = -0.0195 + t * 0.039;
+    const y = 0.0935 + 0.0028 * Math.sin(t * Math.PI) + (rnd() - 0.5) * 0.0012;
+    ctx.beginPath();
+    ctx.moveTo(X(x), Y(y + 0.0018));
+    ctx.lineTo(X(x + Math.sign(x) * 0.0012), Y(y - 0.0006));
+    ctx.stroke();
+  }
+  // light stubble on the chin (a soft goatee shadow) and a little under the lower lip
+  const gt = ctx.createRadialGradient(X(0), Y(0.064), 0, X(0), Y(0.064), L(0.014));
+  gt.addColorStop(0, 'rgba(60, 38, 36, 0.1)');
+  gt.addColorStop(0.7, 'rgba(60, 38, 36, 0.06)');
+  gt.addColorStop(1, 'rgba(60, 38, 36, 0)');
+  ctx.fillStyle = gt;
   ctx.beginPath();
-  ctx.moveTo(X(-0.003), Y(0.0776));
-  ctx.quadraticCurveTo(X(0.004), Y(0.0772), X(0.009), Y(0.0792));
-  ctx.stroke();
-  // the corners: a tick up at his left (the smirk) and a small one at his right
+  ctx.ellipse(X(0), Y(0.0645), L(0.0145), L(0.0115), 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(52, 34, 32, 0.13)';
+  for (let k = 0; k < 70; k++) {
+    const a = rnd() * Math.PI * 2;
+    const r = Math.sqrt(rnd());
+    ctx.fillRect(X(Math.cos(a) * r * 0.012), Y(0.064 + Math.sin(a) * r * 0.0085), L(0.0005), L(0.0009));
+  }
+  for (let k = 0; k < 14; k++) ctx.fillRect(X((rnd() - 0.5) * 0.007), Y(0.0695 + rnd() * 0.003), L(0.0005), L(0.0009));
+
+  // full closed lips: the lower lip a soft rosy-brown shape with a shadow under it, the upper lip a thinner tint
+  // over the lip line; the mouth line sits level with his left corner (canvas right) a touch higher: a smirk
+  const mL = [X(-0.0215), Y(0.0868)];
+  const mR = [X(0.0225), Y(0.0886)];
+  ctx.fillStyle = 'rgba(176, 92, 86, 0.44)';
+  ctx.beginPath();
+  ctx.moveTo(X(-0.0195), Y(0.0866));
+  ctx.bezierCurveTo(X(-0.012), Y(0.0762), X(0.012), Y(0.0762), X(0.0205), Y(0.0880));
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = 'rgba(160, 84, 80, 0.34)';
+  ctx.beginPath();
+  ctx.moveTo(X(-0.0205), Y(0.0868));
+  ctx.bezierCurveTo(X(-0.012), Y(0.0912), X(-0.005), Y(0.0922), X(0.0), Y(0.0906));
+  ctx.bezierCurveTo(X(0.005), Y(0.0924), X(0.013), Y(0.0916), X(0.0215), Y(0.0884));
+  ctx.closePath();
+  ctx.fill();
+  // the mouth line
+  ctx.strokeStyle = 'rgba(70, 30, 32, 0.95)';
   ctx.lineWidth = L(0.0009);
+  ctx.beginPath();
+  ctx.moveTo(...mL);
+  ctx.bezierCurveTo(X(-0.009), Y(0.0856), X(0.008), Y(0.0866), ...mR);
+  ctx.stroke();
+  // the shadow under the lower lip and a small highlight on it
+  ctx.strokeStyle = 'rgba(110, 56, 52, 0.55)';
+  ctx.lineWidth = L(0.0008);
+  ctx.beginPath();
+  ctx.moveTo(X(-0.0095), Y(0.0754));
+  ctx.quadraticCurveTo(X(0.0), Y(0.0738), X(0.0095), Y(0.0754));
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255, 226, 214, 0.45)';
+  ctx.lineWidth = L(0.0007);
+  ctx.beginPath();
+  ctx.moveTo(X(-0.005), Y(0.0812));
+  ctx.lineTo(X(0.004), Y(0.0812));
+  ctx.stroke();
+  // the corners: a small tick up at his left (the smirk), a plain one at his right
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = L(0.0008);
   ctx.beginPath();
   ctx.moveTo(...mR);
-  ctx.quadraticCurveTo(X(0.0228), Y(0.0935), X(0.0236), Y(0.0962));
+  ctx.quadraticCurveTo(X(0.0245), Y(0.0894), X(0.0252), Y(0.0910));
   ctx.stroke();
   ctx.beginPath();
   ctx.moveTo(...mL);
-  ctx.lineTo(X(-0.0198), Y(0.0884));
+  ctx.lineTo(X(-0.0228), Y(0.0874));
   ctx.stroke();
   return canvas;
 }

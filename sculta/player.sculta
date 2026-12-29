@@ -1,8 +1,9 @@
 # player — the site owner's mascot as a 3D anime hero (cel shaded, ink outlined in player.js): a tall athletic
 # young man of about 1.81 m, roughly seven and a half heads: broad shoulders, a defined chest and arms, a tapered
-# waist and long legs. The mascot's own tousled black hair in anime locks (a full fringe swept toward his right
-# down to the brows, locks over the tops of the ears, a layered nape and a few loose tufts on the crown), his
-# oval face with a defined jaw and his light warm skin.
+# waist and long legs. The owner's own thick, messy black hair in anime locks (a heavy choppy fringe falling
+# straight down to the brows, longer locks over the temples, the lower halves of the ears showing, a layered
+# nape and loose tufts for volume on the crown), his oval-to-round face with fuller cheeks, a soft wide jaw and
+# a short chin, his warm tan skin, and three small silver piercings (a brow barbell, an ear stud, a lip ring).
 # Outfit: a fitted dark charcoal technician work jacket, zipped up to the chest so the collar lies open (a short
 # fold-down collar with points on the chest, the neck and the black tee's neckline visible), a cobalt zip tape
 # with a metal zip pull, a cobalt piping line across the chest yoke, two chest pocket flaps with snaps, a hem band,
@@ -12,7 +13,7 @@
 # Thin "ink" pieces (material ink*) are drawn line accents: fold lines at the waist, under the arms, at the
 # elbows and the back of the knees, side seams, knuckles, laces and the zip's teeth. player.js draws them flat
 # in ink and leaves them out of the outline hulls.
-# The face (eyes, brows, nose line, grin) is a canvas decal added at runtime (player.js). Front faces -Y, feet on
+# The face (eyes, brows, nose lines, lips, faint stubble) is a canvas decal added at runtime (player.js). Front faces -Y, feet on
 # z = 0, top of the hair ~1.81.
 # Animatable parts, each pivoted at its joint: player_body (hips), player_head (neck), player_arm_l/r
 # (shoulders), player_fore_l/r (elbows), player_leg_l/r (hip joints), player_shin_l/r (knees).
@@ -43,7 +44,7 @@ _jacket_c = (0.25, 0.255, 0.28)
 _dark_c = (0.17, 0.172, 0.19)
 _accent_c = (0.114, 0.306, 0.847)
 _trousers_c = (0.12, 0.12, 0.135)
-_skin_c = (0.96, 0.79, 0.70)
+_skin_c = (0.93, 0.76, 0.63)
 _ink_c = (0.10, 0.07, 0.08)
 # (colours are sRGB, as SCULTA writes them; player.js shades them as display colours)
 
@@ -250,16 +251,16 @@ player_fore_l = fore(1) | pivot((_elbx, 0, _elbz))
 player_fore_r = fore(-1) | pivot((-_elbx, 0, _elbz))
 
 # ---------------- head (neck, face, ears, hair), pivot at the neck. Built with the chin at z = 1.50 and moved up.
-_neck = cyl(0.058, 0.15, segs=16, z0=1.39) | move(0, 0.006, 0) | mat("skin", color=_skin_c, roughness=0.6)
-# the mascot's oval face: rounded cranium, cheekbones, a defined jaw tapering to a neat anime chin
+_neck = cyl(0.061, 0.15, segs=16, z0=1.39) | move(0, 0.006, 0) | mat("skin", color=_skin_c, roughness=0.6)
+# the oval-to-round face: rounded cranium, full cheeks, a soft, fairly wide jaw and a short rounded chin
 _skull = loft([
-  (1.500, ellf(0.013, 0.010, 0, -0.075)),
-  (1.506, ellf(0.028, 0.021, 0, -0.067)),
-  (1.518, ellf(0.044, 0.041, 0, -0.051)),
-  (1.535, ellf(0.057, 0.063, 0, -0.032)),
-  (1.555, ellf(0.065, 0.080, 0, -0.016)),
-  (1.580, ellf(0.071, 0.090, 0, -0.006)),
-  (1.605, ellf(0.075, 0.097, 0, 0.000)),
+  (1.500, ellf(0.026, 0.012, 0, -0.072)),
+  (1.506, ellf(0.043, 0.024, 0, -0.064)),
+  (1.518, ellf(0.057, 0.043, 0, -0.050)),
+  (1.535, ellf(0.066, 0.063, 0, -0.032)),
+  (1.555, ellf(0.071, 0.080, 0, -0.016)),
+  (1.580, ellf(0.076, 0.090, 0, -0.006)),
+  (1.605, ellf(0.077, 0.097, 0, 0.000)),
   (1.635, ellf(0.078, 0.100, 0, 0.004)),
   (1.665, ellf(0.077, 0.098, 0, 0.008)),
   (1.690, ellf(0.068, 0.087, 0, 0.010)),
@@ -267,16 +268,27 @@ _skull = loft([
   (1.720, ellf(0.026, 0.034, 0, 0.010)),
   (1.725, ellf(0.006, 0.008, 0, 0.010))
 ]) | mat("skin", color=_skin_c, roughness=0.6)
-# a small anime nose (bridge and tip; skin_nose: no ink outline round it) and the ears; eyes, brows and mouth
-# are drawn
+# a small anime nose with a broad soft tip and a hint of the nostril wings (skin_nose: no ink outline round
+# it) and the ears; eyes, brows and mouth are drawn
 _nose = union([
   sphere(1, segs=8, rings=6) | scale(0.0065, 0.010, 0.024) | rot(-18, 0, 0) | move(0, -0.090, 1.580),
-  sphere(1, segs=8, rings=5) | scale(0.0075, 0.0075, 0.0070) | move(0, -0.0985, 1.562)
+  sphere(1, segs=8, rings=5) | scale(0.0095, 0.0076, 0.0068) | move(0, -0.0985, 1.562),
+  sphere(1, segs=6, rings=4) | scale(0.0055, 0.0050, 0.0042) | move(0.0078, -0.0930, 1.5605),
+  sphere(1, segs=6, rings=4) | scale(0.0055, 0.0050, 0.0042) | move(-0.0078, -0.0930, 1.5605)
 ]) | mat("skin_nose", color=_skin_c, roughness=0.6)
 _features = union([
   sphere(1, segs=10, rings=6) | scale(0.011, 0.020, 0.030) | rot(0, 0, -12) | move(0.077, 0.012, 1.586),
   sphere(1, segs=10, rings=6) | scale(0.011, 0.020, 0.030) | rot(0, 0, 12) | move(-0.077, 0.012, 1.586)
 ]) | mat("skin", color=_skin_c, roughness=0.6)
+
+# piercings, small silver pieces (metal_fine: a hard glint, no ink outline): a two-bead barbell at the outer
+# end of his left brow, a stud in his right earlobe and a ring hooked round the lower lip on his left
+_pierce = union([
+  sphere(1, segs=8, rings=5) | scale(0.0025, 0.0025, 0.0025) | move(0.0505, -0.0730, 1.6248),
+  sphere(1, segs=8, rings=5) | scale(0.0025, 0.0025, 0.0025) | move(0.0530, -0.0712, 1.6112),
+  sphere(1, segs=8, rings=5) | scale(0.0025, 0.0025, 0.0025) | move(-0.0838, 0.006, 1.561),
+  torus(0.0041, 0.0010, segs=14, rings=5) | rot(0, 90, 0) | rot(0, 0, -45) | move(0.0115, -0.0925, 1.5290)
+]) | mat("metal_fine", color=(0.80, 0.81, 0.84), roughness=0.3, metallic=0.9)
 
 # hair: a base volume over the skull (in over the tops of the ears, down over the nape), opened at the front for
 # the face, and anime locks over it. hp(a, z, d) is a point on the hair shell at angle a (degrees; 0 = front,
@@ -319,22 +331,34 @@ def lockp(pa, pb, w, t=0.30) = union([
   sweep(sec(w, t), bezier(pa, segs=4), scale_end=0.92),
   sweep(sec(w * 0.92, t), bezier(pb, segs=5), scale_end=0.12)
 ])
-# the fringe: full, in bold clumps swept toward his right (-a), the tips at the brows, one lock falling between
-# the eyes and a gap or two showing the forehead
+# the fringe: heavy and choppy, falling almost straight down over the forehead to the brows in bold clumps of
+# uneven length (one dipping between the eyes, the one over his left brow shorter so its outer end shows), a
+# second layer of shorter chunks over it and a couple of flicks for the messy texture
 _fringe = union([
-  lock(18, 1.748, 6, 1.702, -12, 1.622, 0.010, 0.014, 0.036),
-  lock(2, 1.748, -10, 1.700, -30, 1.626, 0.010, 0.014, 0.038),
-  lock(-14, 1.746, -26, 1.696, -46, 1.622, 0.010, 0.013, 0.036),
-  lock(-30, 1.740, -42, 1.690, -62, 1.606, 0.010, 0.014, 0.034),
-  lock(-44, 1.732, -58, 1.680, -76, 1.592, 0.010, 0.016, 0.030),
-  lock(32, 1.746, 24, 1.702, 8, 1.630, 0.010, 0.013, 0.034),
-  lock(46, 1.742, 40, 1.698, 26, 1.636, 0.010, 0.012, 0.032),
-  lock(58, 1.734, 54, 1.688, 44, 1.626, 0.010, 0.013, 0.028),
-  lock(68, 1.726, 66, 1.676, 60, 1.612, 0.010, 0.015, 0.026),
-  lock(10, 1.746, 2, 1.700, -6, 1.610, 0.006, 0.010, 0.026),
-  lock(-4, 1.746, -18, 1.698, -38, 1.640, 0.005, 0.008, 0.032),
-  lock(26, 1.746, 16, 1.700, 0, 1.646, 0.005, 0.008, 0.032),
-  lock(40, 1.744, 32, 1.698, 18, 1.648, 0.005, 0.008, 0.030)
+  lock(-60, 1.734, -64, 1.684, -70, 1.598, 0.013, 0.020, 0.030),
+  lock(-46, 1.742, -48, 1.692, -52, 1.612, 0.010, 0.016, 0.032),
+  lock(-32, 1.746, -33, 1.698, -37, 1.628, 0.010, 0.015, 0.032),
+  lock(-19, 1.748, -19, 1.700, -22, 1.633, 0.010, 0.014, 0.034),
+  lock(-6, 1.748, -6, 1.702, -8, 1.626, 0.010, 0.014, 0.032),
+  lock(4, 1.748, 3, 1.702, 1, 1.604, 0.010, 0.013, 0.026),
+  lock(14, 1.748, 14, 1.700, 17, 1.632, 0.010, 0.014, 0.034),
+  lock(27, 1.746, 28, 1.698, 31, 1.637, 0.010, 0.014, 0.034),
+  lock(41, 1.742, 43, 1.694, 47, 1.639, 0.010, 0.015, 0.032),
+  lock(56, 1.734, 60, 1.684, 66, 1.602, 0.013, 0.020, 0.030),
+  lock(-26, 1.746, -27, 1.700, -29, 1.616, 0.008, 0.013, 0.020),
+  lock(20, 1.748, 20, 1.700, 21, 1.619, 0.008, 0.013, 0.020),
+  lock(-40, 1.746, -41, 1.700, -44, 1.646, 0.006, 0.010, 0.028),
+  lock(-13, 1.748, -12, 1.702, -14, 1.641, 0.005, 0.009, 0.028),
+  lock(8, 1.748, 9, 1.702, 10, 1.640, 0.005, 0.009, 0.028),
+  lock(34, 1.746, 36, 1.700, 39, 1.650, 0.006, 0.010, 0.028),
+  lock(50, 1.740, 54, 1.700, 60, 1.654, 0.010, 0.022, 0.024),
+  lock(-52, 1.740, -56, 1.700, -62, 1.650, 0.010, 0.022, 0.024)
+])
+# messy volume on the crown: short tufts lifted off the top, flicking forward and out
+_tufts = union([
+  lockp([(0.018, 0.030, 1.735), (0.020, 0.005, 1.757), (0.028, -0.022, 1.757)], [(0.026, -0.018, 1.757), (0.038, -0.044, 1.752), (0.050, -0.062, 1.734)], 0.026),
+  lockp([(-0.024, 0.020, 1.735), (-0.030, 0.000, 1.755), (-0.042, -0.018, 1.753)], [(-0.040, -0.015, 1.754), (-0.056, -0.030, 1.746), (-0.070, -0.040, 1.726)], 0.026),
+  lockp([(0.040, 0.010, 1.728), (0.054, 0.000, 1.746), (0.068, -0.008, 1.740)], [(0.066, -0.007, 1.741), (0.082, -0.014, 1.728), (0.094, -0.018, 1.704)], 0.024)
 ])
 # the crown: locks lying over the top from the whorl at the back
 _top = union([
@@ -346,14 +370,17 @@ _top = union([
   lockp([(0.0110, -0.0034, 1.7364), (-0.0084, 0.0163, 1.7623), (-0.0290, 0.0369, 1.7500)], [(-0.0258, 0.0337, 1.7519), (-0.0475, 0.0550, 1.7390), (-0.0640, 0.0716, 1.7136)], 0.036),
   lockp([(-0.0000, -0.0132, 1.7357), (0.0000, 0.0188, 1.7625), (0.0000, 0.0530, 1.7500)], [(0.0000, 0.0476, 1.7520), (0.0000, 0.0880, 1.7367), (0.0000, 0.1113, 1.7072)], 0.038)
 ])
-# over the ears: locks falling over the temples and the tops of the ears, the tips flicking out a little
+# the sides: longer locks over the temples in front of the ears, shorter ones over the tops of the ears (the
+# lower half of each ear shows), and a longer one behind
 _sides = union([
-  lock(80, 1.724, 88, 1.660, 84, 1.578, 0.011, 0.020, 0.030),
-  lock(98, 1.722, 104, 1.650, 102, 1.562, 0.011, 0.022, 0.031),
-  lock(118, 1.718, 122, 1.640, 122, 1.552, 0.011, 0.022, 0.031),
-  lock(-80, 1.724, -88, 1.660, -84, 1.580, 0.011, 0.020, 0.030),
-  lock(-98, 1.722, -104, 1.650, -102, 1.564, 0.011, 0.022, 0.031),
-  lock(-118, 1.718, -122, 1.640, -122, 1.554, 0.011, 0.022, 0.031)
+  lock(70, 1.728, 75, 1.664, 76, 1.588, 0.016, 0.022, 0.031),
+  lock(84, 1.724, 89, 1.660, 90, 1.602, 0.017, 0.024, 0.031),
+  lock(100, 1.722, 105, 1.650, 106, 1.604, 0.017, 0.025, 0.032),
+  lock(118, 1.718, 122, 1.640, 125, 1.574, 0.015, 0.024, 0.032),
+  lock(-70, 1.728, -75, 1.664, -76, 1.590, 0.016, 0.022, 0.031),
+  lock(-84, 1.724, -89, 1.660, -90, 1.602, 0.017, 0.024, 0.031),
+  lock(-100, 1.722, -105, 1.650, -106, 1.604, 0.017, 0.025, 0.032),
+  lock(-118, 1.718, -122, 1.640, -125, 1.576, 0.015, 0.024, 0.032)
 ])
 # the back in two layers: long locks to the nape with flicked tips, shorter ones lying over them
 _back = union([
@@ -366,5 +393,5 @@ _back = union([
   lock(180, 1.740, 179, 1.670, 176, 1.580, 0.015, 0.019, 0.036),
   lock(210, 1.738, 208, 1.672, 202, 1.588, 0.014, 0.018, 0.034)
 ])
-_hair = union([_cap, _fringe, _top, _sides, _back]) | decimate(0.36) | mat("hair", color=(0.12, 0.118, 0.135), roughness=0.45)
-player_head = union([_neck, _skull, _nose, _features, _hair]) | move(0, 0, 0.055) | pivot((0, 0, _neckz))
+_hair = union([_cap, _fringe, _tufts, _top, _sides, _back]) | move(0, 0, -1.63) | scale(1.05, 1.0, 1.07) | move(0, 0, 1.63) | decimate(0.36) | mat("hair", color=(0.12, 0.118, 0.135), roughness=0.45)
+player_head = union([_neck, _skull, _nose, _features, _pierce, _hair]) | move(0, 0, 0.055) | pivot((0, 0, _neckz))
