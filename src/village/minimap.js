@@ -10,6 +10,8 @@
 // usage:
 //   const map = createMinimap({ container, items: [{ id, x, z, kind }] });
 //   map.update(px, pz, yaw, nearId); // every frame; cheap and skipped when nothing moved
+//   map.setVisited(['about', 'project:x']); // boards already read: a white tick on their dots
+//   map.setGoal('contact');                 // the tour's next board: a ring round its dot (kept on the rim)
 //   map.setVisible(false); map.dispose();
 
 import * as layout from './layout.js';
@@ -244,6 +246,8 @@ export function createMinimap({ container, items = [], size = 132 } = {}) {
   if (!layer) buildTask = idle ? requestIdleCallback(build, { timeout: 800 }) : setTimeout(build, 60);
   let list = items.slice();
   let labels = null;
+  let visited = new Set();
+  let goal = null;
 
   const wrap = document.createElement('div');
   wrap.setAttribute('aria-hidden', 'true');
@@ -334,8 +338,23 @@ export function createMinimap({ container, items = [], size = 132 } = {}) {
     const dotR = (small ? 3.4 : 3.8) * u;
     const now = performance.now();
     let nearDot = null;
+    let goalDot = null;
     const rimAngles = []; // off-map hints already drawn, so a cluster far away shows as one dot
-    for (const it of list) {
+    /** A small white tick inside a dot of radius r. */
+    const tick = (x, y, r) => {
+      ctx.beginPath();
+      ctx.moveTo(x - r * 0.5, y + r * 0.02);
+      ctx.lineTo(x - r * 0.12, y + r * 0.42);
+      ctx.lineTo(x + r * 0.55, y - r * 0.4);
+      ctx.lineWidth = Math.max(1.1 * u, r * 0.34);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = '#fff';
+      ctx.stroke();
+    };
+    // the goal is drawn last (on top), so it is never hidden behind a rim cluster
+    const ordered = goal ? [...list.filter((it) => it.id !== goal), ...list.filter((it) => it.id === goal)] : list;
+    for (const it of ordered) {
       const dx = it.x - px;
       const dz = it.z - pz;
       let sx = (dx * cs - dz * sn) * k;
@@ -345,28 +364,48 @@ export function createMinimap({ container, items = [], size = 132 } = {}) {
       if (off) {
         sx *= rimR / d;
         sy *= rimR / d;
-        if (it.id !== last.near) {
+        if (it.id !== last.near && it.id !== goal) {
           const ang = Math.atan2(sy, sx);
           if (rimAngles.some((b) => Math.abs(Math.atan2(Math.sin(ang - b), Math.cos(ang - b))) < 0.14))
             continue;
           rimAngles.push(ang);
         }
       }
-      const dot = { x: c + sx, y: c + sy, color: COLORS[it.kind] || COLORS.about, off };
+      const done = visited.has(it.id);
+      const dot = { x: c + sx, y: c + sy, color: COLORS[it.kind] || COLORS.about, off, done };
       if (it.id === last.near) {
         nearDot = dot;
         continue;
       }
-      ctx.globalAlpha = off ? 0.55 : 1;
+      if (it.id === goal) goalDot = dot;
+      const r = it.id === goal ? dotR * 1.25 : off ? dotR * 0.72 : done ? dotR * 1.08 : dotR;
+      ctx.globalAlpha = off && it.id !== goal ? 0.55 : 1;
       ctx.beginPath();
-      ctx.arc(dot.x, dot.y, off ? dotR * 0.72 : dotR, 0, Math.PI * 2);
+      ctx.arc(dot.x, dot.y, r, 0, Math.PI * 2);
       ctx.fillStyle = dot.color;
       ctx.fill();
       ctx.lineWidth = 1.3 * u;
       ctx.strokeStyle = '#fff';
       ctx.stroke();
+      if (done && !off) tick(dot.x, dot.y, r);
     }
     ctx.globalAlpha = 1;
+    if (goalDot) {
+      // the tour's next board: a dark ring and a slow pulse round its dot
+      const t = (now % 1600) / 1600;
+      ctx.beginPath();
+      ctx.arc(goalDot.x, goalDot.y, dotR * 2.15, 0, Math.PI * 2);
+      ctx.lineWidth = 1.8 * u;
+      ctx.strokeStyle = INK;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(goalDot.x, goalDot.y, dotR * (2.15 + 1.4 * t), 0, Math.PI * 2);
+      ctx.globalAlpha = 0.6 * (1 - t);
+      ctx.lineWidth = 1.6 * u;
+      ctx.strokeStyle = goalDot.color;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
     if (nearDot) {
       const t = (now % 1200) / 1200;
       ctx.beginPath();
@@ -383,6 +422,7 @@ export function createMinimap({ container, items = [], size = 132 } = {}) {
       ctx.lineWidth = 1.8 * u;
       ctx.strokeStyle = '#fff';
       ctx.stroke();
+      if (nearDot.done) tick(nearDot.x, nearDot.y, dotR * 1.55);
     }
 
     // player arrow (always points up: the camera's forward)
@@ -438,8 +478,8 @@ export function createMinimap({ container, items = [], size = 132 } = {}) {
         !(Math.abs(px - last.x) < 0.02 && Math.abs(pz - last.z) < 0.02) ||
         Math.abs(Math.atan2(Math.sin(yaw - last.yaw), Math.cos(yaw - last.yaw))) > 0.0087 ||
         nearId !== last.near;
-      // the nearby dot pulses: redraw it at about 30 fps even when standing still
-      const pulse = nearId != null && performance.now() - lastPulse > 32;
+      // the nearby dot and the goal ring pulse: redraw at about 30 fps even when standing still
+      const pulse = (nearId != null || goal != null) && performance.now() - lastPulse > 32;
       if (!moved && !pulse) return;
       if (moved) last = { x: px, z: pz, yaw, near: nearId };
       draw();
@@ -447,6 +487,14 @@ export function createMinimap({ container, items = [], size = 132 } = {}) {
     setVisible(v) {
       wrap.style.display = v ? '' : 'none';
       if (v) dirty = true;
+    },
+    setVisited(ids) {
+      visited = new Set(ids || []);
+      dirty = true;
+    },
+    setGoal(id) {
+      goal = id || null;
+      dirty = true;
     },
     setLabels(map) {
       labels = map || null;

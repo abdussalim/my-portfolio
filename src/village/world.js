@@ -26,6 +26,7 @@ import { createAtmosphere } from './atmos.js';
 import { createGrass } from './grass.js';
 import { createMinimap } from './minimap.js';
 import { createPlayer } from './player.js';
+import { createSkillFx } from './skillfx.js';
 import * as seasons from './seasons.js';
 import trees from './trees.json';
 
@@ -257,8 +258,155 @@ const MOOD = {
   nightDust: lin(0.25, 0.3, 0.6),
   daySea: new THREE.Color('#3cc5f8'),
   nightSea: new THREE.Color('#123a6b'),
+  // golden hour (and dawn): a deep blue zenith over a peach horizon, an orange sun low over the cloud sea
+  goldZen: new THREE.Color('#33529a').multiplyScalar(1.0),
+  goldHor: new THREE.Color('#e9a982').multiplyScalar(1.0),
+  goldSunHaze: new THREE.Color('#ff8338').multiplyScalar(1.55),
+  goldSun: new THREE.Color('#ffa257'),
+  goldEnv: lin(0.8, 0.58, 0.42),
+  goldHemi: new THREE.Color('#f3cfaa'),
+  goldGround: new THREE.Color('#6e5440'),
+  goldCloud: new THREE.Color('#f2cdb4'),
+  goldFoam: lin(0.92, 0.72, 0.56),
+  goldDust: lin(1.25, 0.68, 0.32),
 };
 const lerp = THREE.MathUtils.lerp;
+
+// <sky-clock> pure helpers for the real-time sky (copied verbatim into the node tests)
+/** Hours (0..24, fractional) on the Asia/Jakarta clock (UTC+7, no daylight saving) at epoch ms `now`. */
+export function jakartaHour(now) {
+  const h = (now / 3600000 + 7) % 24;
+  return h < 0 ? h + 24 : h;
+}
+/**
+ * The mood on the Jakarta clock: night 0..1 and gold 0..1 (golden hour, also used for dawn), smoothly blended
+ * between keyframes: night ~19:00-05:00, dawn 05:00-06:30, day, golden hour ~16:30-18:30, dusk to 19:15.
+ */
+const SKY_KEYS = [
+  [0, 1, 0],
+  [4.9, 1, 0],
+  [5.6, 0.55, 0.65],
+  [6.4, 0.05, 0.45],
+  [7.4, 0, 0],
+  [16.0, 0, 0],
+  [16.7, 0, 0.55],
+  [17.6, 0, 0.95],
+  [18.3, 0.2, 1],
+  [18.8, 0.62, 0.62],
+  [19.3, 1, 0],
+  [24, 1, 0],
+];
+export function skyMood(hour) {
+  const h = ((hour % 24) + 24) % 24;
+  for (let i = 1; i < SKY_KEYS.length; i++) {
+    const [h1, n1, g1] = SKY_KEYS[i];
+    if (h <= h1) {
+      const [h0, n0, g0] = SKY_KEYS[i - 1];
+      let u = (h - h0) / (h1 - h0 || 1);
+      u = u * u * (3 - 2 * u);
+      return { night: n0 + (n1 - n0) * u, gold: g0 + (g1 - g0) * u };
+    }
+  }
+  return { night: 1, gold: 0 };
+}
+/**
+ * Where the sun is at a Jakarta hour, as a unit vector [x, y, z] toward it (y up). It rises at ~05:45 in the
+ * west of the world (-x), crosses high toward -z and sets at ~18:15 near +x; at ~16:15 it stands where the
+ * island's fixed late-afternoon sun always stood (SUN_POS). Elevation in radians is returned too (< 0 below
+ * the horizon).
+ */
+const SUN_RISE = 5.75;
+const SUN_SET = 18.25;
+const SUN_MAX_EL = 0.75; // ~43 degrees at noon: a high sun, still with some modelling
+const SUN_AZ_SET = -0.045; // azimuth (atan2(z, x)) at sunset, so 16:15 lands on SUN_POS (-0.548)
+export function sunAt(hour) {
+  const u = (hour - SUN_RISE) / (SUN_SET - SUN_RISE);
+  const s = Math.sin(Math.PI * Math.min(1, Math.max(0, u)));
+  // a little below the horizon outside the day, so the disc sinks instead of stopping on the rim
+  const el = u <= 0 || u >= 1 ? -0.08 : SUN_MAX_EL * s ** 0.7;
+  const az = SUN_AZ_SET - (1 - Math.min(1, Math.max(0, u))) * Math.PI;
+  const c = Math.cos(el);
+  return { dir: [Math.cos(az) * c, Math.sin(el), Math.sin(az) * c], el };
+}
+/** Read ?hour=17.5 from a search string: a fixed Jakarta hour for testing, or NaN. */
+export function forcedHourFrom(search) {
+  const m = /[?&]hour=([0-9.]+)/.exec(search || '');
+  const h = m ? Number.parseFloat(m[1]) : Number.NaN;
+  return Number.isFinite(h) && h >= 0 && h <= 24 ? h : Number.NaN;
+}
+// </sky-clock>
+
+// <dynres> dynamic resolution controller, pure (copied verbatim into the node tests)
+/**
+ * Lowers the pixel ratio in steps while frames are slow and raises it back slowly when they are fast again.
+ * cap: the tier's pixel ratio for this screen; minFrac: lowest fraction of cap; slowMs: a ~1 s average frame
+ * time above this is slow; dpr: the screen's devicePixelRatio (high-DPI screens stay at >= 1.0 unless still
+ * slow there). sample(dtMs, nowMs) feeds one frame and returns the new ratio when it changes, else null.
+ * reset(nowMs) starts a new warm-up (load, tab switch): frames in the 3 s after it are ignored.
+ */
+export function createDynRes({ cap, minFrac, slowMs, dpr = 1 }) {
+  const WARMUP = 3000;
+  const HOLD = 2000; // at most one change every 2 s
+  const FAST_FOR = 5000; // raise only after ~5 s of fast frames
+  const floor = cap * minFrac;
+  // a high-DPI screen keeps >= 1.0 at the floor; only past that, if still slow there, may it go lower
+  const soft = dpr >= 1.5 ? Math.max(floor, Math.min(cap, 1)) : floor;
+  const hard = Math.min(soft, floor);
+  const fastMs = slowMs * 0.68;
+  let scale = cap;
+  let avg = 0;
+  let have = 0; // ms of frames in the average
+  let warmUntil = -Infinity;
+  let lastChange = -Infinity;
+  let fastSince = -1;
+  let slowAtSoft = 0; // ms spent slow while at the soft floor
+  const st = {
+    get scale() {
+      return scale;
+    },
+    get avg() {
+      return avg;
+    },
+    reset(now) {
+      warmUntil = now + WARMUP;
+      avg = 0;
+      have = 0;
+      fastSince = -1;
+    },
+    sample(dt, now) {
+      if (!(dt > 0) || now < warmUntil) return null;
+      // a hitch (GC, a tab switch the page missed) counts as at most 100 ms
+      const d = Math.min(dt, 100);
+      const k = 1 - Math.exp(-d / 1000);
+      avg = have ? avg + (d - avg) * k : d;
+      have += d;
+      if (have < 1000) return null;
+      const slow = avg > slowMs;
+      const fast = avg < fastMs;
+      if (fast) {
+        if (fastSince < 0) fastSince = now;
+      } else fastSince = -1;
+      if (slow && scale <= soft + 1e-6) slowAtSoft += d;
+      else if (!slow) slowAtSoft = 0;
+      if (now - lastChange < HOLD) return null;
+      let next = scale;
+      if (slow && scale > soft + 1e-6) next = Math.max(soft, scale * 0.86);
+      else if (slow && scale > hard + 1e-6 && slowAtSoft > 4000) next = Math.max(hard, scale * 0.88);
+      else if (fast && fastSince >= 0 && now - fastSince >= FAST_FOR && scale < cap - 1e-6) {
+        next = Math.min(cap, scale * 1.08 + 0.01);
+        fastSince = now; // another 5 s before the next step up
+      }
+      if (Math.abs(next - scale) < 0.002) return null;
+      scale = next;
+      lastChange = now;
+      // the new resolution changes the frame time: measure it afresh
+      have = 0;
+      return scale;
+    },
+  };
+  return st;
+}
+// </dynres>
 
 // ------------------------------------------------------------ semi-realistic shading (shared pieces)
 /** Surface kinds (per vertex in baked meshes): how the shader details them (normal relief, tint, light). */
@@ -1143,10 +1291,20 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
   sun.shadow.normalBias = art === 'high' ? 0.03 : 0.045;
   scene.add(sun);
   scene.add(sun.target);
-  // the shadow camera's axes in world space (fixed: the sun doesn't move), for texel snapping and the edge fade
+  // the shadow camera's axes in world space, for texel snapping and the edge fade; they turn with the light
+  // (the sky clock moves the sun a little about once a minute)
+  const lightDir = SUN_DIR.clone();
   const shF = SUN_DIR.clone().negate();
   const shR = new THREE.Vector3().crossVectors(shF, new THREE.Vector3(0, 1, 0)).normalize();
   const shU = new THREE.Vector3().crossVectors(shR, shF).normalize();
+  const UP = new THREE.Vector3(0, 1, 0);
+  /** Point the sun (or moon) light along `dir` (unit, toward the light). */
+  function aimLight(dir) {
+    lightDir.copy(dir);
+    shF.copy(dir).negate();
+    shR.crossVectors(shF, UP).normalize();
+    shU.crossVectors(shR, shF).normalize();
+  }
   const shadowC = new THREE.Vector4(0, 0, 0, quality.shadows ? shadowHalf : 1e5);
   const shadowTexel = (shadowHalf * 2) / shadowRes;
   const shTmp = new THREE.Vector3();
@@ -1159,7 +1317,7 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
     const w = shTmp.dot(shF);
     shTmp.copy(shR).multiplyScalar(u).addScaledVector(shU, v).addScaledVector(shF, w);
     sun.target.position.copy(shTmp);
-    sun.position.copy(shTmp).addScaledVector(SUN_DIR, SUN_DIST);
+    sun.position.copy(shTmp).addScaledVector(lightDir, SUN_DIST);
     sun.target.updateMatrixWorld();
     shadowC.set(shTmp.x, shTmp.y, shTmp.z, shadowHalf);
   }
@@ -1324,7 +1482,12 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
     };
   })();
 
+  const atmosFrom = scene.children.length;
   const atmos = createAtmosphere({ scene, quality, reducedMotion, sun: SUN_POS.clone() });
+  // atmos draws its sun / moon glow and its light shafts toward the fixed SUN_POS; the sky clock moves the
+  // glow along with the sun each frame and hides the shafts while the sun stands elsewhere
+  const atmosGlow = scene.children.slice(atmosFrom).find((o) => o.material?.uniforms?.uMoonHalo && o.material.uniforms.uCenter) || null;
+  const atmosShafts = scene.children.slice(atmosFrom).find((o) => o.geometry?.attributes?.aEnd) || null;
 
   // ------------------------------------------------------------ semi-realistic shading
   const windU = { value: 0 }; // wind time: foliage sways, water flows
@@ -1753,9 +1916,25 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
       }
     });
     placePlayer(SPAWN.x, SPAWN.z, SPAWN.y);
+    // the animated skill objects (their own module; the world runs on without them)
+    try {
+      skillFx =
+        createSkillFx({
+          THREE,
+          scene,
+          skills: SKILLS.map((sk) => ({ ...sk, y: yOf(sk) })),
+          quality,
+          reducedMotion,
+        }) || null;
+    } catch (err) {
+      console.warn('[village] skill objects:', err);
+      skillFx = null;
+    }
     tick();
-    applyMood(mix);
+    applyMood();
     if (!disposed) onReady?.();
+    // shader compiles and uploads make the first frames slow: start judging the frame time from here
+    dynRes?.reset(performance.now());
   })();
 
   // ------------------------------------------------------------ walking, collisions, interaction
@@ -1828,6 +2007,9 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
     lookVel.v = 0;
   }
 
+  // quest hooks (the tour, another module): boards already read, and the tour's next board
+  const visitedIds = new Set();
+  let goalId = null;
   // floating diamonds above every board, so players can see from afar where to go (one instanced draw)
   const markers = (() => {
     const seen = new Set();
@@ -1843,7 +2025,21 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
     const mat = new THREE.MeshBasicMaterial({ color: '#ffffff', fog: true });
     const mesh = new THREE.InstancedMesh(geo, mat, spots.length);
     const col = { project: '#3b82f6', skills: '#f59e0b', about: '#14b8a6', experience: '#14b8a6', contact: '#14b8a6' };
-    spots.forEach((sp, i) => mesh.setColorAt(i, new THREE.Color(col[sp.kind] || '#3b82f6')));
+    const base = spots.map((sp) => new THREE.Color(col[sp.kind] || '#3b82f6'));
+    // a board already read: a small, still, pale-teal marker (done), so the unread ones stand out
+    const DONE = new THREE.Color('#5eead4');
+    const WHITE = new THREE.Color(1, 1, 1);
+    const cc = new THREE.Color();
+    let goalIdx = -1;
+    function refresh() {
+      goalIdx = -1;
+      spots.forEach((sp, i) => {
+        if (sp.id === goalId) goalIdx = i;
+        mesh.setColorAt(i, visitedIds.has(sp.id) && sp.id !== goalId ? DONE : base[i]);
+      });
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
+    refresh();
     mesh.frustumCulled = false;
     scene.add(mesh);
     const m4 = new THREE.Matrix4();
@@ -1853,6 +2049,7 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
     const up = new THREE.Vector3(0, 1, 0);
     return {
       spots,
+      refresh,
       update(t, nearId, px, pz) {
         spots.forEach((sp, i) => {
           // close by, the board itself and its prompt are enough: the marker shrinks away
@@ -1863,11 +2060,22 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
             sp.id === nearId
               ? 0.001
               : THREE.MathUtils.clamp((d - 2.5) / 3, 0.001, 1) * THREE.MathUtils.clamp((dc - 3) / 3, 0.001, 1);
-          ps.set(sp.x, sp.y + (reducedMotion ? 0 : Math.sin(t * 2 + i) * 0.08), sp.z);
-          q.setFromAxisAngle(up, reducedMotion ? 0 : t * 1.4 + i);
-          sc.setScalar(focus ? 0.001 : k);
+          const goal = i === goalIdx;
+          const done = !goal && visitedIds.has(sp.id);
+          // the tour's next board pulses (bigger and brighter); read ones sit still and small
+          const pulse = goal && !reducedMotion ? 0.5 + 0.5 * Math.sin(t * 4.2) : goal ? 0.5 : 0;
+          const size = goal ? 1.3 + 0.28 * pulse : done ? 0.62 : 1;
+          const bob = reducedMotion || done ? 0 : Math.sin(t * 2 + i) * (goal ? 0.12 : 0.08);
+          ps.set(sp.x, sp.y + bob - (done ? 0.12 : 0), sp.z);
+          q.setFromAxisAngle(up, reducedMotion || done ? 0.6 : t * (goal ? 2.2 : 1.4) + i);
+          sc.setScalar(focus ? 0.001 : k * size);
           m4.compose(ps, q, sc);
           mesh.setMatrixAt(i, m4);
+          if (goal) {
+            // brighter than white at its peak, so the high tier's bloom catches it too
+            mesh.setColorAt(i, cc.copy(base[i]).lerp(WHITE, 0.25).multiplyScalar(1.25 + 0.9 * pulse));
+            if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+          }
         });
         mesh.instanceMatrix.needsUpdate = true;
       },
@@ -1971,23 +2179,166 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
     if (reducedMotion) onOpen?.(it.id);
   }
 
+  /** Where the player should stand to read `it`, on the item's own tier. */
+  function standFor(it) {
+    const s = standPoint(it);
+    const g = groundAt(s.x, s.z);
+    if (!(g === g) || Math.abs(g - it.y) > 1.2) s.y = it.y;
+    else s.y = Number.NaN;
+    return s;
+  }
+  function moveTo(it, s) {
+    placePlayer(s.x, s.z, Number.isFinite(s.y) ? s.y : undefined);
+    resolve(player.object3d.position);
+  }
+
+  // ------------------------------------------------------------ travel: the "Jump to" menu flies there
+  // The camera rises off its spot, sweeps over the island on an arc and settles into the board's read view.
+  // On the way up the player shrinks away in a puff of dust; while the view is high they move to the board's
+  // stand point, and show again there once the board is closed (as after any read).
+  /** @type {null|{it:any, s:any, t:number, dur:number, s0:number, puffed?:boolean, moved:boolean, p:THREE.Vector3[], l0:THREE.Vector3, l3:THREE.Vector3}} */
+  let flight = null;
+  const flyPos = new THREE.Vector3();
+  const flyLook = new THREE.Vector3();
+  const easeInOut = (u) => (u < 0.5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2);
+  const sstep = THREE.MathUtils.smoothstep;
+  // testing: ?flyscale=8 slows the flight down (software GL renders a few frames a second)
+  const flyScale = (() => {
+    const m = typeof location !== 'undefined' ? /[?&]flyscale=([0-9.]+)/.exec(location.search) : null;
+    const v = m ? Number.parseFloat(m[1]) : 1;
+    return v > 0 && v <= 20 ? v : 1;
+  })();
+  function startFlight(it) {
+    const s = standFor(it);
+    const p0 = camPos.clone();
+    const l0 = camLook.clone();
+    const p3 = new THREE.Vector3();
+    const l3 = new THREE.Vector3();
+    focusView(it, p3, l3);
+    const dist = Math.hypot(p3.x - p0.x, p3.z - p0.z);
+    // higher for longer trips; always clear of the trees and the tier above
+    const H = THREE.MathUtils.clamp(7 + dist * 0.4, 7, 16);
+    const top = Math.max(p0.y, p3.y);
+    const p1 = new THREE.Vector3(p0.x, top + H, p0.z).lerp(new THREE.Vector3(p3.x, top + H, p3.z), 0.15);
+    // come in over the reader's shoulder, along the read view's own axis
+    const back = new THREE.Vector3(p3.x - l3.x, 0, p3.z - l3.z);
+    if (back.lengthSq() < 1e-6) back.set(0, 0, 1);
+    back.normalize().multiplyScalar(2.5 + dist * 0.08);
+    const p2 = new THREE.Vector3(p3.x + back.x, top + H * 0.7, p3.z + back.z);
+    flight = {
+      it,
+      s,
+      t: 0,
+      dur: THREE.MathUtils.clamp(1.2 + (dist / 36) * 0.8, 1.2, 2.0) * flyScale,
+      // reading another board: the player is out of the shot already and stays so
+      s0: !player || focus || !player.object3d.visible ? 0 : player.object3d.scale.x,
+      moved: false,
+      p: [p0, p1, p2, p3],
+      l0,
+      l3,
+    };
+    focus = null;
+    target = null;
+    moveVel.set(0, 0, 0);
+    start();
+  }
+  const bez = (out, [a, b, c, d], u) => {
+    const v = 1 - u;
+    return out
+      .copy(a)
+      .multiplyScalar(v * v * v)
+      .addScaledVector(b, 3 * v * v * u)
+      .addScaledVector(c, 3 * v * u * u)
+      .addScaledVector(d, u * u * u);
+  };
+  /** Advance the flight: places the camera (flyPos / flyLook) and the player; true once it has landed. */
+  function stepFlight(dt) {
+    const f = flight;
+    f.t = Math.min(f.dur, f.t + dt);
+    const r = f.t / f.dur;
+    const e = easeInOut(r);
+    bez(flyPos, f.p, e);
+    // the eyes go ahead of the camera: they turn to the board on the way up, so the high part looks out over
+    // the island toward it instead of straight down
+    flyLook.lerpVectors(f.l0, f.l3, sstep(e, 0.02, 0.5));
+    if (player) {
+      const o = player.object3d;
+      const pos = o.position;
+      // shrink away in a puff of dust on the way up and move while high; the player stays out of the shot
+      // until the board is closed (the read view looks over their shoulder, as it always did)
+      const sc = f.s0 * (1 - sstep(r, 0.16, 0.3));
+      if (!f.puffed && r >= 0.18) {
+        f.puffed = true;
+        const su = surfaceAt(pos.x, pos.z, feet.footY);
+        puffs?.spawn(pos.x, feet.footY, pos.z, 8, 0.9, 0.55, su === 'water' ? 'stone' : su);
+      }
+      if (!f.moved && r >= 0.42) {
+        f.moved = true;
+        moveTo(f.it, f.s);
+      }
+      o.scale.setScalar(Math.max(sc, 1e-3));
+      o.visible = sc > 0.01;
+    }
+    // the read view's offset beside the panel eases in as the camera settles
+    setOffset(sstep(r, 0.7, 1));
+    return r >= 1;
+  }
+  /** Land now: the player at the board, the read view open (also what Escape does mid-flight). */
+  function finishFlight() {
+    const f = flight;
+    if (!f) return;
+    flight = null;
+    if (player) {
+      if (!f.moved) moveTo(f.it, f.s);
+      player.object3d.scale.setScalar(1);
+    }
+    camPos.copy(f.p[3]);
+    camLook.copy(f.l3);
+    // after reading, the follow camera stands behind the player, facing the board
+    yaw = yawGoal = f.it.ry;
+    open(f.it);
+    focusT = 1;
+    wasFocused = false; // re-run the focus change (offset, hide the player) on the next frame
+    onOpen?.(f.it.id);
+  }
+
+  // ------------------------------------------------------------ skill objects (another module, optional)
+  /** @type {null|{near:Function, activate:Function, deactivate:Function, update:Function, dispose:Function}} */
+  let skillFx = null;
+  let fxActive = null;
+  const fxCall = (fn) => {
+    if (!skillFx) return;
+    try {
+      fn(skillFx);
+    } catch (err) {
+      console.warn('[village] skill objects stopped:', err);
+      try {
+        skillFx.dispose();
+      } catch {}
+      skillFx = null;
+    }
+  };
+  const groupOf = (id) => (id && id.startsWith('skills:') ? id.slice(7) : null);
+
+  const navV = new THREE.Vector3();
+
   const controls = createControls({
     container: overlay,
     canvas,
     onInteract: () => {
-      if (focus) return;
+      if (focus || flight) return;
       open(near);
     },
     onEscape: () => api.close(),
     onStart: () => onPlay?.(),
     onJump: () => {
-      if (!focus && !feet.air && player && !reducedMotion) {
+      if (!focus && !flight && !feet.air && player && !reducedMotion) {
         feet.vy = JUMP_V;
         feet.air = true;
       }
     },
     onTap: (cx, cy) => {
-      if (!player) return;
+      if (!player || flight) return;
       const r = canvas.getBoundingClientRect();
       const ndc = new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
       ray.setFromCamera(ndc, camera);
@@ -2297,42 +2648,108 @@ gl_FragColor=vec4(uCol*(0.9+0.2*q.y),a);\n${pointsTail}`,
   let landedFlag = false;
   let stepT = 0;
 
-  // ------------------------------------------------------------ day / night
-  let night = false;
-  let mix = 0;
-  function applyMood(m) {
-    skyU.uZen.value.lerpColors(MOOD.dayZen, MOOD.nightZen, m);
-    skyU.uHor.value.lerpColors(MOOD.dayHor, MOOD.nightHor, m);
-    skyU.uSunHaze.value.lerpColors(MOOD.daySunHaze, MOOD.nightSunHaze, m);
-    skyU.uSunCol.value.lerpColors(MOOD.sun, MOOD.moon, m);
+  // ------------------------------------------------------------ sky clock: day, golden hour, dusk, night
+  // timeMode 'auto' follows the Asia/Jakarta clock (whatever the visitor's own zone): the sun moves, golden hour
+  // warms and lengthens the shadows, night brings the moon and lanterns. 'day' and 'night' are the two fixed
+  // moods the Night chip always had (the late-afternoon sun at SUN_POS, or moonlight from the same side).
+  let timeMode = 'auto';
+  const forcedHour = forcedHourFrom(typeof location !== 'undefined' ? location.search : '');
+  let mix = 0; // night 0..1: what the other modules (atmos, grass, life, seasons, sound) are given
+  let goldMix = 0; // golden hour / dawn 0..1
+  let skyHour = Number.NaN;
+  const glowDir = SUN_DIR.clone(); // the sun disc or the moon in the sky (its true place)
+  const skyGoal = { night: 0, gold: 0, dir: SUN_DIR.clone(), glow: SUN_DIR.clone() };
+  const skyV = new THREE.Vector3();
+  // the light (and its shadows) never grazes lower than ~12 degrees, so they stay inside the shadow box
+  const LIGHT_MIN_EL = 0.21;
+  function computeSkyGoal() {
+    if (timeMode !== 'auto') {
+      skyHour = Number.NaN;
+      skyGoal.night = timeMode === 'night' ? 1 : 0;
+      skyGoal.gold = 0;
+      skyGoal.dir.copy(SUN_DIR);
+      skyGoal.glow.copy(SUN_DIR);
+      return;
+    }
+    skyHour = forcedHour === forcedHour ? forcedHour : jakartaHour(Date.now());
+    const m = skyMood(skyHour);
+    const s = sunAt(skyHour);
+    skyGoal.night = m.night;
+    skyGoal.gold = m.gold;
+    // by night the moon takes over the light, standing where atmos draws it (SUN_POS)
+    skyV.fromArray(s.dir).lerp(SUN_DIR, m.night).normalize();
+    skyGoal.glow.copy(skyV);
+    const el = Math.max(LIGHT_MIN_EL, s.el);
+    const az = Math.atan2(s.dir[2], s.dir[0]);
+    skyV.set(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el)).lerp(SUN_DIR, m.night).normalize();
+    // the sun moves ~0.25 degrees a minute: turn the light (and re-snap its shadows) only every ~0.3 degrees
+    if (skyV.angleTo(skyGoal.dir) > 0.005) skyGoal.dir.copy(skyV);
+  }
+  /** Ease the mood toward the goal; returns whether anything changed. */
+  function stepSky(dt, snap) {
+    const k = snap || reducedMotion ? 1 : Math.min(1, dt * 2.5);
+    let changed = false;
+    const ease = (cur, goal) => {
+      if (Math.abs(goal - cur) <= 0.0005) {
+        if (cur !== goal) changed = true;
+        return goal;
+      }
+      changed = true;
+      return cur + (goal - cur) * k;
+    };
+    mix = ease(mix, skyGoal.night);
+    goldMix = ease(goldMix, skyGoal.gold);
+    if (glowDir.angleTo(skyGoal.glow) > 1e-4) {
+      glowDir.lerp(skyGoal.glow, k).normalize();
+      changed = true;
+    }
+    if (lightDir.angleTo(skyGoal.dir) > 1e-4) {
+      skyV.copy(lightDir).lerp(skyGoal.dir, k).normalize();
+      aimLight(skyV);
+      changed = true;
+    }
+    return changed;
+  }
+  /** out = day → golden (by goldMix) → night (by mix). */
+  const mood3 = (out, d, g, n) => out.lerpColors(d, g, goldMix).lerp(n, mix);
+  function applyMood() {
+    const m = mix;
+    const g = goldMix;
+    skyU.uSunW.value.copy(glowDir);
+    mood3(skyU.uZen.value, MOOD.dayZen, MOOD.goldZen, MOOD.nightZen);
+    mood3(skyU.uHor.value, MOOD.dayHor, MOOD.goldHor, MOOD.nightHor);
+    mood3(skyU.uSunHaze.value, MOOD.daySunHaze, MOOD.goldSunHaze, MOOD.nightSunHaze);
+    mood3(skyU.uSunCol.value, MOOD.sun, MOOD.goldSun, MOOD.moon);
     skyU.uDisc.value = lerp(1, 0.3, m);
-    skyU.uGroundCol.value.lerpColors(MOOD.dayGround, MOOD.nightGround, m);
+    mood3(skyU.uGroundCol.value, MOOD.dayGround, MOOD.goldGround, MOOD.nightGround);
     skyU.cloud.value = lerp(1, 0.2, m);
     scene.fog.color.copy(skyU.uHor.value);
-    sun.color.lerpColors(MOOD.sun, MOOD.moon, m);
-    sun.intensity = lerp(4.0, 0.55, m);
+    mood3(sun.color, MOOD.sun, MOOD.goldSun, MOOD.moon);
+    sun.intensity = lerp(lerp(4.0, 3.2, g), 0.55, m);
     hemi.intensity = lerp(1.0, 0.5, m);
-    hemi.color.lerpColors(MOOD.dayHemi, MOOD.nightHemi, m);
-    hemi.groundColor.lerpColors(MOOD.dayGround, MOOD.nightGround, m);
+    mood3(hemi.color, MOOD.dayHemi, MOOD.goldHemi, MOOD.nightHemi);
+    mood3(hemi.groundColor, MOOD.dayGround, MOOD.goldGround, MOOD.nightGround);
     if (envTex) {
-      artU.uEnvTint.value.lerpColors(MOOD.dayEnv, MOOD.nightEnv, m);
+      mood3(artU.uEnvTint.value, MOOD.dayEnv, MOOD.goldEnv, MOOD.nightEnv);
       scene.environmentIntensity = (artU.uEnvTint.value.r + artU.uEnvTint.value.g + artU.uEnvTint.value.b) / 3;
     }
-    artU.uCloudSh.value = lerp(0.35, 0, m);
-    artU.uFogLow.value.lerpColors(MOOD.dayCloud, MOOD.nightCloud, m);
-    artU.uFoam.value.lerpColors(MOOD.dayFoam, MOOD.nightFoam, m);
-    dustU.uCol.value.lerpColors(MOOD.dayDust, MOOD.nightDust, m).multiplyScalar(lerp(1, 0.5, m));
-    puffs?.setLight(tmpC.lerpColors(lin(1.1, 1.0, 0.88), lin(0.16, 0.19, 0.34), m));
+    artU.uCloudSh.value = lerp(lerp(0.35, 0.2, g), 0, m);
+    mood3(artU.uFogLow.value, MOOD.dayCloud, MOOD.goldCloud, MOOD.nightCloud);
+    mood3(artU.uFoam.value, MOOD.dayFoam, MOOD.goldFoam, MOOD.nightFoam);
+    mood3(dustU.uCol.value, MOOD.dayDust, MOOD.goldDust, MOOD.nightDust).multiplyScalar(lerp(1, 0.5, m));
+    puffs?.setLight(tmpC.lerpColors(lin(1.1, 1.0, 0.88), lin(1.15, 0.86, 0.66), g).lerp(lin(0.16, 0.19, 0.34), m));
     stars.material.opacity = m * 0.55;
-    for (const mm of mistMeshes) mm.material.color.setRGB(1, 1, 1).lerp(MOOD.nightHor, m * 0.8);
-    renderer.toneMappingExposure = lerp(1.1, 1.35, m);
-    if (bloom) bloom.strength = lerp(0.22, 0.42, m);
-    // lanterns, windows and screens: faint by day, bright and blooming at night
-    glowI = lerp(0.25, 2.1, m);
+    for (const mm of mistMeshes) mm.material.color.setRGB(1, 1, 1).lerp(MOOD.goldHor, g * 0.35).lerp(MOOD.nightHor, m * 0.8);
+    renderer.toneMappingExposure = lerp(lerp(1.1, 1.14, g), 1.35, m);
+    if (bloom) bloom.strength = lerp(lerp(0.22, 0.27, g), 0.42, m);
+    // lanterns, windows and screens: faint by day, lit at dusk, bright and blooming at night
+    glowI = lerp(lerp(0.25, 0.6, g), 2.1, m);
     bucketMat('glow').emissiveIntensity = glowI;
     for (const t of liveGlow) if (t.userData.kind === 'glow') t.emissiveIntensity = glowI;
     if (glowSprites) glowSprites.material.uniforms.uI.value = THREE.MathUtils.clamp((glowI - 0.4) / 1.7, 0, 1) * 0.5;
   }
+  /** What atmos (clouds, mist, glow) is given: 0 day, 0.5 golden, 1 night. */
+  const atmosMood = () => mix + (1 - mix) * 0.5 * goldMix;
   const tmpC = new THREE.Color();
   let glowI = 0.25;
 
@@ -2356,24 +2773,29 @@ gl_FragColor=vec4(uCol*(0.9+0.2*q.y),a);\n${pointsTail}`,
     narrow = camera.aspect < 0.9;
     setOffset();
   }
-  function setOffset() {
+  /** f: how far the read view's offset is in (1 while reading; a travel flight eases it in as it lands). */
+  function setOffset(f = focus ? 1 : 0) {
     const w = canvas.clientWidth || window.innerWidth;
     const h = canvas.clientHeight || window.innerHeight;
     // while reading, the board sits beside the panel (right panel on wide screens, bottom sheet on narrow ones)
-    if (focus && !narrow) camera.setViewOffset(w, h, w * 0.2, 0, w, h);
-    else if (focus && narrow) camera.setViewOffset(w, h, 0, h * 0.22, w, h);
+    if (f > 0 && !narrow) camera.setViewOffset(w, h, w * 0.2 * f, 0, w, h);
+    else if (f > 0 && narrow) camera.setViewOffset(w, h, 0, h * 0.22 * f, w, h);
     else camera.clearViewOffset();
     camera.updateProjectionMatrix();
+  }
+  /** The read view of an item: the camera in front of the board, looking at it. */
+  function focusView(it, outPos, outLook) {
+    const fx = Math.sin(it.ry);
+    const fz = Math.cos(it.ry);
+    const d = it.dist * (narrow ? 1.35 : 1);
+    const fy = it.y + it.focusY;
+    outLook.set(it.x, fy, it.z);
+    outPos.set(it.x + fx * d, fy + (it.lift ?? 0.35), it.z + fz * d);
   }
   function cameraGoal() {
     const p = player ? player.object3d.position : new THREE.Vector3(SPAWN.x, lookFoot, SPAWN.z);
     if (focus) {
-      const fx = Math.sin(focus.ry);
-      const fz = Math.cos(focus.ry);
-      const d = focus.dist * (narrow ? 1.35 : 1);
-      const fy = focus.y + focus.focusY;
-      wantLook.set(focus.x, fy, focus.z);
-      wantPos.set(focus.x + fx * d, fy + (focus.lift ?? 0.35), focus.z + fz * d);
+      focusView(focus, wantPos, wantLook);
     } else {
       const d = camDist * (narrow ? CAM_DIST_NARROW / CAM_DIST : 1);
       // camera right vector for this yaw; the shoulder offset shrinks as the camera zooms out
@@ -2494,6 +2916,7 @@ gl_FragColor=vec4(uCol*(0.9+0.2*q.y),a);\n${pointsTail}`,
   const moveVel = new THREE.Vector3();
   let camDist = CAM_DIST;
   const zoomBy = (f) => {
+    if (flight) return;
     camDist = THREE.MathUtils.clamp(camDist * f, CAM_DIST_MIN, CAM_DIST_MAX);
     start();
   };
@@ -2557,7 +2980,7 @@ gl_FragColor=vec4(uCol*(0.9+0.2*q.y),a);\n${pointsTail}`,
     drag.moved = true;
     drag.x = e.clientX;
     drag.y = e.clientY;
-    if (focus) return;
+    if (focus || flight) return;
     lastDrag = performance.now();
     yawGoal -= dx * (drag.touch ? 0.0055 : 0.005);
     // on touch, vertical swipes scroll the page unless the player is in play mode
@@ -2590,15 +3013,50 @@ gl_FragColor=vec4(uCol*(0.9+0.2*q.y),a);\n${pointsTail}`,
   const clock = new THREE.Clock();
   let raf = 0;
   let wasFocused = false;
+  let skyCheckT = 0;
+  // ------------------------------------------------------------ dynamic resolution
+  const search = typeof location !== 'undefined' ? location.search : '';
+  const prCap = Math.min(window.devicePixelRatio || 1, quality.maxPixelRatio);
+  const dynRes = /[?&]dynres=off\b/.test(search)
+    ? null
+    : createDynRes({
+        cap: prCap,
+        minFrac: art === 'high' ? 0.6 : 0.75,
+        slowMs: art === 'high' ? 19 : 22,
+        dpr: window.devicePixelRatio || 1,
+      });
+  // testing: ?frametime=30 pretends every frame took 30 ms (headless GPUs are far too slow to judge)
+  let fakeFrameMs = (() => {
+    const m = /[?&]frametime=([0-9.]+)/.exec(search);
+    return m ? Number.parseFloat(m[1]) || 0 : 0;
+  })();
+  let lastFrameAt = 0;
+  function setRatio(r) {
+    renderer.setPixelRatio(r);
+    composer?.setPixelRatio(r);
+    resize();
+  }
   function frame() {
     raf = 0;
     if (disposed || !visible || document.hidden) return;
     const dt = Math.min(clock.getDelta(), 0.1);
+    {
+      // dynamic resolution: a steady ~1 s average of slow frames lowers the pixel ratio a step at a time
+      const now = performance.now();
+      const fdt = lastFrameAt ? now - lastFrameAt : 0;
+      lastFrameAt = now;
+      if (dynRes && fdt > 0) {
+        const r = dynRes.sample(fakeFrameMs > 0 ? fakeFrameMs : fdt, now);
+        if (r) setRatio(r);
+      }
+    }
     const t = clock.elapsedTime;
     skyU.time.value = t;
     windU.value = reducedMotion ? 0 : t;
     if (!reducedMotion) life.update(dt, t, player ? player.object3d.position : camLook, mix);
-    atmos.update(dt, t, camera, mix);
+    atmos.update(dt, t, camera, atmosMood());
+    if (atmosGlow) atmosGlow.material.uniforms.uCenter.value.copy(camera.position).addScaledVector(glowDir, 150);
+    if (atmosShafts) atmosShafts.visible = glowDir.dot(SUN_DIR) > 0.975;
     if (grass) {
       try {
         const pp = player ? player.object3d.position : null;
@@ -2629,7 +3087,7 @@ gl_FragColor=vec4(uCol*(0.9+0.2*q.y),a);\n${pointsTail}`,
       const pos = player.object3d.position;
       const mv = controls.moveVector();
       vel.set(0, 0, 0);
-      if (!focus) {
+      if (!focus && !flight) {
         if (mv.x || mv.z) {
           target = null;
           // screen-space input turned into world space around the camera's yaw (W walks away from the camera)
@@ -2714,10 +3172,11 @@ gl_FragColor=vec4(uCol*(0.9+0.2*q.y),a);\n${pointsTail}`,
       lookFoot = reducedMotion
         ? camFoot
         : smoothDamp(lookFoot, camFoot, lookVel, camFoot < lookFoot ? 0.09 : 0.17, dt);
-      const n = focus ? null : findNear(pos);
+      const n = focus || flight ? null : findNear(pos);
       if (n?.id !== near?.id) {
         near = n;
         onNear?.(n ? { id: n.id } : null);
+        fxCall((fx) => fx.near(groupOf(n?.id)));
       }
     }
 
@@ -2745,6 +3204,12 @@ gl_FragColor=vec4(uCol*(0.9+0.2*q.y),a);\n${pointsTail}`,
     const kl = reducedMotion ? 1 : 1 - Math.exp(-dt * (focus ? 5 : 9));
     camPos.lerp(wantPos, k);
     camLook.lerp(wantLook, kl);
+    if (flight) {
+      const landed = stepFlight(dt);
+      camPos.copy(flyPos);
+      camLook.copy(flyLook);
+      if (landed) finishFlight();
+    }
     if (!focus) {
       // while it trails, the camera may swing over a terrace: keep it out of the ground there too
       const g = groundAt(camPos.x, camPos.z);
@@ -2753,15 +3218,26 @@ gl_FragColor=vec4(uCol*(0.9+0.2*q.y),a);\n${pointsTail}`,
     camera.position.copy(camPos);
     camera.lookAt(camLook);
 
-    const goal = night ? 1 : 0;
-    if (Math.abs(mix - goal) > 0.001) {
-      mix += (goal - mix) * (reducedMotion ? 1 : Math.min(1, dt * 2.5));
-      applyMood(mix);
+    // the sky clock: a new goal about once a second, eased in; the mood only re-applies when it moved
+    if (t >= skyCheckT) {
+      computeSkyGoal();
+      skyCheckT = t + 1;
     }
+    if (stepSky(dt, false)) applyMood();
     if (!reducedMotion) {
       for (const s of spinners) s.o.rotation.y += dt * s.s;
       for (const b of bobbers) b.o.position.y = b.y + Math.sin(t * 2 + b.ph) * 0.05;
       for (const r of rollers) r.o.rotation[r.axis] += dt * r.s;
+    }
+    // the skill objects: told when their group's board is being read, animated every frame
+    if (skillFx) {
+      const fg = groupOf(focus?.id);
+      if (fg !== fxActive) {
+        fxActive = fg;
+        fxCall((fx) => (fg ? fx.activate(fg) : fx.deactivate()));
+      }
+      const pp = player?.object3d.position;
+      fxCall((fx) => fx.update(dt, t, camera, pp ? { x: pp.x, y: pp.y, z: pp.z } : null, mix));
     }
     const blinkOn = reducedMotion || Math.sin(t * 3) > -0.2;
     const blinkI = blinkOn ? lerp(0.9, 2.0, mix) : 0;
@@ -2784,9 +3260,9 @@ gl_FragColor=vec4(uCol*(0.9+0.2*q.y),a);\n${pointsTail}`,
     puffs?.update(dt);
     if (shafts) {
       // the sun's place on screen; the shafts fade as it leaves the view and at night
-      sunScreen.copy(camera.position).addScaledVector(SUN_DIR, 150).project(camera);
+      sunScreen.copy(camera.position).addScaledVector(glowDir, 150).project(camera);
       camera.getWorldDirection(tmp);
-      const facing = THREE.MathUtils.smoothstep(tmp.dot(SUN_DIR), 0.15, 0.6);
+      const facing = THREE.MathUtils.smoothstep(tmp.dot(glowDir), 0.15, 0.6);
       const onScreen = 1 - THREE.MathUtils.smoothstep(Math.max(Math.abs(sunScreen.x), Math.abs(sunScreen.y)), 1.0, 1.7);
       shafts.sun.set(sunScreen.x * 0.5 + 0.5, sunScreen.y * 0.5 + 0.5);
       shafts.strength = 0.9 * facing * onScreen * (1 - mix);
@@ -2799,6 +3275,9 @@ gl_FragColor=vec4(uCol*(0.9+0.2*q.y),a);\n${pointsTail}`,
   }
   function start() {
     if (!raf && !disposed) {
+      // the loop slept (off screen, another tab): the first frames after waking don't count
+      lastFrameAt = 0;
+      dynRes?.reset(performance.now());
       clock.getDelta();
       raf = requestAnimationFrame(frame);
     }
@@ -2808,34 +3287,116 @@ gl_FragColor=vec4(uCol*(0.9+0.2*q.y),a);\n${pointsTail}`,
   cameraGoal();
   camPos.copy(wantPos);
   camLook.copy(wantLook);
-  applyMood(0);
+  computeSkyGoal();
+  stepSky(0, true);
+  applyMood();
   start();
 
   const api = {
     ready,
     /** Today's holiday ('christmas' | 'newyear' | 'imlek' | 'lebaran' | 'merdeka') or null, for the greeting. */
     season,
+    /** The Night chip's old switch: true = 'night', false = 'day' (fixed moods, the clock no longer drives it). */
     setNight(v) {
-      night = Boolean(v);
+      api.setTimeMode(v ? 'night' : 'day');
+    },
+    /** 'auto' (default): the sky follows the Asia/Jakarta clock; 'day' / 'night': fixed moods. */
+    setTimeMode(mode) {
+      const m = mode === 'day' || mode === 'night' ? mode : 'auto';
+      if (m === timeMode) return;
+      timeMode = m;
+      computeSkyGoal();
+      skyCheckT = 0;
       start();
+    },
+    timeMode() {
+      return timeMode;
+    },
+    /** The sky right now: mode, Jakarta hour (NaN unless auto), night 0..1, gold 0..1, isNight (night > 0.5). */
+    skyState() {
+      return { mode: timeMode, hour: skyHour, night: mix, gold: goldMix, isNight: mix > 0.5 };
     },
     setLabels(text) {
       buildLabels(text || {});
     },
-    /** Walk (or jump, under reduced motion) to an item and read it. */
+    /**
+     * Travel to an item and read it: a short camera flight over the island (1.2-2 s) that lands in the read
+     * view and then opens it (onOpen); under reduced motion it jumps there at once. Input is ignored on the way;
+     * close() (Escape) lands at once.
+     */
     goTo(id) {
       const it = items.find((i) => i.id === id);
       if (!it || !player) return false;
-      const s = standPoint(it);
-      placePlayer(s.x, s.z);
-      // stand on the item's own tier, even where the ground in front of it is a step lower or higher
-      const g = groundAt(s.x, s.z);
-      if (!(g === g) || Math.abs(g - it.y) > 1.2) placePlayer(s.x, s.z, it.y);
-      resolve(player.object3d.position);
-      open(it);
-      onOpen?.(it.id);
-      focusT = 1;
+      if (reducedMotion) {
+        flight = null;
+        // stand on the item's own tier, even where the ground in front of it is a step lower or higher
+        moveTo(it, standFor(it));
+        open(it);
+        onOpen?.(it.id);
+        focusT = 1;
+        return true;
+      }
+      startFlight(it);
       return true;
+    },
+    /** True while a goTo flight is on its way. */
+    traveling() {
+      return !!flight;
+    },
+    /**
+     * Where an item is from the player, for a compass: dist (m on the ground, to its edge), dy (its y minus the
+     * feet's), angle (radians from the camera's view on the ground, 0 ahead, + to the right), onScreen.
+     */
+    navInfo(id) {
+      if (!player) return null;
+      const p = player.object3d.position;
+      let best = null;
+      let bd = Infinity;
+      for (const it of items) {
+        if (it.id !== id) continue;
+        const d = Math.hypot(it.x - p.x, it.z - p.z);
+        if (d < bd) {
+          bd = d;
+          best = it;
+        }
+      }
+      if (!best) return null;
+      let fx = camLook.x - camPos.x;
+      let fz = camLook.z - camPos.z;
+      const fl = Math.hypot(fx, fz);
+      if (fl > 1e-6) {
+        fx /= fl;
+        fz /= fl;
+      } else {
+        fx = -Math.sin(yaw);
+        fz = -Math.cos(yaw);
+      }
+      const vx = best.x - p.x;
+      const vz = best.z - p.z;
+      navV.set(best.x, best.y + 1.2, best.z).project(camera);
+      return {
+        dist: Math.max(0, bd - (best.radius || 0)),
+        dy: best.y - feet.footY,
+        angle: Math.atan2(vx * -fz + vz * fx, vx * fx + vz * fz),
+        onScreen: navV.z < 1 && Math.abs(navV.x) <= 1 && Math.abs(navV.y) <= 1,
+      };
+    },
+    /** Boards already read: their markers turn small and teal, the minimap ticks their dots. */
+    setVisited(ids) {
+      visitedIds.clear();
+      for (const id of ids || []) visitedIds.add(id);
+      markers.refresh();
+      minimap.setVisited([...visitedIds]);
+    },
+    /** The tour's next board (or null): its marker pulses brighter and the minimap rings its dot. */
+    setGoal(id) {
+      goalId = id || null;
+      markers.refresh();
+      minimap.setGoal(goalId);
+    },
+    /** Testing: pretend every frame took `ms` (0 / null: measure the real frames). */
+    debugFrameTime(ms) {
+      fakeFrameMs = Number(ms) > 0 ? Number(ms) : 0;
     },
     /** Play mode: the page no longer scrolls, so plain wheel zooms and touch drags tilt the camera too. */
     setPlaying(v) {
@@ -2903,9 +3464,25 @@ gl_FragColor=vec4(uCol*(0.9+0.2*q.y),a);\n${pointsTail}`,
           const c = groundAt(camera.position.x, camera.position.z);
           return c === c ? c : null;
         })(),
+        flight: flight ? { id: flight.it.id, t: flight.t, dur: flight.dur, moved: flight.moved } : null,
+        playerScale: player ? player.object3d.scale.x : null,
+        playerVisible: player ? player.object3d.visible : null,
+        sky: { mode: timeMode, hour: skyHour, night: mix, gold: goldMix, light: lightDir.toArray(), glow: glowDir.toArray() },
+        // dynamic resolution: pixel ratio now, its share of the tier's cap, the ~1 s average frame time (ms)
+        pixelRatio: renderer.getPixelRatio(),
+        resScale: renderer.getPixelRatio() / prCap,
+        frameMs: dynRes ? dynRes.avg : null,
+        visited: [...visitedIds],
+        goal: goalId,
+        skillFx: !!skillFx,
       };
     },
     close() {
+      if (flight) {
+        finishFlight();
+        start();
+        return;
+      }
       if (!focus) return;
       focus = null;
       start();
@@ -2949,6 +3526,10 @@ gl_FragColor=vec4(uCol*(0.9+0.2*q.y),a);\n${pointsTail}`,
       atmos.dispose();
       markers.dispose();
       minimap.dispose();
+      try {
+        skillFx?.dispose();
+      } catch {}
+      skillFx = null;
       composer?.dispose();
       renderer.dispose();
     },

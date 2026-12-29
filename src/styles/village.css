@@ -579,3 +579,379 @@ html.village-playing body {
     white-space: nowrap;
   }
 }
+
+/* ------------------------------------------------------------------------------------------------
+   Guided tour (src/village/quest.js): quest card, compass, achievement toast, time-of-day chip.
+   Nothing here may sit on the touch joystick zone (left 46% × bottom 62%) or the jump button
+   (bottom right): the card goes top-left under the minimap with a mouse, top-right on touch. */
+
+.village-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* time of day chip: the dot shows the mode (half sun / sun / moon) */
+.village-chip-dot[data-mode='auto'] {
+  background: linear-gradient(90deg, var(--accent-amber) 50%, #334a8a 50%);
+}
+
+.village-chip-dot[data-mode='night'] {
+  background: #fde68a;
+  box-shadow: 0 0 8px #fde68a;
+}
+
+.village-quest-flag {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.village-quest-flag-cloth {
+  fill: var(--accent-amber);
+  stroke: none;
+}
+
+.village-quest-chip {
+  padding: 0 0.8rem;
+  gap: 0.35rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* the card and its folded chip share one place */
+.village-quest,
+.village-quest-fold {
+  position: absolute;
+  z-index: 4;
+  left: calc(env(safe-area-inset-left, 0px) + 12px);
+  top: calc(env(safe-area-inset-top, 0px) + 176px);
+}
+
+.village-quest-fold {
+  padding: 0 0.85rem;
+  gap: 0.35rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.village-quest {
+  width: min(250px, calc(100% - 24px));
+  padding: 0.6rem 0.75rem 0.55rem;
+  border-radius: 16px;
+  border: 1px solid var(--border-strong);
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 10px 24px -14px rgba(9, 20, 50, 0.45);
+  color: var(--ink-primary);
+  font: 500 0.84rem / 1.35 var(--font-body);
+}
+
+.village-quest-head {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.village-quest-kicker {
+  font: 600 0.72rem / 1.2 var(--font-mono);
+  color: var(--ink-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.village-quest-count {
+  margin-left: auto;
+  font: 700 0.78rem / 1 var(--font-mono);
+  color: var(--accent-cobalt);
+  font-variant-numeric: tabular-nums;
+}
+
+.village-quest-head strong {
+  font-size: 0.9rem;
+}
+
+.village-quest-x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin: -0.3rem -0.4rem -0.3rem 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 1.15rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.village-quest-head strong + .village-quest-x {
+  margin-left: auto;
+}
+
+.village-quest-x:hover {
+  background: var(--bg-recessed);
+  color: var(--ink-primary);
+}
+
+.village-quest-step {
+  margin: 0.35rem 0 0;
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+
+.village-quest-sub {
+  font: 600 0.78rem / 1 var(--font-mono);
+  color: var(--ink-muted);
+}
+
+.village-quest-dots {
+  display: flex;
+  gap: 4px;
+  margin: 0.4rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.village-quest-dots li {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(15, 23, 42, 0.12);
+}
+
+.village-quest-dots li.is-now {
+  background: rgba(29, 78, 216, 0.4);
+}
+
+.village-quest-dots li.is-done {
+  background: var(--accent-cobalt);
+}
+
+.village-quest-text {
+  margin: 0.35rem 0 0;
+  color: var(--ink-secondary);
+}
+
+.village-quest-follow {
+  color: var(--ink-muted);
+}
+
+.village-quest-skip {
+  min-height: 28px;
+  margin-top: 0.2rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-cobalt);
+  font: 600 0.78rem / 1.2 var(--font-body);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.village-quest-cta {
+  margin-top: 0.5rem;
+  min-height: 40px;
+  padding: 0 1rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent-cobalt);
+  color: #fff;
+  font: 600 0.85rem / 1 var(--font-body);
+  cursor: pointer;
+}
+
+.village-quest-x:focus-visible,
+.village-quest-skip:focus-visible,
+.village-quest-cta:focus-visible {
+  outline: none;
+  box-shadow: var(--shadow-focus);
+}
+
+/* compass: top centre under the chips; only a transform and a number change per frame */
+.village-compass {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  top: calc(clamp(10px, 2.4vh, 24px) + 54px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  transform: translateX(-50%);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+.village-compass[data-show='1'] {
+  opacity: 1;
+}
+
+.village-compass-ring {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 6px 16px -8px rgba(9, 20, 50, 0.45);
+}
+
+.village-compass-arrow {
+  position: absolute;
+  inset: 4px;
+  will-change: transform;
+}
+
+.village-compass-arrow::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 2px;
+  transform: translateX(-50%);
+  border-left: 8px solid transparent;
+  border-right: 8px solid transparent;
+  border-bottom: 15px solid var(--accent-cobalt);
+}
+
+.village-compass-arrow::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  border-radius: 50%;
+  background: var(--accent-amber);
+}
+
+.village-compass-dist {
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.9);
+  font: 700 0.72rem / 1.2 var(--font-mono);
+  color: var(--ink-primary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.village-compass-dist:empty {
+  display: none;
+}
+
+/* achievement toast: under the compass, never takes a touch */
+.village-toast {
+  position: absolute;
+  z-index: 7;
+  left: 50%;
+  top: calc(clamp(10px, 2.4vh, 24px) + 54px);
+  max-width: min(340px, calc(100% - 24px));
+  margin: 0;
+  padding: 0.45rem 0.9rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: rgba(255, 255, 255, 0.95);
+  box-shadow: 0 10px 24px -12px rgba(9, 20, 50, 0.45);
+  color: var(--ink-primary);
+  font: 600 0.84rem / 1.3 var(--font-body);
+  text-align: center;
+  transform: translateX(-50%);
+  pointer-events: none;
+  animation: village-toast-in 0.3s ease both;
+}
+
+.village-toast.is-playing {
+  top: calc(clamp(10px, 2.4vh, 24px) + 54px + 72px);
+}
+
+.village-toast:empty {
+  display: none;
+}
+
+.village-toast-kicker {
+  margin-right: 0.25rem;
+  font: 700 0.7rem / 1 var(--font-mono);
+  color: #b45309;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+@keyframes village-toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -8px);
+  }
+}
+
+@keyframes village-toast-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* touch: the joystick owns the left side, so the card moves to the right, clear of the stick zone */
+@media (pointer: coarse) {
+  .village-quest,
+  .village-quest-fold {
+    left: auto;
+    right: calc(env(safe-area-inset-right, 0px) + 12px);
+    top: calc(clamp(10px, 2.4vh, 24px) + 54px);
+  }
+
+  .village-quest {
+    width: min(240px, calc(54% - 12px));
+  }
+}
+
+/* narrow touch screens: the compass sits centred under the chips, so the card goes one row lower */
+@media (pointer: coarse) and (max-width: 600px) {
+  .village-quest,
+  .village-quest-fold {
+    top: calc(clamp(10px, 2.4vh, 24px) + 54px + 70px);
+  }
+}
+
+/* wide touch screens read boards in a right-hand drawer, over the card's place */
+@media (pointer: coarse) and (min-width: 901px) {
+  .village.has-panel .village-quest,
+  .village.has-panel .village-quest-fold {
+    display: none;
+  }
+}
+
+/* very narrow phones: the time chip keeps its dot, the mode name stays for screen readers (aria-label) */
+@media (max-width: 360px) {
+  .village-time {
+    min-width: 44px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .village-time-label {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .village-compass {
+    transition: none;
+  }
+
+  .village-toast {
+    animation: village-toast-fade 0.3s linear both;
+  }
+}
+
+/* the toast's live region (.village-toast-live) stays in the page, unstyled and static, so screen readers
+   hear each new achievement and the toast inside is placed against the village itself */

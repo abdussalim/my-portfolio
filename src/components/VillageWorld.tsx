@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { type Project, projects } from '@/content/projects';
 import { site } from '@/content/site';
 import { getDeviceTier, probeDeviceTier } from '@/perf/deviceTier.js';
+import { createQuest } from '@/village/quest.js';
 import { currentSeason, seasonGreeting } from '@/village/seasons.js';
 import { useLanguage } from './LanguageProvider';
 
@@ -68,7 +69,35 @@ type WorldApi = {
   destroy: () => void;
   /** read every frame by the sound (src/village/audio.js); may be missing on an older world */
   audioState?: () => AudioState | null;
+  // guided tour and time of day; optional, an older world has none of them
+  /** where a board is from the player: ground distance, height difference, angle on the ground relative to the camera's view (radians, 0 ahead, + right), whether it is on screen */
+  navInfo?: (id: string) => NavInfo | null;
+  /** boards already read, so the world can mark them */
+  setVisited?: (ids: string[]) => void;
+  /** the board the tour points at, or null for none */
+  setGoal?: (id: string | null) => void;
+  setTimeMode?: (m: TimeMode) => void;
+  timeMode?: () => TimeMode;
 };
+type NavInfo = { dist: number; dy: number; angle: number; onScreen: boolean };
+type TimeMode = 'auto' | 'day' | 'night';
+const TIME_MODES: TimeMode[] = ['auto', 'day', 'night'];
+const TIME_KEY = 'village-time';
+type Quest = ReturnType<typeof createQuest>;
+type QuestState = ReturnType<Quest['state']>;
+/** the compass hides once the goal is on screen and this close (metres) */
+const COMPASS_NEAR = 6;
+
+/** Night by the Jakarta clock (18:00 to 06:00), for a world that has no auto time of its own. */
+function jakartaNight(now = Date.now()) {
+  const h = new Date(now + 7 * 3600000).getUTCHours();
+  return h >= 18 || h < 6;
+}
+
+/** `{name}` placeholders in a translated string. */
+function fill(text: string, vars: Record<string, string | number>) {
+  return text.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
+}
 type AudioState = {
   x: number;
   y: number;
@@ -147,7 +176,26 @@ export function VillageWorld({ openCase }: { openCase: (slug: string) => void })
   const [soundOn, setSoundOn] = useState(true);
   const [mode, setMode] = useState<Mode>('pending');
   const [progress, setProgress] = useState(0);
-  const [night, setNight] = useState(false);
+  const [timeMode, setTimeMode] = useState<TimeMode>('auto');
+  // what the sky shows in Auto, read from the world now and then (it flips twice a day at most)
+  const [autoNight, setAutoNight] = useState(false);
+  const night = timeMode === 'night' || (timeMode === 'auto' && autoNight);
+  // guided tour: quest logic in src/village/quest.js; the compass is driven per frame through refs, not state
+  const questRef = useRef<Quest | null>(null);
+  const [qs, setQs] = useState<QuestState | null>(null);
+  const [goal, setGoal] = useState<string | null>(null);
+  const goalRef = useRef<string | null>(null);
+  const [hasNav, setHasNav] = useState(false);
+  const compassRef = useRef<HTMLDivElement>(null);
+  const arrowRef = useRef<HTMLSpanElement>(null);
+  const distRef = useRef<HTMLSpanElement>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const toastQueue = useRef<string[]>([]);
+  // where keyboard focus goes after the card folds, unfolds or is skipped (the button pressed is gone)
+  const questFocus = useRef<'fold' | 'card' | 'menu' | null>(null);
+  const foldRef = useRef<HTMLButtonElement>(null);
+  const cardRef = useRef<HTMLElement>(null);
+  const menuBtnRef = useRef<HTMLButtonElement>(null);
   const [want3d, setWant3d] = useState(false);
   const [near, setNear] = useState<string | null>(null);
   const [panel, setPanel] = useState<string | null>(null);
@@ -161,10 +209,50 @@ export function VillageWorld({ openCase }: { openCase: (slug: string) => void })
   useEffect(() => {
     try {
       setSoundOn(window.localStorage.getItem(SOUND_KEY) !== 'off');
+      const tm = window.localStorage.getItem(TIME_KEY) as TimeMode | null;
+      if (tm && TIME_MODES.includes(tm)) setTimeMode(tm);
     } catch (_) {
       /* storage may be blocked */
     }
   }, []);
+  const cycleTime = () => {
+    const next = TIME_MODES[(TIME_MODES.indexOf(timeMode) + 1) % TIME_MODES.length];
+    setTimeMode(next);
+    try {
+      window.localStorage.setItem(TIME_KEY, next);
+    } catch (_) {
+      /* storage may be blocked */
+    }
+  };
+
+  // the tour's progress lives in localStorage; achievements queue up as small toasts
+  useEffect(() => {
+    let storage: Storage | null = null;
+    try {
+      storage = window.localStorage;
+    } catch (_) {
+      /* storage may be blocked: the tour still runs for this visit */
+    }
+    const quest = createQuest({ storage });
+    questRef.current = quest;
+    setQs(quest.state());
+    const off = quest.onChange((s: QuestState, unlocked: string[]) => {
+      setQs(s);
+      if (unlocked.length && !s.hidden) {
+        toastQueue.current.push(...unlocked);
+        setToast((cur) => cur ?? toastQueue.current.shift() ?? null);
+      }
+    });
+    return () => {
+      off();
+      questRef.current = null;
+    };
+  }, []);
+  useEffect(() => {
+    if (!toast) return;
+    const id = window.setTimeout(() => setToast(toastQueue.current.shift() ?? null), 3000);
+    return () => window.clearTimeout(id);
+  }, [toast]);
   /** Call only inside a user gesture: browsers let sound start from one. */
   const startSound = () => {
     soundStartRef.current = true;
@@ -301,9 +389,133 @@ export function VillageWorld({ openCase }: { openCase: (slug: string) => void })
     return () => io.disconnect();
   }, []);
 
+  // time of day: Auto follows the world's own clock; an older world only knows day or night
   useEffect(() => {
-    apiRef.current?.setNight(night);
-  }, [night]);
+    const api = apiRef.current;
+    if (mode !== 'live' || !api) return;
+    const own = typeof api.setTimeMode === 'function';
+    let fallbackNight = timeMode === 'night' || (timeMode === 'auto' && jakartaNight());
+    if (own) api.setTimeMode?.(timeMode);
+    else api.setNight(fallbackNight);
+    if (timeMode !== 'auto') return;
+    const read = () => {
+      if (own) {
+        const mix = apiRef.current?.audioState?.()?.night;
+        setAutoNight(typeof mix === 'number' ? mix > 0.5 : jakartaNight());
+        return;
+      }
+      // an older world: Auto is the Jakarta clock, set only when it flips
+      const n = jakartaNight();
+      if (n !== fallbackNight) {
+        fallbackNight = n;
+        api.setNight(n);
+      }
+      setAutoNight(n);
+    };
+    read();
+    const id = window.setInterval(read, 2000);
+    return () => window.clearInterval(id);
+  }, [timeMode, mode]);
+
+  useEffect(() => {
+    if (mode === 'live') setHasNav(typeof apiRef.current?.navInfo === 'function');
+  }, [mode]);
+
+  // every board opened counts for the tour, from the world, the menu or the board list
+  useEffect(() => {
+    if (panel) questRef.current?.visit(panel);
+  }, [panel]);
+
+  const visitedKey = qs ? qs.visited.join(',') : '';
+  useEffect(() => {
+    if (mode !== 'live') return;
+    apiRef.current?.setVisited?.(visitedKey ? visitedKey.split(',') : []);
+  }, [mode, visitedKey]);
+
+  useEffect(() => {
+    const where = questFocus.current;
+    if (!where || !qs) return;
+    questFocus.current = null;
+    if (where === 'fold') foldRef.current?.focus();
+    else if (where === 'card') cardRef.current?.querySelector('button')?.focus();
+    else menuBtnRef.current?.focus();
+  }, [qs]);
+
+  const tourOn = !!qs && !qs.hidden && !qs.complete;
+  /** The board the tour points at now: for "3 projects", the nearest one not read yet. */
+  const pickGoal = useCallback(() => {
+    const quest = questRef.current;
+    const api = apiRef.current;
+    if (!quest) return null;
+    const s = quest.state();
+    if (s.hidden || s.complete) return null;
+    const nav = api?.navInfo;
+    return quest.next(nav ? (id: string) => nav(id)?.dist ?? null : undefined) as string | null;
+  }, []);
+  const applyGoal = useCallback((g: string | null) => {
+    if (g === goalRef.current) return;
+    goalRef.current = g;
+    setGoal(g);
+    apiRef.current?.setGoal?.(g);
+  }, []);
+  /** Re-check the nearest target while walking; switch only when another is clearly closer, so the arrow doesn't flicker. */
+  const refreshGoal = useCallback(() => {
+    const g = pickGoal();
+    const cur = goalRef.current;
+    const nav = apiRef.current?.navInfo;
+    if (g && cur && g !== cur && nav && !questRef.current?.state().visited.includes(cur)) {
+      const a = nav(cur)?.dist;
+      const b = nav(g)?.dist;
+      if (typeof a === 'number' && typeof b === 'number' && b + 3 > a) return;
+    }
+    applyGoal(g);
+  }, [pickGoal, applyGoal]);
+  const stepKey = qs ? `${qs.current}:${qs.hidden}:${visitedKey}` : '';
+  useEffect(() => {
+    if (mode !== 'live' || !stepKey) return;
+    applyGoal(pickGoal());
+  }, [mode, stepKey, pickGoal, applyGoal]);
+
+  // Compass: one rAF loop while playing with a goal; it writes a transform and a distance, never React state
+  // (bar a goal change, checked about once a second, when another project becomes the nearest).
+  const compassOn = mode === 'live' && playing && tourOn && hasNav && !!goal;
+  useEffect(() => {
+    if (!compassOn) return;
+    let raf = 0;
+    let frame = 0;
+    let lastDist = '';
+    let shown = '';
+    const tick = () => {
+      raf = requestAnimationFrame(tick);
+      const el = compassRef.current;
+      const id = goalRef.current;
+      const nav = apiRef.current?.navInfo;
+      if (!el || !id || !nav) return;
+      if (++frame % 60 === 0) refreshGoal();
+      let info: NavInfo | null = null;
+      try {
+        info = nav(id);
+      } catch (_) {
+        info = null;
+      }
+      const show = !!info && Number.isFinite(info.angle) && !(info.onScreen && info.dist < COMPASS_NEAR);
+      const s = show ? '1' : '0';
+      if (s !== shown) {
+        shown = s;
+        el.dataset.show = s;
+      }
+      if (!show || !info) return;
+      if (arrowRef.current) arrowRef.current.style.transform = `rotate(${info.angle}rad)`;
+      const climb = info.dy > 1.5 ? ' ↑' : info.dy < -1.5 ? ' ↓' : '';
+      const d = `${Math.max(1, Math.round(info.dist))} m${climb}`;
+      if (d !== lastDist && distRef.current) {
+        lastDist = d;
+        distRef.current.textContent = d;
+      }
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [compassOn, refreshGoal]);
 
   useEffect(() => {
     apiRef.current?.setPlaying(playing);
@@ -344,6 +556,8 @@ export function VillageWorld({ openCase }: { openCase: (slug: string) => void })
   const go = (id: string) => {
     setMenu(false);
     setMoved(true);
+    // close the open board first, so it doesn't stay up while the camera flies to the next one
+    setPanel(null);
     if (!apiRef.current?.goTo(id)) setPanel(id);
   };
 
@@ -355,11 +569,18 @@ export function VillageWorld({ openCase }: { openCase: (slug: string) => void })
     { id: 'contact', label: t('contact.kicker') },
   ];
   const nameOf = (id: string) => menuEntries.find((m) => m.id === id)?.label ?? '';
+  const openContact = () => {
+    if (panel === 'contact') panelRef.current?.focus({ preventScroll: true });
+    else go('contact');
+  };
+  const quest = questRef.current;
+  const step = qs?.step ?? null;
+  const showCard = mode === 'live' && playing && !!qs && !qs.hidden;
 
   return (
     <section
       ref={rootRef}
-      className={`village is-${mode}${night ? ' is-night' : ''}${playing ? ' is-playing' : ''}`}
+      className={`village is-${mode}${night ? ' is-night' : ''}${playing ? ' is-playing' : ''}${panel ? ' has-panel' : ''}`}
       id="village"
       aria-label={t('village.label')}
     >
@@ -405,6 +626,7 @@ export function VillageWorld({ openCase }: { openCase: (slug: string) => void })
           </button>
         )}
         <button
+          ref={menuBtnRef}
           className="village-chip"
           type="button"
           onClick={() => setMenu((v) => !v)}
@@ -413,15 +635,30 @@ export function VillageWorld({ openCase }: { openCase: (slug: string) => void })
         >
           {t('village.menu')}
         </button>
+        {mode === 'live' && !playing && qs && !qs.hidden && qs.done > 0 && (
+          <button
+            className="village-chip village-quest-chip"
+            type="button"
+            aria-label={
+              qs.complete ? t('quest.chipDone') : fill(t('quest.chip'), { done: qs.done, total: qs.total })
+            }
+            onClick={() => (qs.complete ? openContact() : go(goal ?? pickGoal() ?? 'about'))}
+          >
+            <QuestFlag />
+            <span aria-hidden="true">
+              {qs.done}/{qs.total}
+            </span>
+          </button>
+        )}
         {mode === 'live' && (
           <button
-            className="village-chip"
+            className="village-chip village-time"
             type="button"
-            aria-pressed={night}
-            onClick={() => setNight((v) => !v)}
+            aria-label={fill(t('time.label'), { mode: t(`time.${timeMode}`) })}
+            onClick={cycleTime}
           >
-            <span className="village-chip-dot" aria-hidden="true" />
-            {night ? t('tour.day') : t('tour.night')}
+            <span className="village-chip-dot" data-mode={timeMode} aria-hidden="true" />
+            <span className="village-time-label">{t(`time.${timeMode}`)}</span>
           </button>
         )}
         {mode === 'live' && (
@@ -471,6 +708,127 @@ export function VillageWorld({ openCase }: { openCase: (slug: string) => void })
         )}
       </div>
 
+      {compassOn && (
+        <div className="village-compass" ref={compassRef} data-show="0" aria-hidden="true">
+          <span className="village-compass-ring">
+            <span className="village-compass-arrow" ref={arrowRef} />
+          </span>
+          <span className="village-compass-dist" ref={distRef} />
+        </div>
+      )}
+
+      <div className="village-toast-live" role="status">
+        {toast && (
+          <p key={toast} className={`village-toast${playing ? ' is-playing' : ''}`}>
+            <span className="village-toast-kicker">{t('quest.ach')}</span> {t(`quest.ach.${toast}`)}
+          </p>
+        )}
+      </div>
+
+      {showCard &&
+        qs &&
+        (qs.collapsed && !qs.complete ? (
+          <button
+            className="village-chip village-quest-fold"
+            type="button"
+            aria-expanded={false}
+            aria-label={`${t('quest.unfold')}: ${step ? t(`quest.step.${step.id}`) : ''} (${qs.done}/${qs.total})`}
+            ref={foldRef}
+            onClick={() => {
+              questFocus.current = 'card';
+              quest?.setCollapsed(false);
+            }}
+          >
+            <QuestFlag />
+            <span aria-hidden="true">
+              {qs.done}/{qs.total}
+            </span>
+          </button>
+        ) : (
+          <section className="village-quest" aria-label={t('quest.title')} ref={cardRef}>
+            {qs.complete ? (
+              <>
+                <div className="village-quest-head">
+                  <QuestFlag />
+                  <strong>{t('quest.done')}</strong>
+                  <button
+                    className="village-quest-x"
+                    type="button"
+                    aria-label={t('quest.dismiss')}
+                    onClick={() => {
+                      questFocus.current = 'menu';
+                      quest?.setHidden(true);
+                    }}
+                  >
+                    ×
+                  </button>
+                </div>
+                <p className="village-quest-text">{t('quest.doneText')}</p>
+                <button className="village-quest-cta" type="button" onClick={openContact}>
+                  {t('quest.openContact')}
+                </button>
+              </>
+            ) : (
+              <>
+                <div className="village-quest-head">
+                  <QuestFlag />
+                  <span className="village-quest-kicker">{t('quest.title')}</span>
+                  <span className="village-quest-count">
+                    {qs.done}/{qs.total}
+                  </span>
+                  <button
+                    className="village-quest-x"
+                    type="button"
+                    aria-expanded={true}
+                    aria-label={t('quest.fold')}
+                    onClick={() => {
+                      questFocus.current = 'fold';
+                      quest?.setCollapsed(true);
+                    }}
+                  >
+                    <span aria-hidden="true">–</span>
+                  </button>
+                </div>
+                {step && (
+                  <p className="village-quest-step">
+                    <span className="village-sr">
+                      {fill(t('quest.stepOf'), { n: qs.current + 1, total: qs.total })}:{' '}
+                    </span>
+                    {t(`quest.step.${step.id}`)}
+                    {step.need > 1 && (
+                      <span className="village-quest-sub">
+                        {' '}
+                        {step.have}/{step.need}
+                      </span>
+                    )}
+                  </p>
+                )}
+                <ol className="village-quest-dots" aria-hidden="true">
+                  {qs.steps.map((s, i) => (
+                    <li key={s.id} className={s.done ? 'is-done' : i === qs.current ? 'is-now' : ''} />
+                  ))}
+                </ol>
+                {goal && (
+                  <p className="village-quest-text">
+                    {fill(t('quest.next'), { name: nameOf(goal) })}
+                    {hasNav && <span className="village-quest-follow"> {t('quest.follow')}</span>}
+                  </p>
+                )}
+                <button
+                  className="village-quest-skip"
+                  type="button"
+                  onClick={() => {
+                    questFocus.current = 'menu';
+                    quest?.setHidden(true);
+                  }}
+                >
+                  {t('quest.skip')}
+                </button>
+              </>
+            )}
+          </section>
+        ))}
+
       {mode === 'loading' && (
         <p className="village-loading" role="status">
           {t('village.loading')} {Math.round(progress * 100)}%
@@ -516,6 +874,18 @@ export function VillageWorld({ openCase }: { openCase: (slug: string) => void })
           >
             {t('village.classic')}
           </button>
+          {mode === 'live' && qs?.hidden && (
+            <button
+              className="village-classic"
+              type="button"
+              onClick={() => {
+                quest?.setHidden(false);
+                setMenu(false);
+              }}
+            >
+              {t('quest.resume')}
+            </button>
+          )}
         </div>
       )}
 
@@ -554,6 +924,15 @@ export function VillageWorld({ openCase }: { openCase: (slug: string) => void })
 }
 
 type Loc = ReturnType<typeof useLanguage>['loc'];
+
+function QuestFlag() {
+  return (
+    <svg className="village-quest-flag" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+      <path d="M5 2.5v15" />
+      <path className="village-quest-flag-cloth" d="M5.6 3.5h9.2l-2.3 3.2 2.3 3.2H5.6z" />
+    </svg>
+  );
+}
 
 function PanelBody({
   id,
