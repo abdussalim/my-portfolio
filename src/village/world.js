@@ -557,6 +557,9 @@ function tufts(g) {
 const WIND_GLSL = (p) =>
   `{float wh=clamp(0.2+(${p}.y-0.3)*0.3,0.,1.);${p}.x+=sin(uWind*1.7+${p}.x*0.45+${p}.z*0.3)*0.05*wh;${p}.z+=cos(uWind*1.3+${p}.x*0.3-${p}.z*0.5)*0.04*wh;}`;
 
+/** Keep a fragment finite and bounded: a NaN or infinite colour on some GPUs turns into black blocks. */
+const FINITE_GLSL = 'if(any(isnan(gl_FragColor))||any(isinf(gl_FragColor))) gl_FragColor=vec4(0.0,0.0,0.0,1.0); gl_FragColor.rgb=clamp(gl_FragColor.rgb,0.0,48.0);';
+
 /** Colour grade (display space): filmic, warm highlights, slightly lifted teal shadows, a little richer. */
 const GRADE_GLSL = /* glsl */ `
 vec3 aGrade(vec3 c){
@@ -1395,6 +1398,7 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${ART_SURF}`)
         .replace('#include <aomap_fragment>', ART_AO)
         .replace('#include <opaque_fragment>', ART_HAZE)
+        .replace('#include <dithering_fragment>', `#include <dithering_fragment>\n${FINITE_GLSL}`)
         .replace('#include <fog_fragment>', ART_GRADE_FS);
       if (glow) fs = fs.replace('vec3 totalEmissiveRadiance = emissive;', 'vec3 totalEmissiveRadiance = emissive * vColor.rgb;');
       sh.fragmentShader = fs;
@@ -2062,9 +2066,33 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
   let bloom = null;
   let shafts = null;
   if (quality.bloom) {
-    const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: quality.antialias ? 4 : 0 });
+    // Intel integrated graphics (also what hybrid laptops like the Acer Nitro run browsers on by default) is
+    // prone to broken tiles with multisampled half-float targets, so it renders without MSAA there
+    let gpu = '';
+    try {
+      const gl = renderer.getContext();
+      const ext = gl.getExtension('WEBGL_debug_renderer_info');
+      gpu = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || '');
+    } catch {
+      gpu = '';
+    }
+    const intel = /intel|iris|uhd graphics/i.test(gpu);
+    const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: quality.antialias && !intel ? 4 : 0 });
     composer = new EffectComposer(renderer, rt);
     composer.addPass(new RenderPass(scene, camera));
+    // Some laptop GPUs (often integrated ones) make a few NaN or infinite pixels from very bright specular
+    // highlights in the half-float buffer. The shaft and bloom blurs would spread each one into a black
+    // block, so every pixel is made finite and capped before them.
+    composer.addPass(
+      new ShaderPass({
+        uniforms: { tDiffuse: { value: null } },
+        vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+        fragmentShader: `uniform sampler2D tDiffuse;varying vec2 vUv;
+void main(){vec4 c=texture2D(tDiffuse,vUv);
+if(any(isnan(c))||any(isinf(c))) c=vec4(0.0,0.0,0.0,1.0);
+gl_FragColor=vec4(clamp(c.rgb,0.0,48.0),clamp(c.a,0.0,1.0));}`,
+      }),
+    );
     shafts = new SunShaftPass();
     composer.addPass(shafts);
     // only what is brighter than sunlit white blooms: the sun, lanterns and lamps at night, glints on water

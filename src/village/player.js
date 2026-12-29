@@ -614,7 +614,8 @@ function celMaterial(U, { map = null, kind = null, invAces = true, extra = {} } 
       .replace('#include <lights_fragment_begin>', CEL_LIGHTS)
       .replace('#include <lights_fragment_maps>', '')
       .replace('#include <lights_fragment_end>', '')
-      .replace('#include <opaque_fragment>', CEL_TAIL);
+      .replace('#include <opaque_fragment>', CEL_TAIL)
+      .replace('#include <dithering_fragment>', '#include <dithering_fragment>\nif(any(isnan(gl_FragColor))||any(isinf(gl_FragColor))) gl_FragColor=vec4(0.0,0.0,0.0,1.0); gl_FragColor.rgb=clamp(gl_FragColor.rgb,0.0,48.0);');
   };
   mat.customProgramCacheKey = () => `player-cel-${kind === null ? 'v' : 'u'}-${invAces ? 1 : 0}-${map ? 1 : 0}`;
   return mat;
