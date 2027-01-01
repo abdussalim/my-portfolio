@@ -1,0 +1,175 @@
+{
+  "version": 1,
+  "sets": {
+    "cliff": {
+      "scale": 3.0,
+      "tint": false,
+      "sizes": [
+        "1k",
+        "512"
+      ],
+      "alpha": false,
+      "tileable": true
+    },
+    "rock": {
+      "scale": 1.2,
+      "tint": false,
+      "sizes": [
+        "1k",
+        "512"
+      ],
+      "alpha": false,
+      "tileable": true
+    },
+    "grass": {
+      "scale": 2.0,
+      "tint": false,
+      "sizes": [
+        "1k",
+        "512"
+      ],
+      "alpha": false,
+      "tileable": true
+    },
+    "dirt": {
+      "scale": 1.5,
+      "tint": false,
+      "sizes": [
+        "1k",
+        "512"
+      ],
+      "alpha": false,
+      "tileable": true
+    },
+    "paving": {
+      "scale": 1.6,
+      "tint": false,
+      "sizes": [
+        "1k",
+        "512"
+      ],
+      "alpha": false,
+      "tileable": true
+    },
+    "bark": {
+      "scale": 0.8,
+      "tint": false,
+      "sizes": [
+        "1k",
+        "512"
+      ],
+      "alpha": false,
+      "tileable": true
+    },
+    "wood": {
+      "scale": 1.0,
+      "tint": false,
+      "sizes": [
+        "1k",
+        "512"
+      ],
+      "alpha": false,
+      "tileable": true
+    },
+    "plaster": {
+      "scale": 1.5,
+      "tint": true,
+      "sizes": [
+        "1k",
+        "512"
+      ],
+      "alpha": false,
+      "tileable": true
+    },
+    "roof": {
+      "scale": 1.2,
+      "tint": true,
+      "sizes": [
+        "1k",
+        "512"
+      ],
+      "alpha": false,
+      "tileable": true
+    },
+    "metal": {
+      "scale": 0.6,
+      "tint": false,
+      "sizes": [
+        "1k",
+        "512"
+      ],
+      "alpha": false,
+      "tileable": true
+    },
+    "canvas": {
+      "scale": 0.25,
+      "tint": true,
+      "sizes": [
+        "1k",
+        "512"
+      ],
+      "alpha": false,
+      "tileable": true
+    },
+    "cotton": {
+      "scale": 0.2,
+      "tint": true,
+      "sizes": [
+        "1k",
+        "512"
+      ],
+      "alpha": false,
+      "tileable": true
+    },
+    "denim": {
+      "scale": 0.25,
+      "tint": false,
+      "sizes": [
+        "1k",
+        "512"
+      ],
+      "alpha": false,
+      "tileable": true
+    },
+    "leather": {
+      "scale": 0.2,
+      "tint": false,
+      "sizes": [
+        "1k",
+        "512"
+      ],
+      "alpha": false,
+      "tileable": true
+    },
+    "skin": {
+      "scale": 0.12,
+      "tint": true,
+      "sizes": [
+        "1k",
+        "512"
+      ],
+      "alpha": false,
+      "tileable": true
+    },
+    "hair": {
+      "scale": 0.1,
+      "tint": true,
+      "sizes": [
+        "1k",
+        "512"
+      ],
+      "alpha": false,
+      "tileable": true
+    },
+    "leaves": {
+      "scale": 0.6,
+      "tint": false,
+      "sizes": [
+        "1k",
+        "512"
+      ],
+      "alpha": true,
+      "tileable": false
+    }
+  }
+}

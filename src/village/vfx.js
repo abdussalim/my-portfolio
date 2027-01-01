@@ -14,8 +14,9 @@
 //   night     slow glowing orbs over the water, twinkling stars (atmos draws none)
 //   post      (high tier, one pass placed last, after the grade): depth of field while a board is read
 //             (half-res depth render + depth-weighted half-res gaussian, only while reading), a short radial
-//             blur during camera flights, anime speed lines when running fast, lens flare ghosts, a streak and
-//             a glint when the sun is in view and unoccluded, subtle edge chromatic aberration and film grain
+//             blur during camera flights, faint lens flare ghosts, a streak and a glint when the sun is in view
+//             and unoccluded, a lens's faint edge chromatic aberration and a light sensor grain (the speed lines
+//             of the older anime look stay off in the realistic look)
 //
 // Draw calls: 4 on both tiers (points, ground decals, petals, shafts; the shafts hide at night). Particles:
 // high ~2.6k, mid ~1.1k (fewer with reduced motion). update() allocates nothing; dispose() frees everything.
@@ -541,7 +542,7 @@ ${OUT}`,
     setD(L0 + i, 0, -999, 0, petal ? R(0.06, 0.08) : R(0.08, 0.12), 0, 3, 0, 0, 1, 0, petal, r());
     if (i >= NLs) iC[(L0 + i) * 4] = R(0.3, 0.95) * (pond ? pond.r : 1); // pond radius
   }
-  caustics.forEach((q, i) => setD(L0 + NL + i, q[0], q[1], q[2], q[3], 0, 4, 0, 1, 1, 0.38, 0, 0));
+  caustics.forEach((q, i) => setD(L0 + NL + i, q[0], q[1], q[2], q[3], 0, 4, 0, 1, 1, 0.2, 0, 0)); // faint: seen through the water
   const dBase = new THREE.PlaneGeometry(1, 1);
   dBase.rotateX(-Math.PI / 2);
   const dGeo = new THREE.InstancedBufferGeometry();
@@ -971,8 +972,8 @@ ${OUT}`,
       uFar: { value: 400 },
       uFlight: { value: 0 },
       uSpeed: { value: 0 },
-      uCA: { value: 0.0016 },
-      uGrain: { value: 0.022 },
+      uCA: { value: 0.0007 }, // a real lens's faint lateral colour at the edges
+      uGrain: { value: 0.01 }, // a faint sensor grain
       uTime: { value: 0 },
       uSunUv: { value: new THREE.Vector2(0.5, 0.5) },
       uFlare: { value: 0 },
@@ -1189,13 +1190,14 @@ void main(){
         CU.uFlight.value = flight < 0.002 ? 0 : flight;
         const lines = !rm && s.running && !s.flight && !reading ? clamp01((speed - 4) / 3) : 0;
         speedK = ease(speedK, lines, dt, 5);
-        CU.uSpeed.value = speedK < 0.002 ? 0 : speedK;
+        // no anime speed lines in the realistic look (the flight blur stays)
+        CU.uSpeed.value = 0;
         // the sun on screen: flare strength by facing, on-screen margin and day
         tmp.copy(cam.position).addScaledVector(glow, 150).project(cam);
         const facing = smoothstep(fwd.dot(glow), 0.35, 0.75);
         const onScreen = 1 - smoothstep(Math.max(Math.abs(tmp.x), Math.abs(tmp.y)), 0.85, 1.05);
         CU.uSunUv.value.set(tmp.x * 0.5 + 0.5, tmp.y * 0.5 + 0.5);
-        CU.uFlare.value = tmp.z < 1 ? facing * onScreen * (1 - night) * (1 - pass.dof) : 0;
+        CU.uFlare.value = tmp.z < 1 ? 0.45 * facing * onScreen * (1 - night) * (1 - pass.dof) : 0; // subtle ghosts
       },
     };
   }

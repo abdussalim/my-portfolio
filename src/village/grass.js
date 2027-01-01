@@ -39,10 +39,11 @@ const SEARCH = 4; // samples searched round each sample for walls and the rim
 
 // Albedo colours (sRGB; converted to the working colour space).
 const COL = {
-  root: '#2c4519',
-  tip: '#7f9a3c',
-  dry: '#b3a160',
-  lush: '#36602a',
+  // measured-looking turf: dark olive at the root, a yellowish green at the tip, straw where it dries
+  root: '#27391a',
+  tip: '#84963f',
+  dry: '#b5a062',
+  lush: '#355626',
   trans: '#d9f07a', // tint of the light that comes through a back-lit blade
   seed: '#c2b48a',
   flowers: ['#f1eee4', '#e6c23c', '#d68aa5', '#a493d3'],
@@ -414,7 +415,14 @@ void main(){
   // contact shadow and occlusion in the turf
   float ao = mix(0.32, 1.0, smoothstep(0.0, 0.55, s));
   vec3 col = vec3(0.0);
-  float shadow = getShadowMask();
+  // the sun's near shadow map only (a second, far cascade is for the world's own materials)
+  float shadow = 1.0;
+  #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+  {
+    DirectionalLightShadow ds = directionalLightShadows[ 0 ];
+    shadow = receiveShadow ? getShadow( directionalShadowMap[ 0 ], ds.shadowMapSize, ds.shadowIntensity, ds.shadowBias, ds.shadowRadius, vDirectionalShadowCoord[ 0 ] ) : 1.0;
+  }
+  #endif
 
   // sky and ground fill
   vec3 irr = ambientLightColor;
@@ -435,6 +443,10 @@ void main(){
   // wind waves: the bent blades catch a little more light
   float wave = 1.0 + vGust * s * 0.12;
   col += sunC * RECIPROCAL_PI * (alb * ndl * wave * mix(0.55, 1.0, ao) + trans) * shadow;
+  // the waxy blade surface: a soft highlight toward the sun (stronger at grazing view)
+  vec3 Hw = normalize(Lw + V);
+  float fres = 0.04 + 0.96 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
+  col += sunC * pow(max(dot(N, Hw), 0.0), 28.0) * fres * 0.9 * shadow * smoothstep(0.2, 0.8, s);
   #endif
 
   gl_FragColor = vec4(col, 1.0);

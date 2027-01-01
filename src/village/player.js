@@ -1,10 +1,11 @@
 // Village player: the site owner's mascot walking around the village.
 // Tries a VRM model first (/models/player.vrm, procedural idle + walk), then the SCULTA model (/models/player.glb,
-// built from sculta/player.sculta: the mascot as an anime hero in a technician jacket, pivoted parts animated
-// procedurally: a confident idle with flourishes, walk, run, jump tuck and landing; cel shading with ink
-// outlines made here, so the character reads as anime inside the semi-realistic world; face and sleeve emblem
-// drawn as canvas decals), and falls back to the 2D cut-out sprites from /mascot/ drawn on a camera-facing plane
-// (cylindrical billboard) with pose switching.
+// built from sculta/player.sculta and reworked in Blender: the owner as a realistic figure in a technician
+// jacket, pivoted parts animated procedurally: a relaxed idle with a wave and a stretch, walk, run, jump tuck and
+// landing, with secondary motion in the hair and the jacket's hem; physically based shading made here (PBR sets
+// sampled triplanar, skin scattering, hair highlights, cloth sheen); face and sleeve emblem drawn on canvases),
+// and falls back to the 2D cut-out sprites from /mascot/ drawn on a camera-facing plane (cylindrical billboard)
+// with pose switching.
 // Axes as in layout.js: x east, z south (toward the default camera), y up. Units: metres.
 //
 // The three-quarter sprite faces the viewer's LEFT in the image, so it is mirrored (scale.x = -1) to walk
@@ -266,27 +267,30 @@ async function createVrmPlayer({ group, renderer, vrmUrl }) {
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// SCULTA player: the mascot as a 3D anime hero, from sculta/player.sculta. Named nodes, each with its origin at
-// its joint: player_body (hips), player_head (neck), player_arm_l/r (shoulders), player_leg_l/r (hip joints), and
-// player_fore_l/r (elbows) and player_shin_l/r (knees). The model faces +z with its feet on y = 0. Left/right are
-// the character's own (left = +x).
+// SCULTA player: the mascot as a realistic 3D figure, from sculta/player.sculta (reworked in Blender, see
+// scripts/blender/player.py). Named nodes, each with its origin at its joint: player_body (hips), player_head
+// (neck), player_arm_l/r (shoulders), player_leg_l/r (hip joints), and player_fore_l/r (elbows) and
+// player_shin_l/r (knees). The model faces +z with its feet on y = 0. Left/right are the character's own
+// (left = +x).
 //
-// The anime look, all made here:
-// - each part's glTF primitives are merged into one geometry (one draw call per part) carrying the material's
-//   colour, a shading kind (cloth, skin, hair, ink, metal) and an outline weight per vertex;
-// - one cel material for all of them: a hard terminator with a thin soft band from the world's sun (and its
-//   shadow map, hardened), a shadow tone that is a cooler, more saturated version of the base colour (rosy on
-//   skin), flat ambient from the scene's sky environment / hemisphere light, a thin warm rim on the lit side,
-//   crisp jagged "angel ring" bands on the hair and a hard glint on metal. The result is a designed display
-//   colour, pushed through the inverse of three's ACES curve so the renderer's tone mapping (in the material
-//   or in the world's output pass) gives it back unwashed;
-// - inverted-hull ink outlines per part that share the part's geometry (smoothed normals as an attribute, so
-//   hard edges don't crack), with weights by material (hair heaviest, jacket, then face and hands thinnest)
-//   and a width that grows a little with camera distance;
-// - drawn line accents (folds, seams, knuckles, laces, zip teeth) are modelled ink pieces drawn flat in ink
-//   and kept out of the hulls; the face (calm hooded anime eyes, thick brows, a soft nose, full lips with a
-//   subtle smirk, faint stubble) and the sleeve emblem (a gear round a ">_" prompt) are canvas decals; the
-//   piercings are small modelled metal pieces with no outline.
+// The realistic look, all made here (the GLB has no UVs and no textures, only named materials):
+// - each part's glTF primitives are merged into one geometry in the part's own space, one draw group per
+//   texture set (skin, hair, canvas, cotton, denim, leather), the material's colour as a per-vertex tint and a
+//   small per-vertex code (metal, thin skin, wrinkle weight, roughness);
+// - one physically based shader for every group (a MeshStandardMaterial lit by the world's sun, its shadow map,
+//   and scene.environment): PBR sets sampled triplanar in the part's object space (so the grain moves with the
+//   limb), albedo normalised to its mean and tinted, ORM (ao, roughness, metalness) and OpenGL normal maps;
+//   cloth sheen (Charlie), skin scattering (wrap light reddened at the terminator, warm transmission through the
+//   ears, an oilier T-zone), Kajiya-Kay hair (two shifted lobes round a strand flow from the crown's
+//   whorl, darker roots, light through the tips), procedural wrinkle normals at the elbows and knees, polished
+//   metal for the zip, snaps and piercings. Until the textures arrive (after the first frame; they may be
+//   missing altogether) the same shader runs on flat colours;
+// - secondary motion in the vertex shader from springs driven by the body's motion: the hair's loose ends and
+//   the jacket's hem sway, the chest breathes;
+// - the face is a canvas decal shaded like the skin: human eyes (shaded sclera, a radial brown iris with a
+//   catchlight that makes small saccades, lids and lashes, a wet low roughness), brows in hair strokes, nose and
+//   lip shading, the light moustache and goatee as stubble; blinks go through a half-closed frame;
+// - the sleeve emblem (a gear round a ">_" prompt) is printed by the sleeve's own shader (no extra draw).
 
 const SCULTA_PARTS = ['player_body', 'player_head', 'player_arm_l', 'player_arm_r', 'player_leg_l', 'player_leg_r'];
 const SCULTA_OPTIONAL = ['player_fore_l', 'player_fore_r', 'player_shin_l', 'player_shin_r'];
@@ -310,403 +314,90 @@ function findPart(root, name) {
   return found;
 }
 
-// ------------------------------------------------------------------ shading kinds and outline weights
-export const CEL_KIND = { cloth: 0, skin: 1, hair: 2, ink: 3, metal: 4, face: 5 };
-
-/** Shading kind of a glTF material name. */
-export function celKindOf(name) {
-  const n = (name || '').toLowerCase();
-  if (n.startsWith('skin')) return CEL_KIND.skin;
-  if (n.startsWith('hair')) return CEL_KIND.hair;
-  if (n.startsWith('ink')) return CEL_KIND.ink;
-  if (n.startsWith('metal')) return CEL_KIND.metal;
-  return CEL_KIND.cloth;
-}
-
+// ------------------------------------------------------------------ looks by glTF material name
+/** Shading kind of a draw group (the shader's uKind). */
+export const KIND = { cloth: 0, skin: 1, hair: 2, leather: 3 };
+/** Per-vertex code within a group (aMat.x). */
+export const SUB = { base: 0, metal: 1 };
 /**
- * Ink outline weight (x the base width) for a material: heavy on the hair and the big shapes of the clothes,
- * light on the face and neck, lightest on the hands; none on the drawn ink pieces, the nose or the piercings.
- * @param {string} name glTF material name
- * @param {boolean} [hand] the material is on a forearm part (the hands)
+ * Texture sets: kind, metres per tile without a manifest (the manifest's `scale` wins), how much of the albedo's
+ * variation shows (it is normalised to its mean and tinted by the part's colour), normal strength, roughness x
+ * the ORM's, sheen (strength, roughness, tint as a mix toward white).
  */
-export function outlineWeight(name, hand = false) {
-  const n = (name || '').toLowerCase();
-  if (n.startsWith('ink') || n.startsWith('skin_nose') || n.startsWith('metal_fine')) return 0;
-  if (n.startsWith('hair')) return 1.3;
-  if (n.startsWith('skin')) return hand ? 0.42 : 0.55;
-  if (n.startsWith('metal')) return 0.5;
-  if (n.startsWith('accent')) return 0.7;
-  if (n.startsWith('tee')) return 0.8;
-  return 1;
-}
-
-/**
- * The outline's width multiplier at a view distance d (metres): grows slowly with distance so the ink stays
- * visible far away without turning cartoonish close up. Same formula as the outline vertex shader.
- */
-export function outlineDistanceScale(d) {
-  return Math.min(2.6, Math.max(0.55, (Math.max(d, 0.1) / OUTLINE_REF) ** 0.6));
-}
-const OUTLINE_BASE = 0.0058; // metres at OUTLINE_REF for weight 1
-const OUTLINE_REF = 4.6; // the follow camera's distance
-
-// ------------------------------------------------------------------ the cel look, in plain maths (mirrored in GLSL)
-const LUMA = [0.2126, 0.7152, 0.0722];
-/**
- * Shadow tone of a linear base colour: cooler and more saturated (rosy on skin), never grey.
- * @param {number[]} c linear rgb
- * @param {number} kind CEL_KIND
- */
-export function celShadowTone(c, kind) {
-  const tint = kind === CEL_KIND.skin || kind === CEL_KIND.face ? [0.93, 0.66, 0.7] : kind === CEL_KIND.hair ? [0.8, 0.8, 1.0] : [0.86, 0.84, 0.94];
-  const t = c.map((v, i) => v * tint[i]);
-  const l = t[0] * LUMA[0] + t[1] * LUMA[1] + t[2] * LUMA[2];
-  return t.map((v) => Math.max(0, l + (v - l) * 1.3));
-}
-
-/** The soft shoulder that keeps designed colours under 0.85 (display linear) so nothing clips or blooms much. */
-export function celShoulder(x) {
-  return x < 0.7 ? x : 0.85 - 0.15 * Math.exp(-(x - 0.7) / 0.15);
-}
-
-// three's ACESFilmicToneMapping matrices (GLSL column vectors), as THREE.Matrix3 (row-major set)
-const ACES_IN = new THREE.Matrix3().set(0.59719, 0.35458, 0.04823, 0.076, 0.90834, 0.01566, 0.0284, 0.13383, 0.83777);
-const ACES_OUT = new THREE.Matrix3().set(1.60475, -0.53108, -0.07367, -0.10208, 1.10813, -0.00605, -0.00327, -0.07276, 1.07602);
-const ACES_IN_INV = ACES_IN.clone().invert();
-const ACES_OUT_INV = ACES_OUT.clone().invert();
-const rrtFit = (v) => (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.432951) + 0.238081);
-const rrtInv = (y) => {
-  const a = 0.983729 * y - 1;
-  const b = 0.432951 * y - 0.0245786;
-  const c = 0.238081 * y + 0.000090537;
-  return (-b - Math.sqrt(Math.max(b * b - 4 * a * c, 0))) / (2 * a);
+export const SETS = {
+  skin: { kind: KIND.skin, scale: 0.03, alb: 0.45, nrm: 0.55, rough: 1.0, sheen: [0.22, 0.35, 0.7] },
+  hair: { kind: KIND.hair, scale: 0.035, alb: 0.6, nrm: 0.6, rough: 1.0, sheen: null },
+  canvas: { kind: KIND.cloth, scale: 0.05, alb: 0.8, nrm: 0.85, rough: 1.0, sheen: [0.3, 0.55, 0.15] },
+  cotton: { kind: KIND.cloth, scale: 0.04, alb: 0.8, nrm: 0.7, rough: 1.0, sheen: [0.5, 0.6, 0.2] },
+  denim: { kind: KIND.cloth, scale: 0.07, alb: 0.9, nrm: 0.8, rough: 1.0, sheen: [0.25, 0.6, 0.15] },
+  leather: { kind: KIND.leather, scale: 0.05, alb: 0.6, nrm: 0.7, rough: 0.9, sheen: null },
 };
-/** three's ACES filmic curve on a linear rgb (exposure included), for tests. */
-export function acesFilmic(rgb, exposure = 1) {
-  const v = new THREE.Vector3(...rgb).multiplyScalar(exposure / 0.6).applyMatrix3(ACES_IN);
-  v.set(rrtFit(v.x), rrtFit(v.y), rrtFit(v.z)).applyMatrix3(ACES_OUT);
-  return [v.x, v.y, v.z].map((x) => Math.min(1, Math.max(0, x)));
-}
-/** Scene radiance that three's ACES curve maps to the display-linear colour d (the shader's celInvACES). */
-export function acesInverse(d, exposure = 1) {
-  const v = new THREE.Vector3(...d.map((x) => Math.min(0.85, Math.max(0, x)))).applyMatrix3(ACES_OUT_INV);
-  v.set(rrtInv(Math.min(0.92, Math.max(0, v.x))), rrtInv(Math.min(0.92, Math.max(0, v.y))), rrtInv(Math.min(0.92, Math.max(0, v.z))));
-  v.applyMatrix3(ACES_IN_INV).multiplyScalar(0.6 / exposure);
-  return [v.x, v.y, v.z].map((x) => Math.max(0, x));
+/** The order of the draw groups in a part (and of their materials). */
+const SET_ORDER = ['skin', 'hair', 'canvas', 'cotton', 'denim', 'leather'];
+/**
+ * Look of each glTF material: texture set (null: metal, drawn in the part's largest group), colour (sRGB albedo;
+ * the skin tone from the owner's photo), roughness without textures, per-vertex code, thinness (light shows through).
+ */
+export const LOOKS = {
+  skin: { set: 'skin', color: [0.78, 0.6, 0.5], rough: 0.5 },
+  skin_nose: { set: 'skin', color: [0.79, 0.59, 0.49], rough: 0.44 },
+  skin_ear: { set: 'skin', color: [0.79, 0.59, 0.49], rough: 0.5, thin: 1 }, // light shows through the ears
+  hair: { set: 'hair', color: [0.092, 0.084, 0.083], rough: 0.55 },
+  jacket: { set: 'canvas', color: [0.235, 0.245, 0.28], rough: 0.82 },
+  jacket_dark: { set: 'canvas', color: [0.165, 0.172, 0.195], rough: 0.84 },
+  accent: { set: 'canvas', color: [0.114, 0.306, 0.847], rough: 0.62 }, // the cobalt zip tape and piping
+  tee: { set: 'cotton', color: [0.1, 0.1, 0.11], rough: 0.9 },
+  trousers: { set: 'denim', color: [0.125, 0.13, 0.155], rough: 0.86 }, // dark charcoal-navy
+  boot: { set: 'leather', color: [0.1, 0.085, 0.078], rough: 0.5 },
+  boot_cap: { set: 'leather', color: [0.13, 0.112, 0.102], rough: 0.4 },
+  sole: { set: 'leather', color: [0.5, 0.465, 0.42], rough: 0.88 }, // warm-grey rubber
+  lace: { set: 'leather', color: [0.07, 0.065, 0.06], rough: 0.8 },
+  metal: { set: null, color: [0.78, 0.79, 0.81], rough: 0.34, sub: SUB.metal },
+  metal_teeth: { set: null, color: [0.62, 0.63, 0.66], rough: 0.38, sub: SUB.metal },
+  metal_fine: { set: null, color: [0.88, 0.88, 0.9], rough: 0.32, sub: SUB.metal },
+};
+
+/** Look of a glTF material name: exact, else by prefix; `null` for the drawn ink pieces of older builds. */
+export function lookOf(name) {
+  const n = (name || '').toLowerCase().replace(/\.\d+$/, '');
+  if (n.startsWith('ink')) return null;
+  if (LOOKS[n]) return LOOKS[n];
+  for (const k of Object.keys(LOOKS).sort((a, b) => b.length - a.length)) if (n.startsWith(k)) return LOOKS[k];
+  return LOOKS.jacket;
 }
 
-/** Uniforms shared by every cel and outline material of one player (one object, updated once a frame). */
-function makeCelUniforms() {
-  return {
-    uCelTerm: { value: 0.04 }, // terminator: N·L where the light starts
-    uCelSoft: { value: 0.035 }, // half-width of the soft band at the terminator
-    uCelDirect: { value: 0.66 }, // sun on the lit side (x sun irradiance / π)
-    uCelAmbLit: { value: 0.32 }, // sky on the lit side
-    uCelFill: { value: 0.16 }, // sun bounce in the shadow tone
-    uCelAmbShade: { value: 0.62 }, // sky in the shadow tone
-    uCelRim: { value: 0.55 }, // warm rim on the lit side
-    uCelRimCol: { value: new THREE.Color(1.0, 0.82, 0.62) },
-    uCelHairSpec: { value: new THREE.Color(0.2, 0.21, 0.26) }, // angel ring on black hair: kept dim so the hair reads black, not grey
-    uCelExposure: { value: 1 }, // renderer.toneMappingExposure
-    uCelGain: { value: 1 }, // follows the world's exposure changes (night)
-    uCelInvOut: { value: ACES_OUT_INV.clone() },
-    uCelInvIn: { value: ACES_IN_INV.clone() },
-    uCelFloor: { value: new THREE.Color(0.3, 0.34, 0.5) }, // least sky irradiance (night)
-    uInk: { value: new THREE.Color(0.016, 0.01, 0.014) }, // dark warm ink (linear)
-    uOutW: { value: OUTLINE_BASE },
-    uOutRef: { value: OUTLINE_REF },
-  };
-}
-
-const CEL_VERT = /* glsl */ `
-#ifdef CEL_KIND_UNIFORM
-  uniform float uCelKind;
-#else
-  attribute float aKind;
-#endif
-varying float vKind;
-varying vec3 vCelObj;
-varying vec3 vHairT;
-`;
-
-const CEL_FRAG = /* glsl */ `
-uniform float uCelTerm; uniform float uCelSoft; uniform float uCelDirect; uniform float uCelAmbLit;
-uniform float uCelFill; uniform float uCelAmbShade; uniform float uCelRim; uniform vec3 uCelRimCol;
-uniform vec3 uCelHairSpec; uniform float uCelExposure; uniform float uCelGain; uniform mat3 uCelInvOut;
-uniform mat3 uCelInvIn; uniform vec3 uInk; uniform vec3 uCelFloor;
-varying float vKind;
-varying vec3 vCelObj;
-varying vec3 vHairT;
-
-vec3 celShadowTone( vec3 c, float k ) {
-  vec3 tint = vec3( 0.86, 0.84, 0.94 );
-  if ( abs( k - 1.0 ) < 0.5 || k > 4.5 ) tint = vec3( 0.93, 0.66, 0.7 );
-  else if ( k > 1.5 && k < 2.5 ) tint = vec3( 0.8, 0.8, 1.0 );
-  vec3 t = c * tint;
-  float l = dot( t, vec3( 0.2126, 0.7152, 0.0722 ) );
-  return max( vec3( l ) + ( t - vec3( l ) ) * 1.3, vec3( 0.0 ) );
-}
-void celAccum( vec3 L, vec3 col, float sh, vec3 N, inout vec3 sun, inout float lit, inout float litNs, inout vec3 Ld, inout float lmax ) {
-  float m = max( col.r, max( col.g, col.b ) );
-  float band = smoothstep( uCelTerm - uCelSoft, uCelTerm + uCelSoft, dot( N, L ) );
-  // a third of the light's tint: a warm sun warms the character without turning it all orange
-  sun += mix( vec3( dot( col, vec3( 0.2126, 0.7152, 0.0722 ) ) ), col, 0.33 );
-  if ( m > lmax ) {
-    lmax = m;
-    Ld = L;
-    litNs = band;
-    lit = band * smoothstep( 0.3, 0.7, sh );
-  }
-}
-vec3 celShoulder( vec3 x ) {
-  return mix( x, vec3( 0.85 ) - 0.15 * exp( -( x - vec3( 0.7 ) ) / 0.15 ), step( vec3( 0.7 ), x ) );
-}
-vec3 celInvACES( vec3 d ) {
-  vec3 y = clamp( uCelInvOut * clamp( d, 0.0, 0.85 ), 0.0, 0.92 );
-  vec3 a = 0.983729 * y - 1.0;
-  vec3 b = 0.4329510 * y - 0.0245786;
-  vec3 c = 0.238081 * y + 0.000090537;
-  vec3 x = ( -b - sqrt( max( b * b - 4.0 * a * c, 0.0 ) ) ) / ( 2.0 * a );
-  return max( uCelInvIn * x, 0.0 ) * 0.6 / max( uCelExposure, 1e-3 );
-}
-`;
-
-// replaces three's light loops: everything the cel look needs, into celOut (a designed display colour)
-const CEL_LIGHTS = /* glsl */ `
-vec3 geometryPosition = - vViewPosition;
-vec3 geometryNormal = normal;
-vec3 geometryViewDir = ( isOrthographic ) ? vec3( 0, 0, 1 ) : normalize( vViewPosition );
-float celK = floor( vKind + 0.5 );
-vec3 celBase = diffuseColor.rgb;
-vec3 celSun = vec3( 0.0 );
-float celLit = 0.0;
-float celLitNs = 0.0;
-vec3 celL = vec3( 0.0, 1.0, 0.0 );
-float celLmax = -1.0;
-IncidentLight directLight;
-#if ( NUM_DIR_LIGHTS > 0 )
-  DirectionalLight directionalLight;
-  #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
-  DirectionalLightShadow directionalLightShadow;
-  #endif
-  float celSh;
-  #pragma unroll_loop_start
-  for ( int i = 0; i < NUM_DIR_LIGHTS; i ++ ) {
-    directionalLight = directionalLights[ i ];
-    getDirectionalLightInfo( directionalLight, directLight );
-    celSh = 1.0;
-    #if defined( USE_SHADOWMAP ) && ( UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS )
-    directionalLightShadow = directionalLightShadows[ i ];
-    celSh = ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;
-    #endif
-    celAccum( directLight.direction, directLight.color, celSh, geometryNormal, celSun, celLit, celLitNs, celL, celLmax );
-  }
-  #pragma unroll_loop_end
-#endif
-// flat sky light: the irradiance for a normal bent most of the way up, so the shadow side reads as one tone
-vec3 celUp = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz );
-vec3 celFlatN = normalize( mix( geometryNormal, celUp, 0.7 ) );
-vec3 celAmb = getAmbientLightIrradiance( ambientLightColor );
-#if ( NUM_HEMI_LIGHTS > 0 )
-  #pragma unroll_loop_start
-  for ( int i = 0; i < NUM_HEMI_LIGHTS; i ++ ) {
-    celAmb += getHemisphereLightIrradiance( hemisphereLights[ i ], celFlatN );
-  }
-  #pragma unroll_loop_end
-#endif
-#if defined( USE_ENVMAP ) && defined( ENVMAP_TYPE_CUBE_UV )
-  celAmb += getIBLIrradiance( celFlatN );
-#endif
-celAmb = mix( vec3( dot( celAmb, vec3( 0.2126, 0.7152, 0.0722 ) ) ), celAmb, 0.5 );
-// a cool floor, so the character still reads on a dark night
-celAmb = max( celAmb, uCelFloor );
-vec3 celSunD = celSun * RECIPROCAL_PI;
-vec3 celAmbD = celAmb * RECIPROCAL_PI;
-vec3 celLitC = celBase * ( celSunD * uCelDirect + celAmbD * uCelAmbLit );
-vec3 celShdC = celShadowTone( celBase, celK ) * ( celSunD * uCelFill + celAmbD * uCelAmbShade );
-vec3 celOut = mix( celShdC, celLitC, celLit );
-// thin warm rim where the surface turns away on the lit side
-float celNV = saturate( dot( geometryNormal, geometryViewDir ) );
-float celRim = smoothstep( 0.68, 0.74, 1.0 - celNV ) * celLitNs * smoothstep( 0.0, 0.3, dot( geometryNormal, celL ) );
-celOut += celRim * uCelRim * celSunD * uCelRimCol * ( 0.35 + 0.65 * celLit ) * ( 0.3 + celBase );
-// hair: the "angel ring", a crisp jagged band of shine round the crown (head space: a band of polar angle round
-// the skull's centre), where the hair faces the camera; brighter on the lit side
-if ( celK > 1.5 && celK < 2.5 ) {
-  vec3 celHc = vCelObj - vec3( 0.0, 0.165, 0.0 );
-  float celPolar = acos( clamp( celHc.y / max( length( celHc ), 1e-4 ), -1.0, 1.0 ) );
-  float celAng = atan( celHc.x, celHc.z );
-  float celJag = sin( celAng * 19.0 ) * 0.6 + sin( celAng * 7.0 + 1.7 ) * 0.4;
-  float celMid = 0.74 + celJag * 0.045;
-  float celRing = smoothstep( 0.075, 0.06, abs( celPolar - celMid ) ) * smoothstep( 0.25, 0.5, celNV );
-  celOut += celRing * uCelHairSpec * ( 0.4 + 0.6 * celLit ) * ( celSunD * 0.5 + celAmbD * 0.5 );
-}
-// metal: a hard glint
-if ( abs( celK - 4.0 ) < 0.5 ) {
-  float celG = step( 0.93, dot( geometryNormal, normalize( celL + geometryViewDir ) ) );
-  celOut += celG * celSunD * 0.6 * celLit;
-}
-if ( celK > 2.5 && celK < 3.5 ) celOut = uInk;
-`;
-
-const CEL_TAIL = /* glsl */ `
-celOut = celShoulder( celOut * uCelGain );
-#ifdef CEL_INV_ACES
-  outgoingLight = celInvACES( celOut );
-#else
-  outgoingLight = celOut;
-#endif
-#include <opaque_fragment>`;
+/** smoothstep(a, b, v) (a > b runs downhill). */
+const ss = (a, b, v) => {
+  const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
 
 /**
- * The cel material (a MeshStandardMaterial with its lighting replaced). Base colour from the vertex colours
- * (merged parts) or from a map (decals, kind fixed by `kind`).
- * @param {object} U makeCelUniforms()
- * @param {object} [o]
- * @param {THREE.Texture} [o.map]
- * @param {number} [o.kind] shading kind for a material without the aKind attribute
- * @param {boolean} [o.invAces] the renderer tone-maps with ACES filmic
- * @param {object} [o.extra] more MeshStandardMaterial parameters
+ * Wrinkle weight (0..1) of a cloth vertex at part-local position p: folds gather in the crook of the elbow,
+ * behind the knee, at the cuffs and over the boots, and a little at the waist above the hem band.
+ * @param {string} part node name
+ * @param {number} x
+ * @param {number} y
+ * @param {number} z
  */
-function celMaterial(U, { map = null, kind = null, invAces = true, extra = {} } = {}) {
-  const mat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    vertexColors: !map,
-    map,
-    roughness: 1,
-    metalness: 0,
-    ...extra,
-  });
-  mat.name = 'player-cel';
-  mat.userData.keepMaterial = true;
-  mat.defines = {};
-  if (kind !== null) mat.defines.CEL_KIND_UNIFORM = '';
-  if (invAces) mat.defines.CEL_INV_ACES = '';
-  const kindU = { value: kind ?? 0 };
-  mat.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, U, { uCelKind: kindU });
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${CEL_VERT}`)
-      .replace(
-        '#include <beginnormal_vertex>',
-        `#include <beginnormal_vertex>
-        // the face and neck shade as one smooth round form (no nose or lip terminators): normals bent toward a
-        // sphere round the head
-        #ifdef CEL_KIND_UNIFORM
-          if ( uCelKind > 4.5 ) objectNormal = normalize( mix( objectNormal, normalize( position - vec3( 0.0, 0.13, -0.01 ) ), 0.78 ) );
-        #else
-          if ( aKind > 4.5 ) objectNormal = normalize( mix( objectNormal, normalize( position - vec3( 0.0, 0.13, -0.01 ) ), 0.78 ) );
-        #endif`,
-      )
-      .replace(
-      '#include <begin_vertex>',
-      `#include <begin_vertex>
-      #ifdef CEL_KIND_UNIFORM
-        vKind = uCelKind;
-      #else
-        vKind = aKind;
-      #endif
-      vCelObj = position;
-      // hair strands run down the head and back over the crown (head space: +y up, +z front)
-      vec3 celHairD = vec3( 0.0, -0.857, -0.514 );
-      vHairT = normalize( normalMatrix * ( celHairD - objectNormal * dot( celHairD, objectNormal ) + vec3( 0.0, 0.0, -1e-3 ) ) );`,
-    );
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${CEL_FRAG}`)
-      .replace('#include <lights_fragment_begin>', CEL_LIGHTS)
-      .replace('#include <lights_fragment_maps>', '')
-      .replace('#include <lights_fragment_end>', '')
-      .replace('#include <opaque_fragment>', CEL_TAIL)
-      .replace('#include <dithering_fragment>', '#include <dithering_fragment>\nif(any(isnan(gl_FragColor))||any(isinf(gl_FragColor))) gl_FragColor=vec4(0.0,0.0,0.0,1.0); gl_FragColor.rgb=clamp(gl_FragColor.rgb,0.0,48.0);');
-  };
-  mat.customProgramCacheKey = () => `player-cel-${kind === null ? 'v' : 'u'}-${invAces ? 1 : 0}-${map ? 1 : 0}`;
-  return mat;
-}
-
-/** Inverted-hull outline: back faces pushed out along the smoothed normals, flat dark ink, fogged. */
-function outlineMaterial(U) {
-  const mat = new THREE.ShaderMaterial({
-    name: 'player-outline',
-    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uInk: U.uInk, uOutW: U.uOutW, uOutRef: U.uOutRef },
-    vertexShader: /* glsl */ `
-      #include <common>
-      #include <fog_pars_vertex>
-      attribute vec3 aOutN;
-      attribute float aOutW;
-      uniform float uOutW;
-      uniform float uOutRef;
-      void main() {
-        vec4 mvPosition = modelViewMatrix * vec4( position, 1.0 );
-        vec3 n = normalize( normalMatrix * aOutN );
-        float d = isOrthographic ? uOutRef : max( -mvPosition.z, 0.1 );
-        float w = uOutW * aOutW * clamp( pow( d / uOutRef, 0.6 ), 0.55, 2.6 );
-        mvPosition.xyz += n * w;
-        mvPosition.z -= w * 0.6; // sit a little behind, so the hull never pokes through nearby surfaces
-        gl_Position = projectionMatrix * mvPosition;
-        #include <fog_vertex>
-      }`,
-    fragmentShader: /* glsl */ `
-      #include <common>
-      #include <fog_pars_fragment>
-      uniform vec3 uInk;
-      void main() {
-        gl_FragColor = vec4( uInk, 1.0 );
-        #include <colorspace_fragment>
-        #include <fog_fragment>
-      }`,
-    side: THREE.BackSide,
-    fog: true,
-  });
-  mat.toneMapped = false;
-  mat.userData.keepMaterial = true;
-  return mat;
+export function wrinkleWeight(part, x, y, z) {
+  if (/arm/.test(part)) return ss(-0.18, -0.29, y) * (0.55 + 0.45 * ss(0.0, 0.04, z));
+  if (/fore/.test(part)) return Math.max(ss(-0.12, -0.02, y) * (0.5 + 0.5 * ss(0.0, 0.04, z)), ss(-0.44, -0.52, y) * 0.6);
+  if (/leg/.test(part)) return ss(-0.3, -0.42, y) * (0.45 + 0.55 * ss(0.01, -0.04, z));
+  if (/shin/.test(part)) return Math.max(ss(-0.12, -0.01, y) * (0.45 + 0.55 * ss(0.01, -0.04, z)), ss(-0.3, -0.36, y) * 0.8);
+  if (/body/.test(part)) return ss(0.2, 0.02, y) * ss(-0.03, 0.0, y) * 0.5;
+  return 0;
 }
 
 // ------------------------------------------------------------------ merging a part's primitives
 /**
- * Normals averaged over every vertex at the same position (to 0.1 mm), for the outline hull: split normals
- * at hard edges would tear it open.
- * @param {Float32Array} pos xyz
- * @param {Float32Array} nrm xyz
- * @param {number} count vertices to smooth (the rest keep their own normal)
- * @returns {Float32Array}
- */
-export function smoothNormals(pos, nrm, count = pos.length / 3) {
-  const out = new Float32Array(nrm.length);
-  out.set(nrm);
-  const key = (i) => `${Math.round(pos[i * 3] * 1e4)},${Math.round(pos[i * 3 + 1] * 1e4)},${Math.round(pos[i * 3 + 2] * 1e4)}`;
-  const acc = new Map();
-  for (let i = 0; i < count; i++) {
-    const k = key(i);
-    let a = acc.get(k);
-    if (!a) {
-      a = [0, 0, 0];
-      acc.set(k, a);
-    }
-    a[0] += nrm[i * 3];
-    a[1] += nrm[i * 3 + 1];
-    a[2] += nrm[i * 3 + 2];
-  }
-  for (let i = 0; i < count; i++) {
-    const a = acc.get(key(i));
-    const l = Math.hypot(a[0], a[1], a[2]);
-    if (l > 1e-6) {
-      out[i * 3] = a[0] / l;
-      out[i * 3 + 1] = a[1] / l;
-      out[i * 3 + 2] = a[2] / l;
-    }
-  }
-  return out;
-}
-
-/**
- * Merge every mesh under a part node (not crossing into another player_ part) into one indexed geometry in
- * the part's own space, ink pieces last. Attributes: position, normal, color (the material's linear colour),
- * aKind, aOutW (outline weight), aOutN (smoothed normal).
+ * Merge every mesh under a part node (not crossing into another player_ part) into one indexed geometry in the
+ * part's own space, with one draw group per texture set (in SET_ORDER). Attributes: position, normal, color (the
+ * look's linear colour), aMat (x: metal 0/1, y: wrinkle weight on cloth or thinness on skin, z: roughness). The drawn ink pieces of older builds are left out.
  * @param {THREE.Object3D} part
- * @returns {{geometry: THREE.BufferGeometry, inkStart: number, meshes: THREE.Mesh[]}} inkStart: index count
- *   before the first ink triangle (the outline's draw range)
+ * @returns {{geometry: THREE.BufferGeometry, sets: string[], meshes: THREE.Mesh[]}} sets: the set of each group
  */
 export function bakePart(part) {
-  const hand = /fore/.test(part.name);
   const meshes = [];
   part.traverse((o) => {
     if (o.isMesh) meshes.push(o);
@@ -716,13 +407,23 @@ export function bakePart(part) {
   const m = new THREE.Matrix4();
   const nm = new THREE.Matrix3();
   const v = new THREE.Vector3();
-  const items = meshes.map((mesh) => {
-    const name = mesh.material?.name || '';
-    let kind = celKindOf(name);
-    if (kind === CEL_KIND.skin && /head/.test(part.name)) kind = CEL_KIND.face;
-    return { mesh, name, kind, w: outlineWeight(name, hand) };
-  });
-  items.sort((a, b) => (a.w === 0) - (b.w === 0));
+  const c = new THREE.Color();
+  const isHead = /head/.test(part.name);
+  const items = [];
+  const tris = {};
+  for (const mesh of meshes) {
+    const look = lookOf(mesh.material?.name);
+    if (!look) continue;
+    const g = mesh.geometry;
+    const n = (g.index ? g.index.count : g.attributes.position.count) / 3;
+    if (look.set) tris[look.set] = (tris[look.set] || 0) + n;
+    items.push({ mesh, look });
+  }
+  const oldEars = isHead && !items.some((it) => it.look === LOOKS.skin_ear);
+  // metal rides in the part's largest group
+  const host = Object.keys(tris).sort((a, b) => tris[b] - tris[a])[0] || 'canvas';
+  for (const it of items) it.set = it.look.set || host;
+  items.sort((a, b) => SET_ORDER.indexOf(a.set) - SET_ORDER.indexOf(b.set));
   let nv = 0;
   let ni = 0;
   for (const it of items) {
@@ -733,342 +434,980 @@ export function bakePart(part) {
   const pos = new Float32Array(nv * 3);
   const nrm = new Float32Array(nv * 3);
   const col = new Float32Array(nv * 3);
-  const kind = new Float32Array(nv);
-  const outW = new Float32Array(nv);
+  const mat = new Float32Array(nv * 3);
   const index = new (nv > 65535 ? Uint32Array : Uint16Array)(ni);
+  const geometry = new THREE.BufferGeometry();
+  const sets = [];
   let vo = 0;
   let io = 0;
-  let inkStart = -1;
-  let inkVerts = nv;
-  for (const it of items) {
+  let groupStart = 0;
+  for (let k = 0; k < items.length; k++) {
+    const it = items[k];
     const g = it.mesh.geometry;
     const P = g.attributes.position;
     const N = g.attributes.normal;
-    if (it.w === 0 && inkStart < 0) {
-      inkStart = io;
-      inkVerts = vo;
-    }
     m.multiplyMatrices(inv, it.mesh.matrixWorld);
     nm.getNormalMatrix(m);
-    const c = it.mesh.material?.color || new THREE.Color(0.5, 0.5, 0.5);
+    c.setRGB(it.look.color[0], it.look.color[1], it.look.color[2], THREE.SRGBColorSpace);
+    const cloth = SETS[it.set]?.kind === KIND.cloth && it.look.sub !== SUB.metal;
     for (let i = 0; i < P.count; i++) {
+      const j = vo + i;
       v.fromBufferAttribute(P, i).applyMatrix4(m);
-      pos.set([v.x, v.y, v.z], (vo + i) * 3);
+      pos[j * 3] = v.x;
+      pos[j * 3 + 1] = v.y;
+      pos[j * 3 + 2] = v.z;
+      const sub = it.look.sub || SUB.base;
+      // thin skin lets light through (the ears); older builds have no skin_ear: by their place on the head
+      let thin = it.look.thin || 0;
+      if (oldEars && isHead && it.look === LOOKS.skin) thin = ss(0.074, 0.082, Math.abs(v.x)) * ss(0.04, 0.06, v.y) * ss(0.14, 0.12, v.y);
+      // x: metal; y: the wrinkle weight on cloth, thinness on skin (separate channels: they interpolate)
+      mat[j * 3] = sub === SUB.metal ? 1 : 0;
+      mat[j * 3 + 1] = cloth ? wrinkleWeight(part.name, v.x, v.y, v.z) : thin;
+      mat[j * 3 + 2] = it.look.rough;
       if (N) v.fromBufferAttribute(N, i).applyMatrix3(nm).normalize();
       else v.set(0, 1, 0);
-      nrm.set([v.x, v.y, v.z], (vo + i) * 3);
-      col.set([c.r, c.g, c.b], (vo + i) * 3);
-      kind[vo + i] = it.kind;
-      outW[vo + i] = it.w;
+      nrm[j * 3] = v.x;
+      nrm[j * 3 + 1] = v.y;
+      nrm[j * 3 + 2] = v.z;
+      col[j * 3] = c.r;
+      col[j * 3 + 1] = c.g;
+      col[j * 3 + 2] = c.b;
     }
     if (g.index) for (let i = 0; i < g.index.count; i++) index[io + i] = g.index.getX(i) + vo;
     else for (let i = 0; i < P.count; i++) index[io + i] = i + vo;
     io += g.index ? g.index.count : P.count;
     vo += P.count;
+    if (k === items.length - 1 || items[k + 1].set !== it.set) {
+      geometry.addGroup(groupStart, io - groupStart, sets.length);
+      sets.push(it.set);
+      groupStart = io;
+    }
   }
-  if (inkStart < 0) inkStart = io;
-  const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geometry.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
   geometry.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  geometry.setAttribute('aKind', new THREE.BufferAttribute(kind, 1));
-  geometry.setAttribute('aOutW', new THREE.BufferAttribute(outW, 1));
-  geometry.setAttribute('aOutN', new THREE.BufferAttribute(smoothNormals(pos, nrm, inkVerts), 3));
+  geometry.setAttribute('aMat', new THREE.BufferAttribute(mat, 3));
   geometry.setIndex(new THREE.BufferAttribute(index, 1));
   geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
-  return { geometry, inkStart, meshes };
+  return { geometry, sets, meshes };
+}
+
+// ------------------------------------------------------------------ the shader
+const PBR_VERT_PARS = /* glsl */ `
+attribute vec3 aMat;
+uniform float uKind;
+uniform vec3 uSway;
+uniform float uSwayMode;
+uniform float uBreath;
+varying vec3 vObjP;
+varying vec3 vObjN;
+varying vec3 vMat;
+varying float vTip;
+// the hair shell (head space): loose ends lie outside it
+float playerHairE( vec3 p ) {
+  return length( ( p - vec3( 0.0, 0.182, -0.004 ) ) / vec3( 0.0977, 0.1263, 0.110 ) );
+}
+`;
+
+const PBR_VERT_MAIN = /* glsl */ `
+vObjP = position;
+vObjN = objectNormal;
+vMat = aMat;
+vTip = 0.0;
+if ( uKind > 1.5 && uKind < 2.5 ) vTip = smoothstep( 1.0, 1.2, playerHairE( position ) );
+if ( uSwayMode > 0.5 ) {
+  float sw;
+  if ( uSwayMode < 1.5 ) {
+    // hair: the loose ends, the low ones most (the fringe and the nape)
+    sw = vTip * ( 0.35 + 0.65 * smoothstep( 0.24, 0.1, position.y ) );
+  } else {
+    // the jacket's hem, never pushed inward (it lies over the trousers)
+    sw = smoothstep( 0.03, -0.07, position.y );
+  }
+  vec3 so = uSway * sw;
+  if ( uSwayMode > 1.5 ) {
+    vec2 nh = normalize( objectNormal.xz + vec2( 1e-4 ) );
+    so.xz -= nh * min( 0.0, dot( so.xz, nh ) );
+  } else {
+    // nor the hair into the head: no motion toward the skull's centre
+    vec3 nc = normalize( position - vec3( 0.0, 0.16, -0.004 ) );
+    so -= nc * min( 0.0, dot( so, nc ) );
+  }
+  transformed += so;
+}
+if ( uBreath != 0.0 ) {
+  // the chest rises and falls (the body part's front, between the waist and the collar)
+  float ch = smoothstep( 0.2, 0.3, position.y ) * smoothstep( 0.5, 0.38, position.y ) * smoothstep( -0.02, 0.07, position.z );
+  transformed += objectNormal * uBreath * ch;
+}
+`;
+
+const PBR_FRAG_PARS = /* glsl */ `
+uniform mat3 normalMatrix;
+uniform float uKind;
+uniform float uTexOn;
+uniform sampler2D uAlb;
+uniform sampler2D uNrm;
+uniform sampler2D uOrm;
+uniform float uTile;
+uniform vec3 uAlbMean;
+uniform float uAlbAmt;
+uniform float uNrmAmt;
+uniform float uRoughMul;
+uniform float uOrmMean;
+uniform vec3 uSheen; // strength, roughness, 0..1 tint toward white
+uniform float uWrinkle;
+uniform float uHead;
+uniform float uEmbOn;
+uniform sampler2D uEmb;
+uniform vec3 uEmbPos;
+uniform vec3 uEmbN;
+uniform vec3 uEmbU;
+uniform float uEmbSize;
+#ifdef PLAYER_DECAL
+  uniform sampler2D uMask;
+  uniform sampler2D uIris;
+  uniform vec2 uEyeOff;
+  uniform float uEyeOpen;
+#endif
+varying vec3 vObjP;
+varying vec3 vObjN;
+varying vec3 vMat;
+varying float vTip;
+vec3 pTint = vec3( 0.0 );
+vec3 pHairT = vec3( 0.0, 1.0, 0.0 );
+float pHairShift = 0.0;
+float pThin = 0.0;
+
+vec3 pTriW( vec3 n ) {
+  vec3 w = pow( abs( n ), vec3( 4.0 ) );
+  return w / ( w.x + w.y + w.z );
+}
+vec4 pTri( sampler2D t, vec3 p, vec3 w ) {
+  return texture2D( t, p.zy ) * w.x + texture2D( t, p.xz ) * w.y + texture2D( t, p.xy ) * w.z;
+}
+// triplanar normal mapping, whiteout blend (object space in, object space out)
+vec3 pTriN( vec3 p, vec3 n, vec3 w, float amt ) {
+  vec3 tx = texture2D( uNrm, p.zy ).xyz * 2.0 - 1.0;
+  vec3 ty = texture2D( uNrm, p.xz ).xyz * 2.0 - 1.0;
+  vec3 tz = texture2D( uNrm, p.xy ).xyz * 2.0 - 1.0;
+  tx.xy *= amt; ty.xy *= amt; tz.xy *= amt;
+  tx = vec3( tx.xy + n.zy, abs( tx.z ) * n.x );
+  ty = vec3( ty.xy + n.xz, abs( ty.z ) * n.y );
+  tz = vec3( tz.xy + n.xy, abs( tz.z ) * n.z );
+  return normalize( tx.zyx * w.x + ty.xzy * w.y + tz.xyz * w.z );
+}
+float pCharlieD( float r, float NoH ) {
+  float inv = 1.0 / max( r * r, 0.07 );
+  return ( 2.0 + inv ) * pow( max( 1.0 - NoH * NoH, 1e-4 ), inv * 0.5 ) / ( 2.0 * PI );
+}
+float pNeubeltV( float NoV, float NoL ) {
+  return saturate( 1.0 / ( 4.0 * ( NoL + NoV - NoL * NoV ) ) );
+}
+`;
+
+// the per-light term: three's physical BRDF plus sheen and skin scattering, or Kajiya-Kay for hair
+const PBR_DIRECT = /* glsl */ `
+void RE_Direct_Player( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight ) {
+  vec3 L = directLight.direction;
+  float NoL = dot( geometryNormal, L );
+  vec3 H = normalize( L + geometryViewDir );
+  if ( uKind > 1.5 && uKind < 2.5 ) {
+    // hair: light scatters through the strands (a soft wrap), two shifted highlights along the strand flow
+    float wrap = saturate( ( NoL + 0.3 ) / 1.3 );
+    reflectedLight.directDiffuse += directLight.color * wrap * BRDF_Lambert( material.diffuseColor );
+    vec3 T1 = normalize( pHairT + geometryNormal * ( pHairShift - 0.06 ) );
+    vec3 T2 = normalize( pHairT + geometryNormal * ( pHairShift + 0.14 ) );
+    float th1 = dot( T1, H );
+    float th2 = dot( T2, H );
+    float s1 = pow( max( 1.0 - th1 * th1, 0.0 ), 90.0 );
+    float s2 = pow( max( 1.0 - th2 * th2, 0.0 ), 22.0 );
+    float vis = smoothstep( -0.1, 0.3, NoL );
+    // the primary lobe white, the secondary (through the strand) tinted by the hair's own colour
+    vec3 tipT = normalize( material.diffuseColor + 1e-3 ) * 1.7;
+    reflectedLight.directSpecular += directLight.color * vis * ( s1 * 0.02 + s2 * 0.007 * tipT );
+    return;
+  }
+  RE_Direct_Physical( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+  float nl = saturate( NoL );
+  if ( uKind > 0.5 && uKind < 1.5 ) {
+    // skin: light bleeds past the terminator, reddened (a wrap-lighting stand-in for subsurface scattering)
+    float w = 0.5;
+    float wrap = saturate( ( NoL + w ) / ( 1.0 + w ) );
+    float extra = max( wrap * wrap - nl, 0.0 );
+    reflectedLight.directDiffuse += directLight.color * extra * vec3( 0.55, 0.16, 0.09 ) * BRDF_Lambert( material.diffuseColor ) * 2.0;
+  }
+  if ( uSheen.x > 0.0 ) {
+    float NoV = saturate( dot( geometryNormal, geometryViewDir ) );
+    float NoH = saturate( dot( geometryNormal, H ) );
+    vec3 sc = mix( material.diffuseColor * 3.0, vec3( 1.0 ), uSheen.z );
+    reflectedLight.directSpecular += directLight.color * nl * sc * uSheen.x * pCharlieD( uSheen.y, NoH ) * pNeubeltV( NoV, nl );
+  }
+}
+#undef RE_Direct
+#define RE_Direct RE_Direct_Player
+`;
+
+// after the map: triplanar albedo (tinted by the vertex colour), the printed emblem; the decal's eyes
+const PBR_FRAG_MAP = /* glsl */ `
+vec3 pN0 = normalize( vObjN );
+vec3 pP = vObjP / uTile;
+vec3 pW = pTriW( pN0 );
+float pMetal = step( 0.5, vMat.x );
+pThin = ( uKind > 0.5 && uKind < 1.5 ) ? vMat.y : 0.0;
+float pTex = uTexOn * ( 1.0 - pMetal );
+vec4 pOrm = pTri( uOrm, pP, pW );
+vec4 pAlbT = pTri( uAlb, pP, pW );
+#ifdef PLAYER_DECAL
+  vec4 pMk = texture2D( uMask, vMapUv );
+  vec4 pIr = texture2D( uIris, vMapUv - uEyeOff );
+  float pEo = pMk.g * uEyeOpen;
+  diffuseColor.rgb = mix( diffuseColor.rgb, pIr.rgb, pIr.a * pEo );
+  diffuseColor.rgb *= 1.0 - pMk.b * 0.6;
+  diffuseColor.rgb *= mix( vec3( 1.0 ), pAlbT.rgb / max( uAlbMean, vec3( 1e-3 ) ), pTex * uAlbAmt * 0.5 );
+#else
+  diffuseColor.rgb *= mix( vec3( 1.0 ), pAlbT.rgb / max( uAlbMean, vec3( 1e-3 ) ), pTex * uAlbAmt );
+#endif
+if ( uKind > 0.5 && uKind < 1.5 && uHead > 0.5 ) {
+  // a little warmth over the nose and the cheeks
+  float red = exp( -pow( length( ( vObjP.xy - vec2( 0.0, 0.118 ) ) / vec2( 0.016, 0.022 ) ), 2.0 ) )
+    + 0.6 * exp( -pow( length( ( vec2( abs( vObjP.x ), vObjP.y ) - vec2( 0.045, 0.118 ) ) / vec2( 0.02, 0.016 ) ), 2.0 ) );
+  diffuseColor.rgb *= mix( vec3( 1.0 ), vec3( 1.04, 0.9, 0.88 ), saturate( red ) * 0.6 );
+}
+if ( uKind > 1.5 && uKind < 2.5 ) {
+  // black hair: dark at the roots, a touch lighter and warmer toward the ends
+  diffuseColor.rgb *= mix( 0.6, 1.05, vTip );
+  pHairShift = ( dot( pAlbT.rgb / max( uAlbMean, vec3( 1e-3 ) ), vec3( 0.333 ) ) - 1.0 ) * 0.25 * uTexOn
+    + sin( vObjP.x * 310.0 + vObjP.z * 170.0 ) * 0.05;
+}
+if ( uEmbOn > 0.5 ) {
+  vec3 pEd = vObjP - uEmbPos;
+  vec2 pEuv = vec2( dot( pEd, uEmbU ), dot( pEd, cross( uEmbN, uEmbU ) ) ) / uEmbSize + 0.5;
+  vec4 pE = texture2D( uEmb, pEuv );
+  float pEm = pE.a * step( abs( dot( pEd, uEmbN ) ), 0.003 ) * step( 0.0, pEuv.x ) * step( pEuv.x, 1.0 ) * step( 0.0, pEuv.y ) * step( pEuv.y, 1.0 );
+  diffuseColor.rgb = mix( diffuseColor.rgb, pE.rgb, pEm );
+}
+`;
+
+const PBR_FRAG_ROUGH = /* glsl */ `
+roughnessFactor = mix( vMat.z, clamp( vMat.z * pOrm.g / max( uOrmMean, 0.05 ) * uRoughMul, 0.04, 1.0 ), pTex );
+#ifdef PLAYER_DECAL
+  // the face's own roughness: wet eyes, softer lips (the decal carries no per-vertex roughness)
+  roughnessFactor = pMk.r * mix( 1.0, pOrm.g / max( uOrmMean, 0.05 ), pTex * 0.5 );
+#endif
+if ( uKind > 0.5 && uKind < 1.5 && uHead > 0.5 ) {
+  // the T-zone is a little oilier: forehead, the bridge and tip of the nose, the chin
+  float tz = smoothstep( 0.05, 0.02, abs( vObjP.x ) ) * smoothstep( 0.17, 0.19, vObjP.y ) * smoothstep( 0.26, 0.22, vObjP.y )
+    + smoothstep( 0.013, 0.004, abs( vObjP.x ) ) * smoothstep( 0.1, 0.11, vObjP.y ) * smoothstep( 0.165, 0.15, vObjP.y )
+    + smoothstep( 0.018, 0.006, abs( vObjP.x ) ) * smoothstep( 0.045, 0.055, vObjP.y ) * smoothstep( 0.075, 0.065, vObjP.y );
+  roughnessFactor *= mix( 1.0, 0.68, saturate( tz ) );
+}
+roughnessFactor = mix( roughnessFactor, vMat.z, pMetal );
+`;
+
+const PBR_FRAG_METAL = /* glsl */ `
+metalnessFactor = max( mix( 0.0, pOrm.b, pTex ), pMetal );
+`;
+
+const PBR_FRAG_NORMAL = /* glsl */ `
+vec3 pNo = pTriN( pP, pN0, pW, uNrmAmt * pTex );
+float pWk = vMat.y * uWrinkle; // uWrinkle is 0 off cloth
+if ( pWk > 0.0 ) {
+  // soft folds round the limb (it hangs along -y in its own space), wavering round it
+  float pAng = atan( vObjP.x, vObjP.z );
+  float pPh = vObjP.y * 165.0 + sin( pAng * 3.0 + vObjP.y * 45.0 ) * 1.9 + sin( pAng * 7.0 ) * 0.6;
+  float pSl = cos( pPh ) * 0.55 * pWk;
+  pNo = normalize( pNo - vec3( 0.0, pSl, 0.0 ) + pN0 * 0.0 );
+}
+pNo = mix( pNo, pN0, pMetal );
+normal = normalize( normalMatrix * pNo );
+if ( uKind > 1.5 && uKind < 2.5 ) {
+  // strands run away from the whorl at the back of the crown, over and down the head
+  vec3 pD = vObjP - vec3( 0.0, 0.31, -0.035 );
+  vec3 pT = normalize( pD - pN0 * dot( pD, pN0 ) + vec3( 0.0, -1e-3, 0.0 ) );
+  pHairT = normalize( normalMatrix * pT );
+}
+`;
+
+// after the light loops: ambient occlusion from the ORM, light through thin skin and the hair's ends
+const PBR_FRAG_AO = /* glsl */ `
+float pAo = mix( 1.0, pOrm.r, pTex );
+reflectedLight.indirectDiffuse *= pAo;
+reflectedLight.indirectSpecular *= pAo * ( ( uKind > 1.5 && uKind < 2.5 ) ? 0.45 : 1.0 );
+#if ( NUM_DIR_LIGHTS > 0 )
+{
+  float pTr = ( uKind > 0.5 && uKind < 1.5 ) ? pThin : ( ( uKind > 1.5 && uKind < 2.5 ) ? vTip * 0.6 : 0.0 );
+  if ( pTr > 0.0 ) {
+    // only where the light comes from behind the thin part (its far side lit, this side turned away)
+    float pBack = pow( saturate( dot( geometryViewDir, - directionalLights[ 0 ].direction ) ), 3.0 ) * saturate( 0.3 - dot( geometryNormal, directionalLights[ 0 ].direction ) );
+    vec3 pTc = ( uKind < 1.5 ) ? vec3( 1.0, 0.32, 0.18 ) : vec3( 0.5, 0.36, 0.28 );
+    reflectedLight.directDiffuse += directionalLights[ 0 ].color * pBack * pTr * pTc * diffuseColor.rgb * 0.25;
+  }
+}
+#endif
+`;
+
+/** 1x1 placeholder textures (shared): the shader runs on flat colours until the real sets arrive. */
+let FLAT = null;
+function flatTextures() {
+  if (FLAT) return FLAT;
+  const px = (r, g, b, a) => {
+    const t = new THREE.DataTexture(new Uint8Array([r, g, b, a]), 1, 1);
+    t.needsUpdate = true;
+    return t;
+  };
+  FLAT = { alb: px(255, 255, 255, 255), nrm: px(128, 128, 255, 255), orm: px(255, 255, 0, 255), clear: px(0, 0, 0, 0) };
+  return FLAT;
+}
+
+/**
+ * The player's physically based material for one texture set (one shader program for all of them; the decal
+ * adds the eyes and the face's roughness map).
+ * @param {string} set key of SETS
+ * @param {object} [o]
+ * @param {boolean} [o.decal] the face decal (map + mask + iris textures, transparent)
+ * @param {object} [o.extra] more MeshStandardMaterial parameters
+ */
+function pbrMaterial(set, { decal = false, extra = {} } = {}) {
+  const S = SETS[set];
+  const F = flatTextures();
+  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: !decal, roughness: 1, metalness: 0, ...extra });
+  mat.name = `player-${set}${decal ? '-face' : ''}`;
+  mat.userData.keepMaterial = true;
+  const sheen = S.sheen || [0, 0.5, 0];
+  const u = {
+    uKind: { value: S.kind },
+    uTexOn: { value: 0 },
+    uAlb: { value: F.alb },
+    uNrm: { value: F.nrm },
+    uOrm: { value: F.orm },
+    uTile: { value: S.scale },
+    uAlbMean: { value: new THREE.Vector3(1, 1, 1) },
+    uAlbAmt: { value: S.alb },
+    uNrmAmt: { value: S.nrm },
+    uOrmMean: { value: 0.5 },
+    uRoughMul: { value: S.rough },
+    uSheen: { value: new THREE.Vector3(...sheen) },
+    uWrinkle: { value: S.kind === KIND.cloth ? 1 : 0 },
+    uHead: { value: 0 },
+    uSway: { value: new THREE.Vector3() },
+    uSwayMode: { value: 0 },
+    uBreath: { value: 0 },
+    uEmbOn: { value: 0 },
+    uEmb: { value: F.clear },
+    uEmbPos: { value: new THREE.Vector3() },
+    uEmbN: { value: new THREE.Vector3(1, 0, 0) },
+    uEmbU: { value: new THREE.Vector3(0, 0, -1) },
+    uEmbSize: { value: 0.044 },
+    uMask: { value: F.orm },
+    uIris: { value: F.clear },
+    uEyeOff: { value: new THREE.Vector2() },
+    uEyeOpen: { value: 1 },
+  };
+  mat.userData.u = u;
+  mat.userData.set = set;
+  if (decal) mat.defines = { PLAYER_DECAL: '' };
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, u);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\n${PBR_VERT_PARS}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${PBR_VERT_MAIN}`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\n${PBR_FRAG_PARS}`)
+      .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>\n${PBR_DIRECT}`)
+      .replace('#include <map_fragment>', `#include <map_fragment>\n${PBR_FRAG_MAP}`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${PBR_FRAG_ROUGH}`)
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${PBR_FRAG_METAL}`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${PBR_FRAG_NORMAL}`)
+      .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n${PBR_FRAG_AO}`)
+      .replace('#include <dithering_fragment>', '#include <dithering_fragment>\nif(any(isnan(gl_FragColor))||any(isinf(gl_FragColor))) gl_FragColor=vec4(0.0,0.0,0.0,1.0); gl_FragColor.rgb=clamp(gl_FragColor.rgb,0.0,48.0);');
+  };
+  mat.customProgramCacheKey = () => `player-pbr-1-${decal ? 'd' : 'm'}`;
+  return mat;
+}
+
+// ------------------------------------------------------------------ PBR texture sets
+/**
+ * Read public/textures/pbr/manifest.json into {set: {scale}}: accepts {sets: {...}}, a plain object keyed by set,
+ * or an array of {name|id|set, scale}.
+ */
+export function parseManifest(man) {
+  const out = {};
+  const raw = man && (man.sets || man.textures || man);
+  if (Array.isArray(raw)) {
+    for (const e of raw) {
+      const k = e && (e.name || e.id || e.set);
+      if (k) out[k] = e;
+    }
+  } else if (raw && typeof raw === 'object') {
+    for (const [k, e] of Object.entries(raw)) if (e && typeof e === 'object') out[k] = e;
+  }
+  for (const k of Object.keys(out)) {
+    const s = Number(out[k].scale ?? out[k].metresPerTile ?? out[k].tile);
+    out[k] = { ...out[k], scale: Number.isFinite(s) && s > 0 ? s : null };
+  }
+  return out;
+}
+
+/** Mean colour of an image (drawn small; linearised from sRGB unless `srgb` is false), to normalise a map. */
+function imageMean(img, srgb = true) {
+  try {
+    const cv = document.createElement('canvas');
+    cv.width = 8;
+    cv.height = 8;
+    const x = cv.getContext('2d', { willReadFrequently: true });
+    x.drawImage(img, 0, 0, 8, 8);
+    const d = x.getImageData(0, 0, 8, 8).data;
+    const acc = [0, 0, 0];
+    const lin = (v) => {
+      const c = v / 255;
+      if (!srgb) return c;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    };
+    for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) acc[k] += lin(d[i + k]);
+    return new THREE.Vector3(acc[0] / 64, acc[1] / 64, acc[2] / 64);
+  } catch (_) {
+    return new THREE.Vector3(0.5, 0.5, 0.5);
+  }
+}
+
+/**
+ * Load the PBR sets the materials use and hand them to the materials (no shader recompiles: the samplers swap).
+ * Missing files or a missing manifest leave those sets on flat colours, silently.
+ * @returns {Promise<string[]>} the sets that loaded
+ */
+async function loadSets(materials, { base, res, renderer, isDisposed, keep }) {
+  let man = {};
+  try {
+    const r = await fetch(`${base}/manifest.json`);
+    const type = r.headers.get('content-type') || '';
+    if (!r.ok || type.includes('text/html')) return [];
+    man = parseManifest(await r.json());
+  } catch (_) {
+    return [];
+  }
+  const want = [...new Set(materials.map((m) => m.userData.set))].filter((s) => man[s] || SETS[s]);
+  const maxAniso = renderer?.capabilities?.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 1;
+  const loader = new THREE.TextureLoader();
+  const done = [];
+  await Promise.all(
+    want.map(async (set) => {
+      if (!man[set]) return;
+      // the big, close-up surfaces get 1k on the high tier; the rest stay at 512
+      const r = res === '1k' && ['skin', 'canvas', 'denim'].includes(set) ? '1k' : '512';
+      const url = (n) => `${base}/${set}/${r}/${n}.webp`;
+      try {
+        const [alb, nrm, orm] = await Promise.all(['albedo', 'normal', 'orm'].map((n) => loader.loadAsync(url(n))));
+        if (isDisposed()) {
+          alb.dispose();
+          nrm.dispose();
+          orm.dispose();
+          return;
+        }
+        alb.colorSpace = THREE.SRGBColorSpace;
+        for (const t of [alb, nrm, orm]) {
+          t.wrapS = THREE.RepeatWrapping;
+          t.wrapT = THREE.RepeatWrapping;
+          t.anisotropy = Math.min(4, maxAniso);
+        }
+        const mean = imageMean(alb.image);
+        const ormMean = imageMean(orm.image, false).y;
+        const scale = man[set].scale || SETS[set].scale;
+        for (const m of materials) {
+          if (m.userData.set !== set) continue;
+          const u = m.userData.u;
+          u.uAlb.value = alb;
+          u.uNrm.value = nrm;
+          u.uOrm.value = orm;
+          u.uAlbMean.value.copy(mean);
+          u.uOrmMean.value = ormMean;
+          u.uTile.value = scale;
+          u.uTexOn.value = 1;
+        }
+        keep.push(alb, nrm, orm);
+        done.push(set);
+      } catch (_) {
+        /* this set stays flat */
+      }
+    }),
+  );
+  return done;
 }
 
 // ------------------------------------------------------------------ face decal
 // Face decal area in the head node's local space (metres; +y up from the neck joint, +z out of the face). From
-// sculta/player.sculta (head built with the chin at z 1.50, moved up 0.055, pivot at 1.505): eyes at y ≈ 0.150
-// (x ±0.031), brows ≈ 0.171, nose tip ≈ 0.112, mouth ≈ 0.084, chin ≈ 0.05.
+// sculta/player.sculta and scripts/blender/player.py: eyes at y ≈ 0.150 (x ±0.032), brows ≈ 0.170, nose tip
+// ≈ 0.112, mouth ≈ 0.085, chin ≈ 0.05.
 const FACE = { x0: -0.083, x1: 0.083, y0: 0.04, y1: 0.205 };
+/** The eyes (head space, metres): centre, corners and lids of his left eye (x > 0); the right one mirrors it. */
+const EYE = {
+  cx: 0.0318,
+  cy: 0.1496,
+  inner: [0.0172, 0.1489], // the inner corner a touch lower than the outer: a slight upward tilt
+  outer: [0.0462, 0.1504],
+  up: [[0.0222, 0.1546], [0.0385, 0.1553]], // hooded: a low, fairly flat upper lid over the top of the iris
+  low: [[0.0405, 0.1458], [0.0232, 0.1455]],
+  iris: 0.0055,
+  pupil: 0.0021,
+};
+/** Saccade range of the iris, in decal uv (it stays inside the eye opening). */
+const SACCADE = { x: 0.0065, y: 0.0028 };
 
 /**
- * Draw the owner's face, anime style, on a square canvas mapped onto FACE: calm, slightly hooded dark brown eyes
- * (a heavy, fairly flat upper lash line that sits over the top of the iris, a close lid crease with a soft lid
- * shadow, a small highlight), thick fairly straight dark brows, a broad soft nose (a bridge line, a tip shadow
- * and both nostrils), full closed lips with a subtle smirk (his left corner, canvas right, a touch higher), a
- * faint thin moustache and light chin stubble. `closed` draws the blink frame (heavy closed lids).
- * @param {boolean} closed
- * @param {number} [px=512] canvas size
- * @returns {HTMLCanvasElement}
+ * A deterministic random stream (the same face every load).
+ * @param {number} seed
  */
-export function drawFace(closed, px = 512) {
+function rng(seed) {
+  let s = seed;
+  return () => {
+    s = (s * 16807) % 2147483647;
+    return s / 2147483647;
+  };
+}
+
+/**
+ * Canvas helpers over FACE for a px-square canvas: X/Y map head-space metres to pixels, L a length; soft()
+ * fills a path blurred by `blur` metres (through an offset shadow, so it works where ctx.filter doesn't).
+ */
+function faceCanvas(px) {
   const canvas = document.createElement('canvas');
   canvas.width = px;
   canvas.height = px;
   const ctx = canvas.getContext('2d');
-  const PX = px / (FACE.x1 - FACE.x0); // canvas px per metre
+  const PX = px / (FACE.x1 - FACE.x0);
   const X = (m) => (m - FACE.x0) * PX;
   const Y = (m) => (FACE.y1 - m) * PX;
-  const L = (m) => m * PX; // a length
+  const L = (m) => m * PX;
+  const soft = (path, color, blur) => {
+    ctx.save();
+    ctx.shadowColor = color;
+    ctx.shadowBlur = Math.max(0.5, L(blur));
+    ctx.shadowOffsetX = px * 4;
+    ctx.translate(-px * 4, 0);
+    ctx.fillStyle = '#000';
+    ctx.beginPath();
+    path();
+    ctx.fill();
+    ctx.restore();
+  };
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  const INK = '#1b1216';
-  // a deterministic jitter for the stubble (the same face every load)
-  let seed = 7;
-  const rnd = () => {
-    seed = (seed * 16807) % 2147483647;
-    return seed / 2147483647;
-  };
+  return { canvas, ctx, X, Y, L, soft };
+}
 
-  // very light warmth on the cheeks
-  ctx.strokeStyle = 'rgba(200, 104, 96, 0.22)';
-  ctx.lineWidth = L(0.0007);
-  for (const s of [-1, 1]) {
-    for (let k = 0; k < 3; k++) {
-      const x = s * (0.042 + k * 0.0045);
+/** Trace one eye's opening (side +1 his left, -1 his right), optionally with the upper lid lowered by `drop` (0..1). */
+function eyePath(c, side, drop = 0) {
+  const { ctx, X, Y } = c;
+  const p = ([x, y]) => [X(side * x), Y(y)];
+  const lid = (y, y0) => y + (y0 - y) * drop;
+  const mid = (EYE.low[0][1] + EYE.low[1][1]) / 2 + 0.0012;
+  ctx.moveTo(...p(EYE.inner));
+  ctx.bezierCurveTo(...p([EYE.up[0][0], lid(EYE.up[0][1], mid)]), ...p([EYE.up[1][0], lid(EYE.up[1][1], mid)]), ...p(EYE.outer));
+  ctx.bezierCurveTo(...p(EYE.low[0]), ...p(EYE.low[1]), ...p(EYE.inner));
+  ctx.closePath();
+}
+
+/** The upper lid's line (a polyline of n points along the bezier), for lashes. */
+function lidPoints(side, drop, n, lower = false) {
+  const mid = (EYE.low[0][1] + EYE.low[1][1]) / 2 + 0.0012;
+  const a = lower ? EYE.outer : EYE.inner;
+  const b = lower ? EYE.low[0] : [EYE.up[0][0], EYE.up[0][1] + (mid - EYE.up[0][1]) * drop];
+  const cc = lower ? EYE.low[1] : [EYE.up[1][0], EYE.up[1][1] + (mid - EYE.up[1][1]) * drop];
+  const d = lower ? EYE.inner : EYE.outer;
+  const out = [];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    const u = 1 - t;
+    const x = u * u * u * a[0] + 3 * u * u * t * b[0] + 3 * u * t * t * cc[0] + t * t * t * d[0];
+    const y = u * u * u * a[1] + 3 * u * u * t * b[1] + 3 * u * t * t * cc[1] + t * t * t * d[1];
+    out.push([side * x, y]);
+  }
+  return out;
+}
+
+/** Paint the irises (both eyes, at their centres): a radial brown iris, a dark limbal ring, the pupil, a catchlight. */
+function paintIrises(c, clipDrop = null) {
+  const { ctx, X, Y, L } = c;
+  const r = rng(11);
+  for (const side of [-1, 1]) {
+    ctx.save();
+    if (clipDrop !== null) {
       ctx.beginPath();
-      ctx.moveTo(X(x - s * 0.0012), Y(0.1265));
-      ctx.lineTo(X(x + s * 0.0016), Y(0.1315));
+      eyePath(c, side, clipDrop);
+      ctx.clip();
+    }
+    const cx = X(side * EYE.cx);
+    const cy = Y(EYE.cy - 0.0004);
+    const R = L(EYE.iris);
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, R);
+    g.addColorStop(0, '#1e130d');
+    g.addColorStop(0.35, '#362217');
+    g.addColorStop(0.7, '#45291a');
+    g.addColorStop(0.9, '#2a1a11');
+    g.addColorStop(1, '#120b08');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(cx, cy, R, 0, Math.PI * 2);
+    ctx.fill();
+    // radial fibres, lighter and darker
+    ctx.lineWidth = Math.max(0.6, L(0.00018));
+    for (let k = 0; k < 110; k++) {
+      const a = (k / 110) * Math.PI * 2 + r() * 0.05;
+      const r0 = R * (0.38 + r() * 0.1);
+      const r1 = R * (0.75 + r() * 0.2);
+      ctx.strokeStyle = k % 2 ? `rgba(110, 72, 44, ${0.2 + r() * 0.18})` : `rgba(24, 14, 10, ${0.2 + r() * 0.2})`;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+      ctx.lineTo(cx + Math.cos(a + 0.04) * r1, cy + Math.sin(a + 0.04) * r1);
+      ctx.stroke();
+    }
+    // a warm collarette round the pupil
+    ctx.strokeStyle = 'rgba(150, 100, 60, 0.35)';
+    ctx.lineWidth = Math.max(0.6, L(0.0003));
+    ctx.beginPath();
+    ctx.arc(cx, cy, R * 0.45, 0, Math.PI * 2);
+    ctx.stroke();
+    // limbal ring
+    ctx.strokeStyle = 'rgba(14, 8, 6, 0.8)';
+    ctx.lineWidth = L(0.0005);
+    ctx.beginPath();
+    ctx.arc(cx, cy, R - L(0.00025), 0, Math.PI * 2);
+    ctx.stroke();
+    // pupil
+    const pg = ctx.createRadialGradient(cx, cy, 0, cx, cy, L(EYE.pupil));
+    pg.addColorStop(0, '#060404');
+    pg.addColorStop(0.85, '#0a0706');
+    pg.addColorStop(1, 'rgba(10, 7, 6, 0)');
+    ctx.fillStyle = pg;
+    ctx.beginPath();
+    ctx.arc(cx, cy, L(EYE.pupil), 0, Math.PI * 2);
+    ctx.fill();
+    // the catchlight (the sky, up and to the side) and a faint lower reflection
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+    ctx.beginPath();
+    ctx.ellipse(cx - L(0.0017), cy - L(0.0016), L(0.00085), L(0.0007), -0.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255, 240, 225, 0.25)';
+    ctx.beginPath();
+    ctx.ellipse(cx + L(0.0022), cy + L(0.0024), L(0.0012), L(0.0005), 0.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+/**
+ * Draw the owner's face, realistic, on a square canvas mapped onto FACE (transparent where the modelled skin
+ * shows): calm, slightly hooded dark brown eyes (a shaded sclera; the irises are a separate layer, drawIris(),
+ * so they can move), lids with soft lashes, thick fairly straight brows in hair strokes, soft nose shading and
+ * nostrils, full closed lips in a muted rose-brown with a soft highlight, the light moustache and goatee as
+ * stubble. `state` 'half' draws the lids half closed (with the irises), 'shut' closed.
+ * @param {'open' | 'half' | 'shut' | boolean} [state='open'] (true = 'shut', for older callers)
+ * @param {number} [px=512] canvas size
+ * @returns {HTMLCanvasElement}
+ */
+export function drawFace(state = 'open', px = 512) {
+  const st = state === true ? 'shut' : state === false ? 'open' : state;
+  const c = faceCanvas(px);
+  const { ctx, X, Y, L, soft } = c;
+  const r = rng(7);
+
+  // ---- around the eyes: a soft shadow in the hood of the upper lid, a faint tear trough
+  for (const side of [-1, 1]) {
+    const sx = (m) => X(side * m);
+    soft(
+      () => {
+        ctx.moveTo(sx(0.0165), Y(0.1495));
+        ctx.bezierCurveTo(sx(0.022), Y(0.1565), sx(0.039), Y(0.1575), sx(0.0475), Y(0.1508));
+        ctx.bezierCurveTo(sx(0.039), Y(0.1548), sx(0.022), Y(0.1542), sx(0.0165), Y(0.1495));
+      },
+      'rgba(92, 52, 44, 0.42)',
+      0.0012,
+    );
+    soft(
+      () => {
+        ctx.ellipse(sx(0.033), Y(0.1432), L(0.012), L(0.0022), side * -0.08, 0, Math.PI * 2);
+      },
+      'rgba(96, 60, 70, 0.14)',
+      0.0018,
+    );
+  }
+
+  // ---- eyes
+  for (const side of [-1, 1]) {
+    const drop = st === 'shut' ? 1 : st === 'half' ? 0.62 : 0;
+    if (st !== 'shut') {
+      ctx.save();
+      ctx.beginPath();
+      eyePath(c, side, drop);
+      ctx.clip();
+      // the sclera: off-white, shaded toward the corners (the eyeball's curve), pink at the inner corner
+      const cx = X(side * EYE.cx);
+      const cy = Y(EYE.cy);
+      const g = ctx.createRadialGradient(cx, cy, L(0.002), cx, cy, L(0.016));
+      g.addColorStop(0, '#d3c7bd');
+      g.addColorStop(0.55, '#c0b1a6');
+      g.addColorStop(1, '#9c877d');
+      ctx.fillStyle = g;
+      ctx.fillRect(X(-0.06), Y(0.16), L(0.12), L(0.02));
+      soft(() => ctx.ellipse(X(side * 0.0185), Y(0.1491), L(0.0016), L(0.0016), 0, 0, Math.PI * 2), 'rgba(196, 116, 112, 0.75)', 0.0008);
+      // faint vessels toward the corners
+      ctx.strokeStyle = 'rgba(170, 90, 90, 0.18)';
+      ctx.lineWidth = Math.max(0.5, L(0.00012));
+      for (let k = 0; k < 6; k++) {
+        const x0 = side * (k < 3 ? 0.019 + r() * 0.004 : 0.042 + r() * 0.003);
+        ctx.beginPath();
+        ctx.moveTo(X(x0), Y(0.1492 + (r() - 0.5) * 0.002));
+        ctx.quadraticCurveTo(X(x0 + side * (k < 3 ? 0.003 : -0.003)), Y(0.1495 + (r() - 0.5) * 0.003), X(x0 + side * (k < 3 ? 0.005 : -0.005)), Y(0.1494 + (r() - 0.5) * 0.002));
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    if (st === 'half') {
+      paintIrises(c, drop);
+      // the lid's shadow on the eye
+      ctx.save();
+      ctx.beginPath();
+      eyePath(c, side, drop);
+      ctx.clip();
+      const lg = ctx.createLinearGradient(0, Y(0.1512), 0, Y(0.1478));
+      lg.addColorStop(0, 'rgba(40, 20, 18, 0.55)');
+      lg.addColorStop(1, 'rgba(40, 20, 18, 0)');
+      ctx.fillStyle = lg;
+      ctx.fillRect(X(-0.06), Y(0.16), L(0.12), L(0.02));
+      ctx.restore();
+    }
+    // the upper lash line and lashes
+    const pts = lidPoints(side, drop, 24);
+    ctx.strokeStyle = 'rgba(20, 12, 12, 0.92)';
+    for (let i = 0; i < pts.length - 1; i++) {
+      const t = i / (pts.length - 1);
+      ctx.lineWidth = L(0.00035 + 0.00055 * Math.sin(Math.PI * Math.min(1, t * 1.2)) + 0.0003 * t);
+      ctx.beginPath();
+      ctx.moveTo(X(pts[i][0]), Y(pts[i][1]));
+      ctx.lineTo(X(pts[i + 1][0]), Y(pts[i + 1][1]));
+      ctx.stroke();
+    }
+    ctx.lineWidth = Math.max(0.6, L(0.00016));
+    for (let k = 0; k < 46; k++) {
+      const t = 0.08 + 0.92 * (k / 45);
+      const i = Math.min(pts.length - 2, Math.floor(t * (pts.length - 1)));
+      const [x, y] = pts[i];
+      const len = (st === 'shut' ? 0.0016 : 0.0012) + 0.0011 * t + r() * 0.0004;
+      // lashes point out and (seen from the front, from under the hood) a little down past the lid, more at the outer corner
+      const ax = side * (0.25 + 0.6 * t);
+      const ay = st === 'shut' ? -0.9 : -0.35 + 0.15 * t;
+      ctx.strokeStyle = `rgba(18, 10, 10, ${0.55 + r() * 0.35})`;
+      ctx.beginPath();
+      ctx.moveTo(X(x), Y(y));
+      ctx.quadraticCurveTo(X(x + ax * len * 0.5), Y(y + ay * len * 0.2), X(x + ax * len), Y(y + ay * len));
+      ctx.stroke();
+    }
+    if (st !== 'shut') {
+      // the lower lid: a soft line and a few fine lashes
+      const lo = lidPoints(side, 0, 16, true);
+      ctx.strokeStyle = 'rgba(70, 40, 38, 0.45)';
+      ctx.lineWidth = L(0.00028);
+      ctx.beginPath();
+      lo.forEach(([x, y], i) => (i ? ctx.lineTo(X(x), Y(y - 0.0002)) : ctx.moveTo(X(x), Y(y - 0.0002))));
+      ctx.stroke();
+      ctx.lineWidth = Math.max(0.5, L(0.00012));
+      for (let k = 2; k < 14; k++) {
+        const [x, y] = lo[k];
+        ctx.strokeStyle = `rgba(30, 18, 16, ${0.25 + r() * 0.2})`;
+        ctx.beginPath();
+        ctx.moveTo(X(x), Y(y - 0.0003));
+        ctx.lineTo(X(x + side * 0.0003 * (1 - k / 16)), Y(y - 0.0009 - r() * 0.0003));
+        ctx.stroke();
+      }
+    } else {
+      // closed: the lid's skin over the eye, a slightly rosier, a soft crease above the lash line
+      soft(() => eyePath(c, side, 0), 'rgba(170, 104, 90, 0.3)', 0.0009);
+    }
+  }
+
+  // ---- brows: hair strokes over a faint base; thick, fairly straight, the outer third easing down
+  for (const side of [-1, 1]) {
+    const br = (u, v) => {
+      // u along the brow (0 inner .. 1 outer), v across (0 lower edge .. 1 upper edge)
+      const x = 0.0098 + u * 0.0452;
+      const lo = 0.1646 + 0.0022 * Math.sin(Math.PI * Math.min(1, u * 1.2)) - 0.0018 * u * u;
+      const th = (0.0076 - 0.0054 * u ** 1.5) * (1 - 0.3 * (1 - u) ** 8);
+      return [side * x, lo + v * th];
+    };
+    soft(
+      () => {
+        for (let i = 0; i <= 20; i++) {
+          const [x, y] = br(i / 20, 0.1);
+          i ? ctx.lineTo(X(x), Y(y)) : ctx.moveTo(X(x), Y(y));
+        }
+        for (let i = 20; i >= 0; i--) {
+          const [x, y] = br(i / 20, 0.9);
+          ctx.lineTo(X(x), Y(y));
+        }
+        ctx.closePath();
+      },
+      'rgba(28, 20, 19, 0.5)',
+      0.0008,
+    );
+    ctx.lineWidth = Math.max(0.6, L(0.0002));
+    for (let k = 0; k < 340; k++) {
+      const u = r() ** 0.9;
+      const v = r();
+      const [x, y] = br(u, v);
+      // inner hairs stand up, the rest lie outward; the lower ones rise a little, the upper ones fall
+      const ang = (1 - u) ** 2 * 1.25 + 0.18 + (0.5 - v) * 0.5 - u * 0.2;
+      const len = 0.0028 + r() * 0.0022;
+      const dx = side * Math.cos(ang) * len;
+      const dy = Math.sin(ang) * len;
+      const sh = 14 + Math.floor(r() * 14);
+      ctx.strokeStyle = `rgba(${sh}, ${sh - 4}, ${sh - 5}, ${0.55 + r() * 0.4})`;
+      ctx.beginPath();
+      ctx.moveTo(X(x), Y(y));
+      ctx.quadraticCurveTo(X(x + dx * 0.6), Y(y + dy * 0.7), X(x + dx), Y(y + dy * 0.8));
       ctx.stroke();
     }
   }
 
-  // eyes; side -1 = the eye on the canvas' left (his right eye), +1 = his left eye; the outer corner points to `side`
-  const W = L(0.0385);
-  const H = L(0.0205);
-  const eye = (side) => {
-    const cx = X(side * 0.0315);
-    const cy = Y(0.1495);
-    const p = (dx, dy) => [cx + side * dx * W, cy + dy * H];
-    const inner = p(-0.5, 0.1);
-    const outer = p(0.52, 0.02);
-    // hooded upper lid: a low, nearly flat line from the inner corner that droops a little to the outer corner
-    const upper = (c) => {
-      c.moveTo(...inner);
-      c.bezierCurveTo(...p(-0.3, -0.42), ...p(0.22, -0.46), ...outer);
-    };
-    const lower = (c) => c.bezierCurveTo(...p(0.34, 0.44), ...p(-0.2, 0.5), ...inner);
-    // the lid crease close over the lash line and a soft shadow on the hooded lid between them
-    ctx.fillStyle = 'rgba(150, 86, 78, 0.22)';
+  // ---- nose: the alar creases and the nostrils (the geometry's own shading does the rest)
+  for (const side of [-1, 1]) {
+    soft(
+      () => {
+        ctx.moveTo(X(side * 0.0178), Y(0.1175));
+        ctx.quadraticCurveTo(X(side * 0.0222), Y(0.1105), X(side * 0.0172), Y(0.1035));
+        ctx.quadraticCurveTo(X(side * 0.0198), Y(0.1105), X(side * 0.0178), Y(0.1175));
+      },
+      'rgba(110, 58, 50, 0.42)',
+      0.0008,
+    );
+    soft(() => ctx.ellipse(X(side * 0.0074), Y(0.1043), L(0.0028), L(0.0011), side * 0.3, 0, Math.PI * 2), 'rgba(52, 26, 24, 0.55)', 0.0006);
+  }
+  soft(() => ctx.ellipse(X(0), Y(0.1022), L(0.0095), L(0.0016), 0, 0, Math.PI * 2), 'rgba(110, 60, 52, 0.22)', 0.0012);
+
+  // ---- mouth: full closed lips, the upper a little darker (it faces down), the lower fuller with a highlight
+  const mY = 0.0848;
+  const cornerX = 0.0228;
+  const upper = () => {
+    ctx.moveTo(X(-cornerX), Y(mY + 0.0002));
+    ctx.bezierCurveTo(X(-0.016), Y(0.0876), X(-0.0098), Y(0.0918), X(-0.0054), Y(0.092));
+    ctx.quadraticCurveTo(X(-0.0018), Y(0.092), X(0), Y(0.0906));
+    ctx.quadraticCurveTo(X(0.0018), Y(0.092), X(0.0054), Y(0.092));
+    ctx.bezierCurveTo(X(0.0098), Y(0.0918), X(0.016), Y(0.0876), X(cornerX), Y(mY + 0.0002));
+    ctx.bezierCurveTo(X(0.012), Y(0.0846), X(-0.012), Y(0.0846), X(-cornerX), Y(mY + 0.0002));
+  };
+  const lower = () => {
+    ctx.moveTo(X(-cornerX + 0.001), Y(mY - 0.0002));
+    ctx.bezierCurveTo(X(-0.016), Y(0.0792), X(-0.008), Y(0.0758), X(0), Y(0.0757));
+    ctx.bezierCurveTo(X(0.008), Y(0.0758), X(0.016), Y(0.0792), X(cornerX - 0.001), Y(mY - 0.0002));
+    ctx.bezierCurveTo(X(0.012), Y(0.0842), X(-0.012), Y(0.0842), X(-cornerX + 0.001), Y(mY - 0.0002));
+  };
+  soft(upper, 'rgba(126, 74, 72, 0.72)', 0.0006);
+  soft(lower, 'rgba(150, 94, 88, 0.62)', 0.0007);
+  // fine vertical lip lines
+  ctx.lineWidth = Math.max(0.5, L(0.00012));
+  for (let k = 0; k < 36; k++) {
+    const x = (r() - 0.5) * 0.03;
+    const lo = k % 2 === 0;
+    ctx.strokeStyle = `rgba(110, 56, 52, ${0.12 + r() * 0.1})`;
     ctx.beginPath();
-    ctx.moveTo(...p(-0.48, 0.02));
-    ctx.bezierCurveTo(...p(-0.3, -0.78), ...p(0.28, -0.82), ...p(0.58, -0.08));
-    ctx.bezierCurveTo(...p(0.22, -0.5), ...p(-0.3, -0.46), ...p(-0.48, 0.02));
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(78, 44, 44, 0.75)';
-    ctx.lineWidth = L(0.0007);
-    ctx.beginPath();
-    ctx.moveTo(...p(-0.34, -0.5));
-    ctx.bezierCurveTo(...p(-0.12, -0.8), ...p(0.3, -0.82), ...p(0.56, -0.18));
+    ctx.moveTo(X(x), Y(lo ? mY - 0.0008 : mY + 0.0008));
+    ctx.lineTo(X(x * 1.04), Y(lo ? mY - 0.0035 - r() * 0.002 : mY + 0.0025 + r() * 0.0015));
     ctx.stroke();
-    if (closed) {
-      // closed: a heavy lid line that sags gently, with the lashes at the outer corner
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = L(0.0019);
-      ctx.beginPath();
-      ctx.moveTo(...p(-0.5, 0.06));
-      ctx.bezierCurveTo(...p(-0.2, 0.3), ...p(0.25, 0.3), ...p(0.54, 0.08));
-      ctx.stroke();
-      ctx.lineWidth = L(0.0011);
-      ctx.beginPath();
-      ctx.moveTo(...p(0.5, 0.1));
-      ctx.lineTo(...p(0.64, 0.02));
-      ctx.stroke();
-      return;
-    }
-    // the white of the eye, then the iris clipped to it
+  }
+  soft(() => ctx.ellipse(X(0.0015), Y(0.0797), L(0.0068), L(0.0017), 0, 0, Math.PI * 2), 'rgba(255, 228, 218, 0.22)', 0.0012);
+  // the mouth line, darkest at the corners
+  ctx.strokeStyle = 'rgba(72, 34, 34, 0.85)';
+  ctx.lineWidth = L(0.00045);
+  ctx.beginPath();
+  ctx.moveTo(X(-cornerX), Y(mY));
+  ctx.bezierCurveTo(X(-0.012), Y(mY - 0.0009), X(0.012), Y(mY - 0.0009), X(cornerX), Y(mY));
+  ctx.stroke();
+  for (const side of [-1, 1]) soft(() => ctx.ellipse(X(side * cornerX), Y(mY), L(0.0014), L(0.0012), 0, 0, Math.PI * 2), 'rgba(70, 36, 34, 0.45)', 0.0008);
+  // the shadow under the lower lip
+  soft(() => ctx.ellipse(X(0), Y(0.0728), L(0.011), L(0.0016), 0, 0, Math.PI * 2), 'rgba(90, 52, 46, 0.2)', 0.0014);
+
+  // ---- stubble: a light moustache over the upper lip and a soft goatee on the chin, with a faint shadow
+  soft(() => ctx.ellipse(X(0), Y(0.0955), L(0.019), L(0.0042), 0, 0, Math.PI * 2), 'rgba(58, 56, 66, 0.1)', 0.003);
+  soft(() => ctx.ellipse(X(0), Y(0.063), L(0.0145), L(0.011), 0, 0, Math.PI * 2), 'rgba(54, 52, 62, 0.13)', 0.004);
+  const hair = (x, y, len, ang, a) => {
+    ctx.strokeStyle = `rgba(24, 20, 22, ${a})`;
+    ctx.beginPath();
+    ctx.moveTo(X(x), Y(y));
+    ctx.lineTo(X(x + Math.cos(ang) * len), Y(y + Math.sin(ang) * len));
+    ctx.stroke();
+  };
+  ctx.lineWidth = Math.max(0.5, L(0.00013));
+  for (let k = 0; k < 320; k++) {
+    // the moustache: denser near the lip and toward the corners, thin in the philtrum
+    const x = (r() * 2 - 1) * 0.0215;
+    const y = 0.0912 + r() ** 1.6 * 0.0085 - Math.abs(x) * 0.08;
+    const dens = 0.35 + 0.65 * Math.min(1, Math.abs(x) / 0.008);
+    if (r() > dens) continue;
+    hair(x, y, 0.0004 + r() * 0.0004, -Math.PI / 2 + Math.sign(x) * (0.5 + r() * 0.4), 0.15 + r() * 0.25);
+  }
+  for (let k = 0; k < 480; k++) {
+    // the goatee: the chin and a small patch under the lower lip
+    const a = r() * Math.PI * 2;
+    const rr = Math.sqrt(r());
+    const patch = k < 110;
+    const x = Math.cos(a) * rr * (patch ? 0.0045 : 0.0135);
+    const y = (patch ? 0.0722 : 0.0618) + Math.sin(a) * rr * (patch ? 0.0022 : 0.0095);
+    hair(x, y, 0.0003 + r() * 0.0004, -Math.PI / 2 + x * 30 + (r() - 0.5) * 0.6, 0.14 + r() * 0.26 * (1 - rr * 0.6));
+  }
+  return c.canvas;
+}
+
+/** The irises alone (transparent elsewhere), mapped as drawFace(): the decal's shader moves them (saccades). */
+export function drawIris(px = 512) {
+  const c = faceCanvas(px);
+  paintIrises(c);
+  return c.canvas;
+}
+
+/**
+ * The face's mask (opaque): R roughness (wet eyes, lips, brows, skin), G the eye openings (where the irises
+ * show), B the upper lids' shadow on the eyes.
+ */
+export function drawFaceMask(px = 512) {
+  const c = faceCanvas(px);
+  const { ctx, X, Y, L, soft } = c;
+  ctx.fillStyle = 'rgb(128, 0, 0)';
+  ctx.fillRect(0, 0, px, px);
+  ctx.globalCompositeOperation = 'lighter';
+  for (const side of [-1, 1]) {
+    ctx.fillStyle = 'rgb(0, 255, 0)';
+    ctx.beginPath();
+    eyePath(c, side, 0);
+    ctx.fill();
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  for (const side of [-1, 1]) {
     ctx.save();
     ctx.beginPath();
-    upper(ctx);
-    lower(ctx);
-    ctx.closePath();
-    ctx.fillStyle = '#f7f0ea';
-    ctx.fill();
+    eyePath(c, side, 0);
     ctx.clip();
-    // the lid's shadow on the white and the top of the iris
-    const ix = cx + side * 0.04 * W;
-    const iy = cy + 0.14 * H;
-    const irx = L(0.0088);
-    const iry = L(0.0104);
-    const ig = ctx.createLinearGradient(0, iy - iry, 0, iy + iry);
-    ig.addColorStop(0, '#120a07');
-    ig.addColorStop(0.5, '#2a1810');
-    ig.addColorStop(0.85, '#53321f');
-    ig.addColorStop(1, '#6a4128');
-    ctx.fillStyle = ig;
-    ctx.beginPath();
-    ctx.ellipse(ix, iy, irx, iry, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#0e0705';
-    ctx.lineWidth = L(0.0007);
-    ctx.stroke();
-    ctx.fillStyle = '#080404';
-    ctx.beginPath();
-    ctx.ellipse(ix, iy - iry * 0.04, irx * 0.44, iry * 0.46, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(90, 50, 60, 0.42)';
-    ctx.fillRect(cx - W, cy - H, W * 2, H * 0.78);
-    // a small highlight under the lid and a faint warm glint low in the iris
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.ellipse(ix - side * irx * 0.34, iy - iry * 0.18, L(0.0021), L(0.0024), -0.4 * side, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(232, 170, 110, 0.45)';
-    ctx.lineWidth = L(0.0007);
-    ctx.beginPath();
-    ctx.arc(ix, iy, iry * 0.72, Math.PI * 0.28, Math.PI * 0.72);
-    ctx.stroke();
+    // wet (R 0.1) with the lid's shadow (B) fading down from the upper lid
+    const g = ctx.createLinearGradient(0, Y(0.1545), 0, Y(0.1478));
+    g.addColorStop(0, 'rgb(26, 255, 200)');
+    g.addColorStop(0.55, 'rgb(26, 255, 60)');
+    g.addColorStop(1, 'rgb(26, 255, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(X(-0.06), Y(0.16), L(0.12), L(0.02));
     ctx.restore();
-    // heavy upper lash line along the hooded lid, thickest toward the outer corner, a short soft flick
-    ctx.fillStyle = INK;
-    ctx.beginPath();
-    ctx.moveTo(...p(-0.52, 0.12));
-    ctx.bezierCurveTo(...p(-0.3, -0.5), ...p(0.22, -0.56), ...p(0.56, 0.0));
-    ctx.lineTo(...p(0.66, -0.06));
-    ctx.lineTo(...p(0.58, 0.12));
-    ctx.bezierCurveTo(...p(0.22, -0.3), ...p(-0.28, -0.3), ...p(-0.52, 0.12));
-    ctx.closePath();
-    ctx.fill();
-    // a soft lower lid line
-    ctx.strokeStyle = 'rgba(60, 34, 34, 0.7)';
-    ctx.lineWidth = L(0.0007);
-    ctx.beginPath();
-    ctx.moveTo(...p(0.5, 0.12));
-    ctx.bezierCurveTo(...p(0.36, 0.44), ...p(0.0, 0.52), ...p(-0.3, 0.42));
-    ctx.stroke();
-  };
-  eye(-1);
-  eye(1);
-
-  // brows: thick and fairly straight, low over the eyes, the inner ends a little feathered, the outer ends
-  // easing down; his left one a touch higher (the smirk side)
-  for (const side of [-1, 1]) {
-    const lift = side > 0 ? 0.0008 : 0;
-    const bx = (m) => X(side * m);
-    ctx.fillStyle = '#17100f';
-    ctx.beginPath();
-    ctx.moveTo(bx(0.0095), Y(0.1655 + lift));
-    ctx.quadraticCurveTo(bx(0.0092), Y(0.1715 + lift), bx(0.016), Y(0.1728 + lift));
-    ctx.quadraticCurveTo(bx(0.036), Y(0.1752 + lift), bx(0.0525), Y(0.1688 + lift));
-    ctx.quadraticCurveTo(bx(0.040), Y(0.1694 + lift), bx(0.020), Y(0.1668 + lift));
-    ctx.quadraticCurveTo(bx(0.013), Y(0.1658 + lift), bx(0.0095), Y(0.1655 + lift));
-    ctx.closePath();
-    ctx.fill();
-    // a few hairs at the inner end
-    ctx.strokeStyle = 'rgba(23, 16, 15, 0.7)';
-    ctx.lineWidth = L(0.0006);
-    for (let k = 0; k < 3; k++) {
-      const x = 0.0085 + k * 0.0022;
-      ctx.beginPath();
-      ctx.moveTo(bx(x), Y(0.1652 + lift));
-      ctx.lineTo(bx(x + 0.0012), Y(0.1712 + lift + k * 0.0004));
-      ctx.stroke();
-    }
   }
-
-  // nose: a soft bridge line on the shadow side, a shadow under the broad tip and both nostrils
-  ctx.strokeStyle = 'rgba(120, 62, 58, 0.55)';
-  ctx.lineWidth = L(0.0007);
-  ctx.beginPath();
-  ctx.moveTo(X(-0.0045), Y(0.136));
-  ctx.quadraticCurveTo(X(-0.0068), Y(0.122), X(-0.0062), Y(0.1135));
-  ctx.stroke();
-  ctx.fillStyle = 'rgba(150, 78, 70, 0.28)';
-  ctx.beginPath();
-  ctx.ellipse(X(0.0), Y(0.1048), L(0.0085), L(0.0018), 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(96, 46, 44, 0.85)';
-  ctx.lineWidth = L(0.0008);
-  for (const s of [-1, 1]) {
-    ctx.beginPath();
-    ctx.moveTo(X(s * 0.0108), Y(0.1095));
-    ctx.quadraticCurveTo(X(s * 0.0098), Y(0.1052), X(s * 0.0046), Y(0.1056));
-    ctx.stroke();
-  }
-
-  // a faint thin moustache over the upper lip
-  ctx.strokeStyle = 'rgba(52, 34, 32, 0.24)';
-  ctx.lineWidth = L(0.0006);
-  for (let k = 0; k < 26; k++) {
-    const t = k / 25;
-    const x = -0.0195 + t * 0.039;
-    const y = 0.0935 + 0.0028 * Math.sin(t * Math.PI) + (rnd() - 0.5) * 0.0012;
-    ctx.beginPath();
-    ctx.moveTo(X(x), Y(y + 0.0018));
-    ctx.lineTo(X(x + Math.sign(x) * 0.0012), Y(y - 0.0006));
-    ctx.stroke();
-  }
-  // light stubble on the chin (a soft goatee shadow) and a little under the lower lip
-  const gt = ctx.createRadialGradient(X(0), Y(0.064), 0, X(0), Y(0.064), L(0.014));
-  gt.addColorStop(0, 'rgba(60, 38, 36, 0.1)');
-  gt.addColorStop(0.7, 'rgba(60, 38, 36, 0.06)');
-  gt.addColorStop(1, 'rgba(60, 38, 36, 0)');
-  ctx.fillStyle = gt;
-  ctx.beginPath();
-  ctx.ellipse(X(0), Y(0.0645), L(0.0145), L(0.0115), 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = 'rgba(52, 34, 32, 0.13)';
-  for (let k = 0; k < 70; k++) {
-    const a = rnd() * Math.PI * 2;
-    const r = Math.sqrt(rnd());
-    ctx.fillRect(X(Math.cos(a) * r * 0.012), Y(0.064 + Math.sin(a) * r * 0.0085), L(0.0005), L(0.0009));
-  }
-  for (let k = 0; k < 14; k++) ctx.fillRect(X((rnd() - 0.5) * 0.007), Y(0.0695 + rnd() * 0.003), L(0.0005), L(0.0009));
-
-  // full closed lips: the lower lip a soft rosy-brown shape with a shadow under it, the upper lip a thinner tint
-  // over the lip line; the mouth line sits level with his left corner (canvas right) a touch higher: a smirk
-  const mL = [X(-0.0215), Y(0.0868)];
-  const mR = [X(0.0225), Y(0.0886)];
-  ctx.fillStyle = 'rgba(176, 92, 86, 0.44)';
-  ctx.beginPath();
-  ctx.moveTo(X(-0.0195), Y(0.0866));
-  ctx.bezierCurveTo(X(-0.012), Y(0.0762), X(0.012), Y(0.0762), X(0.0205), Y(0.0880));
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = 'rgba(160, 84, 80, 0.34)';
-  ctx.beginPath();
-  ctx.moveTo(X(-0.0205), Y(0.0868));
-  ctx.bezierCurveTo(X(-0.012), Y(0.0912), X(-0.005), Y(0.0922), X(0.0), Y(0.0906));
-  ctx.bezierCurveTo(X(0.005), Y(0.0924), X(0.013), Y(0.0916), X(0.0215), Y(0.0884));
-  ctx.closePath();
-  ctx.fill();
-  // the mouth line
-  ctx.strokeStyle = 'rgba(70, 30, 32, 0.95)';
-  ctx.lineWidth = L(0.0009);
-  ctx.beginPath();
-  ctx.moveTo(...mL);
-  ctx.bezierCurveTo(X(-0.009), Y(0.0856), X(0.008), Y(0.0866), ...mR);
-  ctx.stroke();
-  // the shadow under the lower lip and a small highlight on it
-  ctx.strokeStyle = 'rgba(110, 56, 52, 0.55)';
-  ctx.lineWidth = L(0.0008);
-  ctx.beginPath();
-  ctx.moveTo(X(-0.0095), Y(0.0754));
-  ctx.quadraticCurveTo(X(0.0), Y(0.0738), X(0.0095), Y(0.0754));
-  ctx.stroke();
-  ctx.strokeStyle = 'rgba(255, 226, 214, 0.45)';
-  ctx.lineWidth = L(0.0007);
-  ctx.beginPath();
-  ctx.moveTo(X(-0.005), Y(0.0812));
-  ctx.lineTo(X(0.004), Y(0.0812));
-  ctx.stroke();
-  // the corners: a small tick up at his left (the smirk), a plain one at his right
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = L(0.0008);
-  ctx.beginPath();
-  ctx.moveTo(...mR);
-  ctx.quadraticCurveTo(X(0.0245), Y(0.0894), X(0.0252), Y(0.0910));
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(...mL);
-  ctx.lineTo(X(-0.0228), Y(0.0874));
-  ctx.stroke();
-  return canvas;
+  // lips a little glossier, brows matte
+  soft(() => ctx.ellipse(X(0), Y(0.0838), L(0.021), L(0.0062), 0, 0, Math.PI * 2), 'rgb(92, 0, 0)', 0.0008);
+  for (const side of [-1, 1]) soft(() => ctx.ellipse(X(side * 0.032), Y(0.169), L(0.023), L(0.0035), side * -0.05, 0, Math.PI * 2), 'rgb(165, 0, 0)', 0.001);
+  return c.canvas;
 }
 
 /**
  * Face decal: a grid over FACE, each vertex dropped onto the head's skin by a ray along -z (head space) and
- * lifted 1.5 mm off it, so the drawn face hugs the modelled face. Cel shaded like the skin, drawn after the
- * opaque head with a polygon offset so it never z-fights.
+ * lifted 1.5 mm off it, so the drawn face hugs the modelled face. Shaded like the skin (the same shader, the
+ * skin's texture set), drawn after the opaque head with a polygon offset so it never z-fights.
  * @param {THREE.Object3D} head the player_head node, world matrices up to date (before its parts are merged)
  */
-function makeFaceDecal(head, renderer, px, U, invAces) {
+function makeFaceDecal(head, renderer, px) {
   const skin = [];
   const all = [];
   head.traverse((o) => {
@@ -1079,7 +1418,7 @@ function makeFaceDecal(head, renderer, px, U, invAces) {
   const targets = skin.length ? skin : all;
   const w = FACE.x1 - FACE.x0;
   const h = FACE.y1 - FACE.y0;
-  const geo = new THREE.PlaneGeometry(w, h, 40, 40);
+  const geo = new THREE.PlaneGeometry(w, h, 32, 32);
   geo.translate((FACE.x0 + FACE.x1) / 2, (FACE.y0 + FACE.y1) / 2, 0);
   const pos = geo.getAttribute('position');
   const ray = new THREE.Raycaster();
@@ -1102,22 +1441,29 @@ function makeFaceDecal(head, renderer, px, U, invAces) {
   pos.needsUpdate = true;
   geo.computeVertexNormals();
   geo.computeBoundingSphere();
+  // the shader's per-vertex code: not metal, not thin, skin roughness (the mask refines it)
+  const am = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) am[i * 3 + 2] = 0.5;
+  geo.setAttribute('aMat', new THREE.BufferAttribute(am, 3));
 
   const maxAniso = renderer?.capabilities?.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 1;
-  const makeTex = (closed) => {
-    const tex = new THREE.CanvasTexture(drawFace(closed, px));
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = Math.min(4, maxAniso);
-    return tex;
+  const tex = (canvas, srgb = true) => {
+    const t = new THREE.CanvasTexture(canvas);
+    t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    t.anisotropy = Math.min(4, maxAniso);
+    return t;
   };
-  const open = makeTex(false);
-  const shut = makeTex(true);
-  const mat = celMaterial(U, {
-    map: open,
-    kind: CEL_KIND.face,
-    invAces,
-    extra: { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 },
+  const frames = { open: tex(drawFace('open', px)), half: tex(drawFace('half', px)), shut: tex(drawFace('shut', px)) };
+  const iris = tex(drawIris(px));
+  const mask = tex(drawFaceMask(px), false);
+  const mat = pbrMaterial('skin', {
+    decal: true,
+    extra: { map: frames.open, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 },
   });
+  const u = mat.userData.u;
+  u.uHead.value = 1;
+  u.uMask.value = mask;
+  u.uIris.value = iris;
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'player-face';
   mesh.renderOrder = 2;
@@ -1126,51 +1472,70 @@ function makeFaceDecal(head, renderer, px, U, invAces) {
   mesh.userData.art = true; // keep this material (world.js restyles meshes it hasn't marked)
   mesh.raycast = () => {};
 
+  const show = (f) => {
+    if (mat.map !== frames[f]) mat.map = frames[f];
+    u.uEyeOpen.value = f === 'open' ? 1 : 0;
+  };
   let blinkIn = 1.5 + Math.random() * BLINK_EVERY;
   let blinkT = -1;
   let twice = false;
   let held = false; // eyes kept shut (the stretch)
+  let lookIn = 0.6;
+  const look = new THREE.Vector2();
   return {
     mesh,
+    material: mat,
     /** Keep the eyes shut (true) or let them blink again (false). */
     hold(v) {
+      if (v === held) return;
       held = v;
-      mat.map = v ? shut : open;
+      show(v ? 'shut' : 'open');
     },
     update(dt) {
+      // saccades: the gaze jumps to a new point now and then (fast), with a tiny drift between
+      lookIn -= dt;
+      if (lookIn <= 0) {
+        lookIn = 0.5 + Math.random() * 2.2;
+        const back = Math.random() < 0.45; // often back to the middle
+        look.set(back ? 0 : (Math.random() * 2 - 1) * SACCADE.x, back ? 0 : (Math.random() * 2 - 1) * SACCADE.y);
+      }
+      const e = u.uEyeOff.value;
+      const k = Math.min(1, dt * 30);
+      e.x += (look.x - e.x) * k;
+      e.y += (look.y - e.y) * k;
       if (held) return;
       if (blinkT < 0) {
         blinkIn -= dt;
         if (blinkIn > 0) return;
         blinkT = 0;
-        mat.map = shut;
       }
       blinkT += dt;
-      if (blinkT > 0.12) {
+      // open -> half -> shut -> half -> open over ~0.17 s (the lid closes faster than it opens)
+      show(blinkT < 0.035 ? 'half' : blinkT < 0.09 ? 'shut' : blinkT < 0.17 ? 'half' : 'open');
+      if (blinkT > 0.17) {
         blinkT = -1;
-        mat.map = open;
+        show('open');
         // now and then a quick double blink
         twice = !twice && Math.random() < 0.2;
-        blinkIn = twice ? 0.18 : BLINK_EVERY * (0.6 + Math.random() * 0.8);
+        blinkIn = twice ? 0.16 : BLINK_EVERY * (0.6 + Math.random() * 0.8);
       }
     },
     dispose() {
       mesh.removeFromParent();
       geo.dispose();
       mat.dispose();
-      open.dispose();
-      shut.dispose();
+      for (const t of [...Object.values(frames), iris, mask]) t.dispose();
     },
   };
 }
 
-// ------------------------------------------------------------------ sleeve emblem decal
+// ------------------------------------------------------------------ sleeve emblem
 // The round patch on the left sleeve, in player_arm_l's local space (from sculta/player.sculta: the patch is a
 // disc of radius 0.024 whose outer face sits 0.0637 out from the sleeve's axis, 0.105 below the shoulder, and
-// the arm is tilted out 5°).
+// the arm is tilted out 5°). The sleeve's shader prints the emblem there.
 export const EMBLEM = (() => {
   const a = (-5 * Math.PI) / 180; // rot(0, -5, 0) in SCULTA's Z-up space
-  const sx = 0.0637 + 0.0007;
+  const sx = 0.0637;
   const sz = -0.105;
   // SCULTA (x, y, z) -> three (x, z, -y); a rotation about SCULTA's y: x' = x cos a + z sin a, z' = -x sin a + z cos a
   const px = sx * Math.cos(a) + sz * Math.sin(a);
@@ -1227,34 +1592,19 @@ export function drawEmblem(px = 128) {
   return canvas;
 }
 
-function makeEmblemDecal(U, invAces) {
+/** Print the emblem on a sleeve material (its uniforms), in the arm's own space. */
+function printEmblem(mat) {
   const tex = new THREE.CanvasTexture(drawEmblem(128));
   tex.colorSpace = THREE.SRGBColorSpace;
-  const geo = new THREE.PlaneGeometry(EMBLEM.size, EMBLEM.size);
-  const mat = celMaterial(U, {
-    map: tex,
-    kind: CEL_KIND.cloth,
-    invAces,
-    extra: { transparent: true, alphaTest: 0.3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 },
-  });
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.name = 'player-emblem';
-  mesh.position.set(...EMBLEM.pos);
-  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...EMBLEM.normal));
-  mesh.renderOrder = 2;
-  mesh.castShadow = false;
-  mesh.receiveShadow = true;
-  mesh.userData.art = true;
-  mesh.raycast = () => {};
-  return {
-    mesh,
-    dispose() {
-      mesh.removeFromParent();
-      geo.dispose();
-      mat.dispose();
-      tex.dispose();
-    },
-  };
+  const u = mat.userData.u;
+  const n = new THREE.Vector3(...EMBLEM.normal).normalize();
+  u.uEmbOn.value = 1;
+  u.uEmb.value = tex;
+  u.uEmbPos.value.set(...EMBLEM.pos);
+  u.uEmbN.value.copy(n);
+  u.uEmbU.value.crossVectors(new THREE.Vector3(0, 1, 0), n).normalize(); // the viewer's right, seen from outside
+  u.uEmbSize.value = EMBLEM.size;
+  return tex;
 }
 
 // ------------------------------------------------------------------ poses (pure maths)
@@ -1268,27 +1618,18 @@ export function flourishEnvelope(t, dur, inT = 0.3, outT = 0.4) {
   return Math.min(smooth01(t / inT), smooth01((dur - t) / outT));
 }
 export const FLOURISHES = {
-  // a two-finger salute to the camera: turn to it, hand to the temple, a nod, a flick out
-  ready: { dur: 1.8, face: true },
+  // a natural wave to the camera: turn to it, the right hand up beside the head, a few easy waves
+  ready: { dur: 2.2, face: true },
   // a big stretch: arms up overhead, lean back, eyes shut
   stretch: { dur: 2.4, face: false },
 };
+/** The wave's arm angles (radians, over the rest pose; fitted so the hand comes up beside the head, palm out). */
+export const WAVE = { armX: -0.25, armY: 0.0, armZ: -0.9, foreX: -0.4, foreY: 1.3, foreZ: -1.9, wave: 0.45 };
 
-/**
- * Joint angles (radians, added to the rest pose) for one frame.
- * @param {object} s state: t (s), phase (walk cycle), walk 0..1, run 0..1, air 0..1, rise -1..1, land 0..1,
- *   fl: null | {name, t} (a flourish and its time)
- * @returns {object} legL/legR {x, z}, shinL/shinR {x}, armL/armR {x, y, z}, foreL/foreR {x, z}, body {x, y, z, sy},
- *   head {x, y, z}, eyesShut, flourish 0..1
- */
-export function scultaPose(s) {
-  const { t, phase, walk, run, air, rise, land } = s;
-  const ground = 1 - air;
-  const sn = Math.sin(phase);
-  const idle = (1 - walk) * ground;
-  const breath = Math.sin(t * 2.1) * idle;
-  const shift = Math.sin(t * 0.45) * idle; // slow weight shift between the legs
-  const p = {
+const POSE_KEYS = ['legL', 'legR', 'shinL', 'shinR', 'armL', 'armR', 'foreL', 'foreR', 'body', 'head'];
+/** An empty pose (scultaPose fills it; reused every frame, so the loop allocates nothing). */
+export function newPose() {
+  return {
     legL: { x: 0, z: 0 },
     legR: { x: 0, z: 0 },
     shinL: { x: 0 },
@@ -1296,12 +1637,39 @@ export function scultaPose(s) {
     armL: { x: 0, y: 0, z: 0 },
     armR: { x: 0, y: 0, z: 0 },
     foreL: { x: 0, z: 0 },
-    foreR: { x: 0, z: 0 },
+    foreR: { x: 0, y: 0, z: 0 },
     body: { x: 0, y: 0, z: 0, sy: 1 },
     head: { x: 0, y: 0, z: 0 },
     eyesShut: false,
     flourish: 0,
   };
+}
+
+/**
+ * Joint angles (radians, added to the rest pose) for one frame.
+ * @param {object} s state: t (s), phase (walk cycle), walk 0..1, run 0..1, air 0..1, rise -1..1, land 0..1,
+ *   fl: null | {name, t} (a flourish and its time)
+ * @param {object} [out] a newPose() to fill in place of a new one
+ * @returns {object} legL/legR {x, z}, shinL/shinR {x}, armL/armR {x, y, z}, foreL {x, z}, foreR {x, y, z}, body {x, y, z, sy},
+ *   head {x, y, z}, eyesShut, flourish 0..1
+ */
+export function scultaPose(s, out = null) {
+  const { t, phase, walk, run, air, rise, land } = s;
+  const ground = 1 - air;
+  const sn = Math.sin(phase);
+  const idle = (1 - walk) * ground;
+  const breath = Math.sin(t * 2.1) * idle;
+  const shift = Math.sin(t * 0.45) * idle; // slow weight shift between the legs
+  const p = out || newPose();
+  for (let i = 0; i < POSE_KEYS.length; i++) {
+    const j = p[POSE_KEYS[i]];
+    j.x = 0;
+    if ('y' in j) j.y = 0;
+    if ('z' in j) j.z = 0;
+  }
+  p.body.sy = 1;
+  p.eyesShut = false;
+  p.flourish = 0;
 
   // legs: stride, tuck in the air, knees giving on landing; standing, a relaxed contrapposto (weight on his
   // right leg, the left a little out and forward with the knee soft)
@@ -1353,22 +1721,24 @@ export function scultaPose(s) {
     p.flourish = e;
     const mix = (a, b) => a + (b - a) * e;
     if (s.fl.name === 'ready') {
-      // a casual two-finger salute to the camera: the right hand up to the temple (angles fitted to put the
-      // wrist and knuckles there, the elbow out), a nod, then a flick out and away
-      const up = smooth01((s.fl.t - 0.1) / 0.35);
-      const flick = smooth01((s.fl.t - 0.95) / 0.25);
-      p.armR.x = mix(p.armR.x, -1.4 * up + 0.2 * flick);
-      p.armR.y = mix(p.armR.y, 0.7 * up - 0.2 * flick);
-      p.armR.z = mix(p.armR.z, -1.1 * up - 0.3 * flick);
-      p.foreR.x = mix(p.foreR.x, -2.0 * up + 0.75 * flick);
-      p.foreR.z = mix(p.foreR.z, 0.2 * up);
-      p.armL.x = mix(p.armL.x, 0.05);
-      p.foreL.x = mix(p.foreL.x, -0.25);
-      p.body.x = mix(p.body.x, -0.045);
-      p.body.y = mix(p.body.y, 0.1 * up);
-      p.head.x = mix(p.head.x, 0.07 * Math.sin(Math.min(1, Math.max(0, (s.fl.t - 0.45) / 0.5)) * Math.PI) - 0.03);
-      p.head.y = mix(p.head.y, -0.04);
-      p.head.z = mix(p.head.z, -0.07 * up + 0.04 * flick);
+      // a natural wave: the right arm lifts out to the side with the elbow bent so the hand comes up beside the
+      // head, palm out, and waves from the elbow a few times; the head tilts a little, the weight settles
+      const up = smooth01((s.fl.t - 0.05) / 0.45) * (1 - smooth01((s.fl.t - 1.75) / 0.4));
+      const wv = Math.sin(Math.max(0, s.fl.t - 0.45) * 10.5) * smooth01((s.fl.t - 0.4) / 0.2) * (1 - smooth01((s.fl.t - 1.5) / 0.3));
+      p.armR.x = mix(p.armR.x, WAVE.armX * up);
+      p.armR.y = mix(p.armR.y, WAVE.armY * up);
+      p.armR.z = mix(p.armR.z, WAVE.armZ * up + wv * 0.06);
+      p.foreR.x = mix(p.foreR.x, WAVE.foreX * up);
+      p.foreR.y = mix(p.foreR.y, WAVE.foreY * up);
+      p.foreR.z = mix(p.foreR.z, WAVE.foreZ * up + wv * WAVE.wave);
+      p.armL.x = mix(p.armL.x, 0.04);
+      p.foreL.x = mix(p.foreL.x, -0.18);
+      p.body.x = mix(p.body.x, -0.02);
+      p.body.y = mix(p.body.y, 0.06 * up);
+      p.body.z = mix(p.body.z, 0.015 * up);
+      p.head.x = mix(p.head.x, 0.03 * up);
+      p.head.y = mix(p.head.y, -0.03);
+      p.head.z = mix(p.head.z, -0.05 * up);
     } else {
       // reach up overhead, lean back and look up, eyes shut at the top
       const up = smooth01((s.fl.t - 0.05) / 0.6);
@@ -1407,7 +1777,25 @@ export function legReach(thighX, thighZ, shinX) {
   return down * Math.cos(thighZ);
 }
 
-async function createScultaPlayer({ group, scene, renderer, scultaUrl, lowRes }) {
+/** A damped spring toward a target (per axis), no allocations: x'' = k (target - x) - c x'. */
+function spring(k, c) {
+  const s = { x: new THREE.Vector3(), v: new THREE.Vector3() };
+  s.step = (target, dt, max) => {
+    const n = Math.max(1, Math.ceil(dt / (1 / 120)));
+    const h = dt / n;
+    for (let i = 0; i < n; i++) {
+      s.v.x += (k * (target.x - s.x.x) - c * s.v.x) * h;
+      s.v.y += (k * (target.y - s.x.y) - c * s.v.y) * h;
+      s.v.z += (k * (target.z - s.x.z) - c * s.v.z) * h;
+      s.x.addScaledVector(s.v, h);
+    }
+    if (s.x.length() > max) s.x.setLength(max);
+    return s.x;
+  };
+  return s;
+}
+
+async function createScultaPlayer({ group, scene, renderer, scultaUrl, lowRes, texRes, textureBase }) {
   const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([
     import('three/addons/loaders/GLTFLoader.js'),
     import('three/addons/libs/meshopt_decoder.module.js'),
@@ -1425,61 +1813,68 @@ async function createScultaPlayer({ group, scene, renderer, scultaUrl, lowRes })
   }
   for (const name of SCULTA_OPTIONAL) p[name] = findPart(model, name);
 
-  const U = makeCelUniforms();
-  const invAces = !renderer || renderer.toneMapping === THREE.ACESFilmicToneMapping;
-  const cel = celMaterial(U, { invAces });
-  const ink = outlineMaterial(U);
-
   // the face decal is fitted to the head's skin before the head's primitives are merged
   let face = null;
   try {
-    face = makeFaceDecal(p.player_head, renderer, lowRes ? 320 : 512, U, invAces);
+    face = makeFaceDecal(p.player_head, renderer, lowRes ? 384 : 512);
   } catch (err) {
     console.warn('[village] player face decal failed:', err);
   }
 
-  // one merged mesh (one draw call) per part, plus its outline hull on the same geometry
+  // materials: one per texture set (the same shader program for all); the body's canvas sways at the hem and
+  // breathes, the left sleeve's prints the emblem, the head's skin has the T-zone and the face's warmth
+  const mats = {};
+  const matFor = (set, partName) => {
+    const special = (set === 'canvas' && /body|arm_l/.test(partName)) || (set === 'skin' && /head/.test(partName)) || (set === 'cotton' && /body/.test(partName));
+    const key = special ? `${set}:${partName}` : set;
+    if (!mats[key]) {
+      const m = pbrMaterial(set);
+      const u = m.userData.u;
+      if (set === 'skin' && /head/.test(partName)) u.uHead.value = 1;
+      if (set === 'hair') u.uSwayMode.value = 1;
+      if (set === 'canvas' && /body/.test(partName)) u.uSwayMode.value = 2;
+      mats[key] = m;
+    }
+    return mats[key];
+  };
+  const extraTex = [];
   const geos = [];
   for (const name of [...SCULTA_PARTS, ...SCULTA_OPTIONAL]) {
     const part = p[name];
     if (!part) continue;
-    const { geometry, inkStart, meshes } = bakePart(part);
+    const { geometry, sets, meshes } = bakePart(part);
     for (const m of meshes) {
       m.removeFromParent();
       m.geometry.dispose();
-      const mats = Array.isArray(m.material) ? m.material : [m.material];
-      for (const mm of mats) mm?.dispose?.();
+      const mm = Array.isArray(m.material) ? m.material : [m.material];
+      for (const x of mm) x?.dispose?.();
     }
-    const mesh = new THREE.Mesh(geometry, cel);
-    mesh.name = `${name}-cel`;
+    const material = sets.map((s) => matFor(s, name));
+    const mesh = new THREE.Mesh(geometry, material.length === 1 ? material[0] : material);
+    if (material.length === 1) geometry.clearGroups();
+    mesh.name = `${name}-pbr`;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.userData.art = true; // keep these materials (world.js restyles meshes it hasn't marked)
-    const og = new THREE.BufferGeometry();
-    for (const [k, a] of Object.entries(geometry.attributes)) og.setAttribute(k, a);
-    og.setIndex(geometry.index);
-    og.setDrawRange(0, inkStart);
-    og.boundingBox = geometry.boundingBox.clone().expandByScalar(0.02);
-    og.boundingSphere = geometry.boundingSphere.clone();
-    og.boundingSphere.radius += 0.02;
-    const hull = new THREE.Mesh(og, ink);
-    hull.name = `${name}-ink`;
-    hull.castShadow = false;
-    hull.receiveShadow = false;
-    hull.userData.art = true;
-    hull.raycast = () => {};
-    mesh.add(hull);
     part.add(mesh);
-    geos.push(geometry, og);
+    geos.push(geometry);
   }
-  if (face) p.player_head.add(face.mesh);
-  let emblem = null;
-  try {
-    emblem = makeEmblemDecal(U, invAces);
-    p.player_arm_l.add(emblem.mesh);
-  } catch (err) {
-    console.warn('[village] player emblem failed:', err);
+  const sleeve = mats['canvas:player_arm_l'];
+  if (sleeve) {
+    try {
+      extraTex.push(printEmblem(sleeve));
+    } catch (err) {
+      console.warn('[village] player emblem failed:', err);
+    }
   }
+  const allMats = Object.values(mats);
+  if (face) {
+    p.player_head.add(face.mesh);
+    allMats.push(face.material);
+  }
+  const hairU = mats.hair?.userData.u;
+  const hemU = mats['canvas:player_body']?.userData.u;
+  const teeU = mats['cotton:player_body']?.userData.u;
 
   const body = p.player_body;
   const head = p.player_head;
@@ -1517,6 +1912,16 @@ async function createScultaPlayer({ group, scene, renderer, scultaUrl, lowRes })
     }
   }
 
+  // PBR textures: after the first frame (the character shows at once on flat colours)
+  let disposed = false;
+  let texJob = null;
+  const startTextures = () => {
+    if (texJob || !textureBase) return;
+    texJob = new Promise((r) => setTimeout(r, 0))
+      .then(() => loadSets(allMats, { base: textureBase, res: texRes, renderer, isDisposed: () => disposed, keep: extraTex }))
+      .catch(() => []);
+  };
+
   // Rest poses to animate around.
   const rest = {};
   for (const [k, o] of Object.entries({ body, head, armL, armR, legL, legR, foreL, foreR, shinL, shinR })) {
@@ -1546,14 +1951,30 @@ async function createScultaPlayer({ group, scene, renderer, scultaUrl, lowRes })
   let flCount = 0;
   let fl = null; // { name, t }
   let wantReady = false;
+  // secondary motion: the velocity last frame (world), springs for the hair's ends and the jacket's hem
+  const lastVel = new THREE.Vector3();
+  const acc = new THREE.Vector3();
+  const drive = new THREE.Vector3();
+  let lastYaw = 0;
+  let lastHolderY = 0;
+  let holderVy = 0;
+  const poseIn = { t: 0, phase: 0, walk: 0, run: 0, air: 0, rise: 0, land: 0, fl: null };
+  const poseOut = newPose();
+  const hairS = spring(70, 7);
+  const hemS = spring(110, 9);
 
   return {
     kind: 'sculta',
-    /** Play the "ready" flourish (a two-finger salute to the camera) as soon as the player stands still. */
+    /** Textures in use: a promise of the sets that loaded (after the first frame), for tests. */
+    get textures() {
+      return texJob;
+    },
+    /** Play the "ready" flourish (a natural wave to the camera) as soon as the player stands still. */
     ready() {
       wantReady = true;
     },
     update(dt, velocity, camera, feet) {
+      startTextures();
       t += dt;
       const vx = velocity ? velocity.x : 0;
       const vz = velocity ? velocity.z : 0;
@@ -1610,7 +2031,7 @@ async function createScultaPlayer({ group, scene, renderer, scultaUrl, lowRes })
       }
       if (fl) {
         fl.t += dt;
-        // turn to face the camera for the salute
+        // turn to face the camera for the wave
         if (FLOURISHES[fl.name].face && camera) {
           camera.getWorldPosition(tmpCam);
           group.getWorldPosition(tmpV);
@@ -1621,7 +2042,15 @@ async function createScultaPlayer({ group, scene, renderer, scultaUrl, lowRes })
       }
       holder.rotation.y = yaw;
 
-      const pose = scultaPose({ t, phase, walk, run, air, rise, land, fl });
+      poseIn.t = t;
+      poseIn.phase = phase;
+      poseIn.walk = walk;
+      poseIn.run = run;
+      poseIn.air = air;
+      poseIn.rise = rise;
+      poseIn.land = land;
+      poseIn.fl = fl;
+      const pose = scultaPose(poseIn, poseOut);
       setRot(legL, 'legL', pose.legL);
       setRot(legR, 'legR', pose.legR);
       setRot(shinL, 'shinL', pose.shinL);
@@ -1644,24 +2073,50 @@ async function createScultaPlayer({ group, scene, renderer, scultaUrl, lowRes })
       );
       holder.position.y = (lowest - SCULTA_LEG) * ground + walk * run * ground * 0.05 * Math.abs(Math.sin(phase));
 
-      // the world's light: exposure (the inverse tone curve needs it) and its night boost
-      if (renderer) {
-        const ex = renderer.toneMappingExposure || 1;
-        U.uCelExposure.value = ex;
-        U.uCelGain.value = ex / 1.1;
+      // secondary motion: the body's acceleration (world, turned into the body's frame), its turning and its
+      // bounce drive springs that the hair's ends and the jacket's hem follow (they trail the motion)
+      if (dt > 0) {
+        acc.set(vx - lastVel.x, 0, vz - lastVel.z).divideScalar(dt);
+        const hy = holder.position.y + group.position.y;
+        const nvy = (hy - lastHolderY) / dt;
+        acc.y = Math.max(-30, Math.min(30, (nvy - holderVy) / dt));
+        holderVy = nvy;
+        lastHolderY = hy;
+        let yawRate = (yaw - lastYaw) / dt;
+        if (!Number.isFinite(yawRate) || Math.abs(yawRate) > 40) yawRate = 0;
+        lastYaw = yaw;
+        lastVel.set(vx, 0, vz);
+        const cy = Math.cos(yaw);
+        const sy = Math.sin(yaw);
+        // world -> the body's frame (yaw only)
+        const ax = acc.x * cy - acc.z * sy;
+        const az = acc.x * sy + acc.z * cy;
+        const fwd = speed * Math.min(1, walk);
+        // trailing: back against speed and acceleration, out against the turn, down against a rise
+        drive.set(-ax * 0.0009 + yawRate * fwd * 0.0012, -acc.y * 0.0004, -az * 0.0009 - fwd * 0.0022);
+        const hs = hairS.step(drive, dt, 0.016);
+        if (hairU) hairU.uSway.value.copy(hs);
+        drive.multiplyScalar(0.7);
+        drive.y *= 0.5;
+        const ms = hemS.step(drive, dt, 0.011);
+        if (hemU) hemU.uSway.value.copy(ms);
       }
+      // breathing in the chest (the body's scale already lifts it a touch)
+      const breath = Math.sin(t * 2.1) * (1 - walk) * 0.0028 + Math.sin(t * 4.8) * walk * run * 0.0016;
+      if (hemU) hemU.uBreath.value = breath;
+      if (teeU) teeU.uBreath.value = breath;
       face?.update(dt);
     },
     dispose() {
+      disposed = true;
       face?.dispose();
-      emblem?.dispose();
       group.remove(holder);
       for (const g of geos) g.dispose();
       model.traverse((o) => {
         if (o.isMesh && !geos.includes(o.geometry)) o.geometry?.dispose();
       });
-      cel.dispose();
-      ink.dispose();
+      for (const m of Object.values(mats)) m.dispose();
+      for (const x of extraTex) x.dispose();
     },
   };
 }
@@ -1787,7 +2242,7 @@ function createPlaceholderPlayer({ group }) {
  *   update call once per frame with the frame time in seconds and the world velocity in m/s (y ignored);
  *   `feet` (optional: world.js's feet state) says when the player is airborne for the jump tuck, otherwise
  *   the SCULTA body reads jumps off the rise and fall of `object3d`
- * @property {() => void} ready plays a short "ready" flourish when the body has one (call when play mode starts)
+ * @property {() => void} ready plays a short "ready" flourish when the body has one (a wave; call when play mode starts)
  * @property {() => void} dispose removes the player from the scene and frees its GPU resources
  */
 
@@ -1799,6 +2254,9 @@ function createPlaceholderPlayer({ group }) {
  * @param {THREE.Scene} opts.scene scene to add the player to
  * @param {THREE.WebGLRenderer} [opts.renderer] used for texture anisotropy and shader warm-up
  * @param {boolean} [opts.lowRes=false] use the 320 px sprites (phones, low-end devices)
+ * @param {{bloom?: boolean, lowRes?: boolean}} [opts.quality] the world's quality: `bloom` (the high tier) loads
+ *   the player's PBR textures at 1k, otherwise 512
+ * @param {string | null} [opts.textureBase='/textures/pbr'] where the PBR sets and their manifest.json live (null: none)
  * @param {string} [opts.vrmUrl='/models/player.vrm']
  * @param {string} [opts.scultaUrl='/models/player.glb'] GLB built from sculta/player.sculta
  * @returns {Promise<Player>}
@@ -1807,9 +2265,12 @@ export async function createPlayer({
   scene,
   renderer,
   lowRes = false,
+  quality = null,
   vrmUrl = '/models/player.vrm',
   scultaUrl = '/models/player.glb',
+  textureBase = '/textures/pbr',
 } = {}) {
+  const texRes = quality ? (quality.bloom ? '1k' : '512') : lowRes ? '512' : '1k';
   const group = new THREE.Group();
   group.name = 'player';
   let shadow = null;
@@ -1831,7 +2292,7 @@ export async function createPlayer({
   }
   if (!impl && scultaUrl && (await vrmAvailable(scultaUrl))) {
     try {
-      impl = await createScultaPlayer({ group, scene, renderer, scultaUrl, lowRes });
+      impl = await createScultaPlayer({ group, scene, renderer, scultaUrl, lowRes, texRes, textureBase });
     } catch (err) {
       console.warn('[village] SCULTA player failed, using sprites:', err);
       impl = null;
@@ -1845,12 +2306,18 @@ export async function createPlayer({
       impl = createPlaceholderPlayer({ group });
     }
   }
+  // the SCULTA body casts a real shadow where the renderer has shadow maps; the blob is for the others
+  if (shadow && impl.kind === 'sculta' && renderer?.shadowMap?.enabled) shadow.mesh.visible = false;
   if (scene) scene.add(group);
 
   let disposed = false;
   return {
     object3d: group,
     kind: impl.kind,
+    /** A promise of the PBR sets that loaded (once the first update has started their load), or null. */
+    get textures() {
+      return impl.textures || null;
+    },
     update(dt, velocity, camera, feet) {
       if (disposed) return;
       try {
@@ -1859,7 +2326,7 @@ export async function createPlayer({
         console.warn('[village] player update failed:', err);
       }
     },
-    /** Play a short "ready" flourish (the SCULTA body: a two-finger salute to the camera); call when play mode starts. */
+    /** Play a short "ready" flourish (the SCULTA body: a natural wave to the camera); call when play mode starts. */
     ready() {
       if (!disposed) impl.ready?.();
     },

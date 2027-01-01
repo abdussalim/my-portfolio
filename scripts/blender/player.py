@@ -1,18 +1,21 @@
-"""Blender pass over the SCULTA player: smooth head, face and anime hair, a smoother body.
+"""Blender pass over the SCULTA player: smooth head, face and hair, a smoother body.
 
 The player is modelled in sculta/player.sculta (parts, pivots, clothes, materials). SCULTA's union + decimate
 leaves the head and hair faceted, so this script rebuilds them as smooth surfaces and smooths the soft parts of
 the body, keeping every node name, pivot and material name that src/village/player.js relies on:
   - player_head: the skull (an oval-to-round face with fuller cheeks, a soft wide jaw, a short rounded chin, a
-    soft brow ridge), the neck and ears (material skin), a small soft nose (skin_nose: no ink outline) and
-    tapered anime hair clumps over a smooth base (hair). The piercings (metal_fine) are kept from SCULTA and
-    settled onto the new surface. The face decal is still drawn at runtime by player.js (rays along -z in head
-    space onto the skin), so the face front stays where it was: chin at y 0.05, eyes 0.150, brows 0.171.
+    soft brow ridge, eye sockets and cheekbones), the neck (material skin) and ears (skin_ear), a broad nose with its
+    nostril wings (skin_nose: player.js lets light through it) and tapered hair locks with fine wisps over a
+    smooth base (hair; the base sinks under the skin where it lies close to it). The piercings (metal_fine) are
+    kept from SCULTA and settled onto the new surface. The face decal is still drawn at runtime by player.js
+    (rays along -z in head space onto the skin), so the face front stays where it was: chin at y 0.05, eyes
+    0.150, brows 0.170.
   - jacket, sleeves, trousers, tee and hands: one Catmull-Clark step, then decimated back to about their
-    SCULTA triangle count, so silhouettes follow a smooth surface; zips, flaps, piping, soles, boots and the
-    drawn ink lines keep SCULTA's hard geometry.
+    SCULTA triangle count, so silhouettes follow a smooth surface; zips, flaps, piping, soles, boots and laces
+    keep SCULTA's hard geometry. Folds are not modelled (player.js shades wrinkles at the elbows and knees).
 
-Regenerate (Blender 4.5 LTS, either the blender binary or the `bpy` wheel from PyPI on Python 3.11):
+Regenerate (Blender 4.5 LTS, either the blender binary or the `bpy` wheel from PyPI on Python 3.11;
+the result is about 24k triangles and 120 KB):
   npx --no-install sculta eval --strict --scene --out /tmp/bl/player.raw.glb sculta/player.sculta
   blender -b --python-exit-code 1 --python scripts/blender/player.py -- /tmp/bl/player.raw.glb /tmp/bl/player.blend.glb
     (or: python3.11 scripts/blender/player.py -- in.glb out.glb, with `pip install bpy==4.5.*`)
@@ -186,6 +189,9 @@ bpy.ops.import_scene.gltf(filepath=SRC)
 objs = {o.name: o for o in bpy.data.objects}
 head = objs['player_head']
 MAT = {m.name: m for m in bpy.data.materials}
+# the ears get their own skin material, so player.js can let light through them (and only them)
+MAT['skin_ear'] = MAT['skin'].copy()
+MAT['skin_ear'].name = 'skin_ear'
 assert head.location == PIVOT, head.location
 
 # SCULTA's skin, to seat the piercings on the new face as they sat on the old one
@@ -240,6 +246,15 @@ def skull_section(z, prm, t):
         ck = math.exp(-(((z - 1.566) / 0.022) ** 2)) * math.exp(-(((abs(x) - 0.058) / 0.020) ** 2))
         x += math.copysign(0.0022 * ck, x)
         y -= 0.0016 * ck
+        # realistic relief: eye sockets (deepest toward the nose and under the brow, the eyeball's curve left
+        # in the middle), cheekbones below and out from them, a soft dip at the temples
+        ax = abs(x)
+        sock = math.exp(-(((ax - 0.029) / 0.0155) ** 2) - ((z - 1.6035) / 0.0105) ** 2)
+        ball = math.exp(-(((ax - 0.0318) / 0.0085) ** 2) - ((z - 1.5996) / 0.0042) ** 2)
+        cheek = math.exp(-(((ax - 0.046) / 0.016) ** 2) - ((z - 1.578) / 0.009) ** 2)
+        temple = math.exp(-(((ax - 0.07) / 0.01) ** 2) - ((z - 1.615) / 0.014) ** 2)
+        y += 0.0042 * sock - 0.0022 * ball - 0.0016 * cheek
+        x -= math.copysign(0.0018 * temple, x)
     return S(x, y, z)
 
 
@@ -253,7 +268,8 @@ def zsamples(z0, z1, n, ends=0.55):
     return out
 
 
-skull_me = ring_surface('skull', SKULL, 40, zsamples(1.4990, 1.7250, 28), skull_section)
+# fine enough for the eye sockets: rings every ~5 mm, denser at the chin and the crown
+skull_me = ring_surface('skull', SKULL, 52, zsamples(1.4990, 1.7250, 40), skull_section)
 
 # neck: a soft taper from the collar up into the head (closed, hidden ends)
 NECK = [(1.390, 0.064, 0.006), (1.47, 0.062, 0.006), (1.545, 0.060, 0.004)]
@@ -262,7 +278,7 @@ neck_me = ring_surface(
     lambda z, prm, t: S(prm[0] * math.cos(t), prm[1] + prm[0] * math.sin(t) * 0.97, z),
 )
 
-# ears: thin ellipsoids tilted back, cupped on the outside (an anime ear reads as a soft C)
+# ears: thin ellipsoids tilted back, cupped on the outside (it reads as a soft C)
 ears = []
 for side in (1, -1):
     bm = bmesh.new()
@@ -282,29 +298,32 @@ for side in (1, -1):
     bmesh.ops.translate(bm, vec=S(0.0770 * side, 0.014, 1.587), verts=bm.verts)
     ears.append(mesh_from_bm('ear', bm))
 
-# nose: a small soft anime nose (a low bridge, a broad soft tip, a hint of the wings), one smooth shell sitting
-# on the face (skin_nose: player.js draws no ink outline round it). Rings: (z, half-width, front y, back y).
+# nose: after the owner's photo, a fairly broad nose with a low bridge and a wide, rounded tip, and the nostril
+# wings as soft swellings either side of it; one smooth shell sitting on the face (skin_nose). Rings: (z,
+# half-width, front y, back y).
 NOSE = [
-    (1.5535, 0.0040, -0.0935, -0.0890),
-    (1.5560, 0.0088, -0.1000, -0.0885),
-    (1.5600, 0.0112, -0.1043, -0.0885),
-    (1.5645, 0.0098, -0.1058, -0.0890),
-    (1.5695, 0.0072, -0.1043, -0.0900),
-    (1.5765, 0.0052, -0.1012, -0.0910),
-    (1.5865, 0.0042, -0.0987, -0.0920),
-    (1.5980, 0.0035, -0.0966, -0.0920),
-    (1.6060, 0.0018, -0.0950, -0.0920),
+    (1.5535, 0.0060, -0.0930, -0.0890),
+    (1.5560, 0.0118, -0.1000, -0.0885),
+    (1.5600, 0.0140, -0.1046, -0.0885),
+    (1.5645, 0.0124, -0.1062, -0.0890),
+    (1.5695, 0.0090, -0.1045, -0.0900),
+    (1.5765, 0.0062, -0.1012, -0.0910),
+    (1.5865, 0.0048, -0.0986, -0.0920),
+    (1.5980, 0.0040, -0.0964, -0.0920),
+    (1.6060, 0.0022, -0.0948, -0.0920),
 ]
 
 
 def nose_section(z, prm, t):
     rx, yf, yb = prm
     c, s = math.cos(t), math.sin(t)
-    y = yb + (yf - yb) * max(0.0, -s) ** 0.9 if s < 0 else yb + 0.001 * s
+    y = yb + (yf - yb) * max(0.0, -s) ** 0.6 if s < 0 else yb + 0.001 * s
     return S(rx * c, y, z)
 
 
-nose_me = ring_surface('nose', NOSE, 14, zsamples(1.5535, 1.6060, 10), nose_section)
+nose_me = ring_surface('nose', NOSE, 16, zsamples(1.5535, 1.6060, 10), nose_section)
+# the nostril wings (alae): soft swellings either side of the tip, sitting into the cheek
+alae = [ellipsoid('ala', (0.0052, 0.0068, 0.0048), 12, 7, at=S(side * 0.0126, -0.0912, 1.5582)) for side in (1, -1)]
 
 
 # ---------------------------------------------------------------------------------------------- hair
@@ -354,7 +373,8 @@ def resample(pts, n):
 
 # lens section: the clump is wide across the head and thin off it, with crisp side edges
 SEC = 6
-LOCK_SEGS = 11
+LOCK_SEGS = 9
+LOCK_W = 0.8  # the locks a little narrower than the anime clumps were: more of them read as hair
 HAIR_TRIS = [0]
 
 
@@ -362,8 +382,8 @@ GROUP = ['']
 SKIP = os.environ.get('HAIR_SKIP', '').split(',')  # debugging: leave out groups of locks
 
 
-def clump(bm, path, w, t, bend_frac, twist=0.0):
-    """Sweep a tapered lens section along path (S space): full width to the bend, then a long taper to a point."""
+def clump(bm, path, w, t, bend_frac, twist=0.0, sec=SEC):
+    """Sweep a tapered lens section (sec sides) along path (S space): full width to the bend, then a long taper to a point."""
     if GROUP[0] in SKIP:
         return
     n = len(path) - 1
@@ -388,8 +408,8 @@ def clump(bm, path, w, t, bend_frac, twist=0.0):
             rings.append([bm.verts.new(hair_out(p))])
             continue
         ring = []
-        for j in range(SEC):
-            a = 2 * math.pi * j / SEC
+        for j in range(sec):
+            a = 2 * math.pi * j / sec
             # a lens: sharp at the sides (a = 0, pi), round over the top and bottom
             cx = math.cos(a)
             cy = math.sin(a) * (1 - abs(cx) ** 2.2 * 0.0)
@@ -400,14 +420,14 @@ def clump(bm, path, w, t, bend_frac, twist=0.0):
     bm.faces.new(list(reversed(rings[0])))
     for a, b in zip(rings, rings[1:]):
         if len(b) == 1:
-            for j in range(SEC):
-                bm.faces.new((a[j], a[(j + 1) % SEC], b[0]))
+            for j in range(sec):
+                bm.faces.new((a[j], a[(j + 1) % sec], b[0]))
         else:
-            for j in range(SEC):
-                bm.faces.new((a[j], a[(j + 1) % SEC], b[(j + 1) % SEC], b[j]))
+            for j in range(sec):
+                bm.faces.new((a[j], a[(j + 1) % sec], b[(j + 1) % sec], b[j]))
 
 
-def lock(bm, a0, z0, a1, z1, a2, z2, d1, d2, w, t=0.32, twist=0.0):
+def lock(bm, a0, z0, a1, z1, a2, z2, d1, d2, w, t=0.32, twist=0.0, sec=SEC, segs=None):
     A = hp(a0, z0, -0.012)
     B = hp((a0 + a1) / 2, (z0 + z1) / 2, d1 + 0.008)
     C = hp(a1, z1, d1)
@@ -415,8 +435,8 @@ def lock(bm, a0, z0, a1, z1, a2, z2, d1, d2, w, t=0.32, twist=0.0):
     E = hp(a2, z2, d2)
     pts = bez(A, B, C, 6) + bez(C, D, E, 8)[1:]
     l1 = sum((b - a).length for a, b in zip(pts[:7], pts[1:7]))
-    path, L = resample(pts, LOCK_SEGS)
-    clump(bm, path, w, t, min(0.6, l1 / L), twist)
+    path, L = resample(pts, segs or LOCK_SEGS)
+    clump(bm, path, w * (LOCK_W if sec == SEC else 1.0), t, min(0.6, l1 / L), twist, sec)
 
 
 def onshell(p, d):
@@ -514,6 +534,40 @@ for args in (
     (210, 1.738, 208, 1.672, 202, 1.588, 0.014, 0.018, 0.035),
 ):
     lock(hair_bm, *args)
+GROUP[0] = 'wisps'
+# fine wisps for a softer, realistic silhouette: thin strands between the fringe's clumps (their tips reaching
+# the brows unevenly), along the sides and the nape, and a few flyaways lifted off the crown. Placed by a fixed
+# pseudo-random sequence, so a rerun gives the same hair.
+_seed = [12345]
+
+
+def _rnd():
+    _seed[0] = (_seed[0] * 16807) % 2147483647
+    return _seed[0] / 2147483647
+
+
+for k in range(24):
+    a = -60 + k * 5.2 + (_rnd() - 0.5) * 3.0
+    tip = 1.603 + _rnd() * 0.042 - 0.012 * math.exp(-((a / 14) ** 2))
+    lock(hair_bm, a, 1.746, a + (_rnd() - 0.5) * 4, 1.70, a * 1.08 + (_rnd() - 0.5) * 6, tip,
+         0.012 + _rnd() * 0.004, 0.016 + _rnd() * 0.005, 0.0042 + _rnd() * 0.0022, t=0.5, twist=(_rnd() - 0.5) * 0.8,
+         sec=4, segs=8)
+for side in (1, -1):
+    for k in range(5):
+        a = side * (70 + k * 12 + (_rnd() - 0.5) * 4)
+        lock(hair_bm, a, 1.728, a + side * 3, 1.66, a + side * (4 + _rnd() * 4), 1.578 + _rnd() * 0.03,
+             0.018 + _rnd() * 0.004, 0.024 + _rnd() * 0.004, 0.0045 + _rnd() * 0.002, t=0.5, twist=(_rnd() - 0.5) * 0.8,
+             sec=4, segs=8)
+for k in range(6):
+    a = 146 + k * 14 + (_rnd() - 0.5) * 5
+    lock(hair_bm, a, 1.73, a + (_rnd() - 0.5) * 4, 1.62, a + (_rnd() - 0.5) * 8, 1.50 + _rnd() * 0.03,
+         0.010 + _rnd() * 0.004, 0.016 + _rnd() * 0.004, 0.005 + _rnd() * 0.002, t=0.5, twist=(_rnd() - 0.5) * 0.8,
+         sec=4, segs=8)
+for k in range(5):
+    a = -60 + k * 30 + (_rnd() - 0.5) * 10
+    lock(hair_bm, a + 180, 1.752, a + 180 * (1 - k / 5), 1.764, a * 1.2, 1.742,
+         0.004 + _rnd() * 0.004, 0.012 + _rnd() * 0.006, 0.0035 + _rnd() * 0.0015, t=0.5, twist=(_rnd() - 0.5),
+         sec=4, segs=8)
 bmesh.ops.recalc_face_normals(hair_bm, faces=hair_bm.faces)
 locks_me = mesh_from_bm('hair_locks', hair_bm)
 
@@ -580,11 +634,29 @@ for c in cutters:
 cap_me = cap.data
 bpy.data.objects.remove(cap)
 
+# where the base lies within a few millimetres of the skin (the temples, over the ears, the nape), sink it just
+# under the skin: the cut edges of the face and ear windows would otherwise show as thin dark walls on the skin
+_sk = bmesh.new()
+for me in (skull_me, neck_me, *ears):
+    _sk.from_mesh(me)
+SKIN_NEW = BVHTree.FromBMesh(_sk)
+_sk.free()
+_sunk = 0
+for v in cap_me.vertices:
+    hit, nrm, _, dist = SKIN_NEW.find_nearest(v.co)
+    if hit is None:
+        continue
+    sd = dist if (v.co - hit).dot(nrm) > 0 else -dist
+    if sd < 0.004:
+        v.co = hit - nrm * 0.0015
+        _sunk += 1
+print(f'hair base: {_sunk} of {len(cap_me.vertices)} vertices sunk under the skin')
+
 # ---------------------------------------------------------------------------------------------- assemble the head
-for me in (skull_me, neck_me, *ears, nose_me, locks_me, cap_me):
+for me in (skull_me, neck_me, *ears, nose_me, *alae, locks_me, cap_me):
     shade_smooth(me)
-join_into(head, [(skull_me, MAT['skin']), (neck_me, MAT['skin']), *[(e, MAT['skin']) for e in ears],
-                 (nose_me, MAT['skin_nose']), (cap_me, MAT['hair']), (locks_me, MAT['hair'])])
+join_into(head, [(skull_me, MAT['skin']), (neck_me, MAT['skin']), *[(e, MAT['skin_ear']) for e in ears],
+                 (nose_me, MAT['skin_nose']), *[(m, MAT['skin_nose']) for m in alae], (cap_me, MAT['hair']), (locks_me, MAT['hair'])])
 
 # settle the piercings onto the new skin: each piece moved along the surface normal so it sits as it did
 bm = bmesh.new()

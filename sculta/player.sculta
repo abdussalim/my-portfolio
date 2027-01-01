@@ -1,18 +1,18 @@
-# player — the site owner's mascot as a 3D anime hero (cel shaded, ink outlined in player.js): a tall athletic
-# young man of about 1.81 m, roughly seven and a half heads: broad shoulders, a defined chest and arms, a tapered
-# waist and long legs. The owner's own thick, messy black hair in anime locks (a heavy choppy fringe falling
-# straight down to the brows, longer locks over the temples, the lower halves of the ears showing, a layered
-# nape and loose tufts for volume on the crown), his oval-to-round face with fuller cheeks, a soft wide jaw and
-# a short chin, his warm tan skin, and three small silver piercings (a brow barbell, an ear stud, a lip ring).
+# player — the site owner's mascot as a realistic 3D figure (physically based shading in player.js): a tall
+# athletic young man of about 1.81 m, roughly seven and a half heads: broad shoulders, a defined chest and arms, a
+# tapered waist and long legs. The owner's own thick, messy black hair (a heavy choppy fringe falling straight
+# down to the brows, longer locks over the temples, the lower halves of the ears showing, a layered nape and
+# loose tufts for volume on the crown), his oval-to-round face with fuller cheeks, a soft wide jaw and a short
+# chin, his warm tan skin, and three small silver piercings (a brow barbell, an ear stud, a lip ring).
 # Outfit: a fitted dark charcoal technician work jacket, zipped up to the chest so the collar lies open (a short
 # fold-down collar with points on the chest, the neck and the black tee's neckline visible), a cobalt zip tape
-# with a metal zip pull, a cobalt piping line across the chest yoke, two chest pocket flaps with snaps, a hem band,
-# cuffs, and on the left sleeve a round patch with an original emblem: a gear around a terminal prompt ">_"
-# (the owner works in DevOps / SRE). Fitted black work trousers with knee seams and black work boots with laces
-# and chunky warm-grey soles.
-# Thin "ink" pieces (material ink*) are drawn line accents: fold lines at the waist, under the arms, at the
-# elbows and the back of the knees, side seams, knuckles, laces and the zip's teeth. player.js draws them flat
-# in ink and leaves them out of the outline hulls.
+# with metal teeth and a metal zip pull, a cobalt piping line across the chest yoke, two chest pocket flaps with
+# snaps, a hem band, cuffs, and on the left sleeve a round patch with an original emblem: a gear around a
+# terminal prompt ">_" (the owner works in DevOps / SRE). Fitted dark work trousers and black work boots with
+# laces and chunky warm-grey soles. Folds and seams are not modelled: player.js shades wrinkles at the elbows and
+# knees and the fabric's weave.
+# Material names are what player.js shades by (skin, hair, jacket*, accent, tee, trousers, boot*, sole, lace,
+# metal*); the head and hair are rebuilt smooth in scripts/blender/player.py.
 # The face (eyes, brows, nose lines, lips, faint stubble) is a canvas decal added at runtime (player.js). Front faces -Y, feet on
 # z = 0, top of the hair ~1.81.
 # Animatable parts, each pivoted at its joint: player_body (hips), player_head (neck), player_arm_l/r
@@ -45,7 +45,6 @@ _dark_c = (0.17, 0.172, 0.19)
 _accent_c = (0.114, 0.306, 0.847)
 _trousers_c = (0.12, 0.12, 0.135)
 _skin_c = (0.93, 0.76, 0.63)
-_ink_c = (0.10, 0.07, 0.08)
 # (colours are sRGB, as SCULTA writes them; player.js shades them as display colours)
 
 # ---------------- body (jacket + tee + hips), pivot at the hips
@@ -89,9 +88,9 @@ _hemband = skin(0.002, -0.002) | intersect(box(0.6, 0.4, 0.057, at=(0, 0, 0.8835
 _collar = revolve([(0.066, 1.512), (0.074, 1.523), (0.114, 1.487), (0.108, 1.477)], segs=28) | scale(1, 0.9, 1) | move(0, 0.012, 0) | cut(front2d([(-0.135, 1.62), (0.135, 1.62), (0.0, 1.40)])) | mat("jacket_dark", color=_dark_c, roughness=0.85)
 def cpoint(sx) = front2d([(sx * 0.044, 1.472), (sx * 0.078, 1.508), (sx * 0.136, 1.470), (sx * 0.074, 1.390)])
 _cpoints = skin(0.009, 0.002) | intersect(union([cpoint(1), cpoint(-1)])) | mat("jacket_dark", color=_dark_c, roughness=0.85)
-# zip: cobalt tape, ink teeth, and the metal slider with its pull tab at the top
+# zip: cobalt tape, metal teeth, and the metal slider with its pull tab at the top
 _ziptape = skin(0.0028, -0.001) | intersect(box(0.013, 0.3, 0.52, at=(0, -0.16, 1.113))) | mat("accent", color=_accent_c, roughness=0.6)
-_zipteeth = skin(0.0036, -0.001) | intersect(box(0.0034, 0.3, 0.52, at=(0, -0.16, 1.113))) | mat("ink", color=_ink_c)
+_zipteeth = skin(0.0036, -0.001) | intersect(box(0.0034, 0.3, 0.52, at=(0, -0.16, 1.113))) | mat("metal_teeth", color=(0.62, 0.63, 0.66), roughness=0.38, metallic=0.9)
 _zippull = union([
   box(0.013, 0.008, 0.017, at=(0, -0.133, 1.366)),
   box(0.009, 0.004, 0.026) | rot(-10, 0, 0) | move(0, -0.139, 1.346)
@@ -106,30 +105,7 @@ _snaps = union([
   cyl(0.0055, 0.006, segs=10, axis=y, at=(0.097, -0.141, 1.297)),
   cyl(0.0055, 0.006, segs=10, axis=y, at=(-0.097, -0.141, 1.297))
 ]) | mat("metal", color=(0.75, 0.76, 0.78), roughness=0.35, metallic=0.8)
-# drawn line accents on the jacket: folds at the waist and under the arms, gathers over the hem band, the side
-# seams, and folds across the back
-_inkfront = union([
-  front2d(stroke(0.132, 1.018, 0.100, 1.072, 0.0032)),
-  front2d(stroke(-0.132, 1.018, -0.100, 1.072, 0.0032)),
-  front2d(stroke(0.140, 0.962, 0.118, 0.995, 0.0026)),
-  front2d(stroke(-0.140, 0.962, -0.118, 0.995, 0.0026)),
-  front2d(stroke(0.176, 1.338, 0.138, 1.300, 0.0030)),
-  front2d(stroke(-0.176, 1.338, -0.138, 1.300, 0.0030)),
-  front2d(stroke(0.168, 1.300, 0.146, 1.262, 0.0024)),
-  front2d(stroke(-0.168, 1.300, -0.146, 1.262, 0.0024)),
-  front2d(stroke(0.050, 0.924, 0.056, 0.960, 0.0022)),
-  front2d(stroke(-0.052, 0.924, -0.046, 0.958, 0.0022))
-])
-_inkback = union([
-  back2d(stroke(0.100, 1.300, 0.050, 1.240, 0.0030)),
-  back2d(stroke(-0.100, 1.300, -0.050, 1.240, 0.0030)),
-  back2d(stroke(0.080, 1.030, 0.020, 0.985, 0.0030)),
-  back2d(stroke(-0.080, 1.030, -0.020, 0.985, 0.0030)),
-  back2d(stroke(0.0, 1.20, 0.004, 1.12, 0.0024))
-])
-_inkside = side2d([(-0.0015, 0.924), (0.0055, 0.924), (0.0055, 1.335), (-0.0015, 1.335)])
-_inkjacket = skin(0.0040, 0.0008) | intersect(union([_inkfront, _inkback, _inkside])) | mat("ink", color=_ink_c)
-player_body = union([_tee, _rib, _hips, _jacket, _hemband, _collar, _cpoints, _ziptape, _zipteeth, _zippull, _piping, _pockets, _flaps, _snaps, _inkjacket]) | pivot((0, 0, _hipz))
+player_body = union([_tee, _rib, _hips, _jacket, _hemband, _collar, _cpoints, _ziptape, _zipteeth, _zippull, _piping, _pockets, _flaps, _snaps]) | pivot((0, 0, _hipz))
 
 # ---------------- legs, pivot at the hip joints: thigh + knee, with the shin + boot as their own parts
 # (player_shin_l/r, pivot at the knee) so the knees bend when he runs; player.js parents them to the legs.
@@ -139,14 +115,7 @@ _thighprof = [(0.0, 0.47), (0.060, 0.48), (0.063, 0.53), (0.068, 0.62), (0.075, 
 _shinprof = [(0.0, 0.13), (0.065, 0.132), (0.064, 0.16), (0.060, 0.22), (0.059, 0.33), (0.060, 0.43), (0.058, 0.50), (0.0, 0.53)]
 def thigh(sx) = union([
   revolve(_thighprof, segs=16) | move(sx * _legx, 0, 0) | mat("trousers", color=_trousers_c, roughness=0.85),
-  sphere(1, segs=14, rings=8) | scale(0.059, 0.062, 0.05) | move(sx * _legx, -0.002, _kneez) | mat("trousers", color=_trousers_c, roughness=0.85),
-  # knee panel seam across the front, folds behind the knee and the outer side seam
-  union([
-    sphere(1, segs=10, rings=4) | scale(0.040, 0.0028, 0.0018) | rot(0, sx * -4, 0) | move(sx * _legx, -0.0640, 0.572),
-    sphere(1, segs=8, rings=4) | scale(0.026, 0.0026, 0.0016) | rot(0, sx * 14, 0) | move(sx * _legx, 0.0610, 0.545),
-    sphere(1, segs=8, rings=4) | scale(0.020, 0.0026, 0.0016) | rot(0, sx * -12, 0) | move(sx * _legx, 0.0615, 0.565),
-    sphere(1, segs=8, rings=4) | scale(0.0018, 0.0026, 0.060) | move(sx * (_legx + 0.0785), 0.0, 0.80)
-  ]) | mat("ink", color=_ink_c)
+  sphere(1, segs=14, rings=8) | scale(0.059, 0.062, 0.05) | move(sx * _legx, -0.002, _kneez) | mat("trousers", color=_trousers_c, roughness=0.85)
 ])
 # shin with the trouser hem stacked over the boot, and a laced work boot: shaft, vamp, heel counter, toe cap,
 # a pull tab, and a chunky warm-grey sole with a heel block
@@ -169,7 +138,7 @@ def shin(sx) = union([
     sphere(1, segs=8, rings=4) | scale(0.025, 0.0030, 0.0026) | rot(-34, 0, 0) | move(sx * _legx, -0.075, 0.1000),
     sphere(1, segs=8, rings=4) | scale(0.026, 0.0030, 0.0026) | rot(-46, 0, 0) | move(sx * _legx, -0.050, 0.1110),
     sphere(1, segs=8, rings=4) | scale(0.025, 0.0030, 0.0026) | rot(-70, 0, 0) | move(sx * _legx, -0.036, 0.1290)
-  ]) | mat("ink", color=_ink_c)
+  ]) | mat("lace", color=(0.07, 0.065, 0.06), roughness=0.8)
 ])
 player_leg_l = thigh(1) | pivot((_legx, 0, _hipz))
 player_leg_r = thigh(-1) | pivot((-_legx, 0, _hipz))
@@ -191,19 +160,13 @@ def upper(sx) = union([
       (0.000, ell(0.024, 0.028))
     ]),
     sphere(1, segs=12, rings=6) | scale(0.050, 0.051, 0.048) | move(0, -0.004, -_ua)
-  ]) | decimate(0.8) | mat("jacket", color=_jacket_c, roughness=0.85),
-  # folds in the crook of the elbow and one behind it
-  union([
-    sphere(1, segs=8, rings=4) | scale(0.024, 0.0030, 0.0020) | rot(0, sx * 18, 0) | move(sx * 0.010, -0.0505, -0.262),
-    sphere(1, segs=8, rings=4) | scale(0.018, 0.0030, 0.0020) | rot(0, sx * -14, 0) | move(sx * -0.008, -0.0485, -0.287),
-    sphere(1, segs=8, rings=4) | scale(0.016, 0.0030, 0.0020) | move(0, 0.0510, -0.300)
-  ]) | mat("ink", color=_ink_c)
+  ]) | decimate(0.8) | mat("jacket", color=_jacket_c, roughness=0.85)
 ]) | rot(0, sx * -5, 0) | move(sx * _shx, 0, _shz)
 # the emblem patch on the left sleeve (a round dark patch; player.js draws the emblem on it as a small decal: a
 # gear round a terminal prompt ">_" in cobalt)
 _emb = cyl(0.024, 0.005, segs=12, axis=x) | move(0.0612, 0, -0.105) | rot(0, -5, 0) | move(_shx, 0, _shz) | mat("jacket_dark", color=_dark_c, roughness=0.85)
 # relaxed hand: palm facing the thigh, fingers a little curled forward, thumb in front; built for the left
-# hand and mirrored by sx; knuckle lines across the back of the hand
+# hand and mirrored by sx
 def finger(sx, y, len, r) = sweep(circ(r), bezier([(sx * -0.002, y, -0.664), (sx * -0.004, y - 0.011, -0.664 - len * 0.55), (sx * -0.011, y - 0.024, -0.664 - len)], segs=4), scale_end=0.78)
 def fore(sx) = union([
   loft([
@@ -234,14 +197,7 @@ def fore(sx) = union([
     finger(sx, -0.010, 0.082, 0.0088),
     finger(sx, 0.009, 0.066, 0.0079),
     sweep(circ(0.0104), bezier([(sx * -0.006, -0.045, -0.594), (sx * -0.017, -0.064, -0.626), (sx * -0.021, -0.068, -0.658)], segs=4), scale_end=0.8)
-  ]) | decimate(0.75) | mat("skin", color=_skin_c, roughness=0.6),
-  union([
-    sphere(1, segs=6, rings=3) | scale(0.0016, 0.0062, 0.0013) | move(sx * 0.0152, -0.050, -0.662),
-    sphere(1, segs=6, rings=3) | scale(0.0016, 0.0064, 0.0013) | move(sx * 0.0152, -0.030, -0.664),
-    sphere(1, segs=6, rings=3) | scale(0.0016, 0.0062, 0.0013) | move(sx * 0.0150, -0.010, -0.663),
-    sphere(1, segs=6, rings=3) | scale(0.0016, 0.0055, 0.0013) | move(sx * 0.0144, 0.009, -0.660),
-    sphere(1, segs=6, rings=3) | scale(0.0014, 0.0030, 0.011) | rot(18, 0, 0) | move(sx * 0.0168, -0.030, -0.628)
-  ]) | mat("ink", color=_ink_c)
+  ]) | decimate(0.75) | mat("skin", color=_skin_c, roughness=0.6)
 ]) | rot(0, sx * -5, 0) | move(sx * _shx, 0, _shz)
 _elbx = _shx + _ua * sin(5 * pi / 180)
 _elbz = _shz - _ua * cos(5 * pi / 180)
