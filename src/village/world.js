@@ -3,20 +3,21 @@
 // in SCULTA (sources in /sculta, built to /public/models/*.glb by `npm run models`). The player walks with keys,
 // the touch joystick or tap-to-move; reading a notice board zooms the camera in and hands over to the HTML panel.
 //
-// Light on phones: static meshes are baked into a handful of merged meshes with vertex colours, a surface kind and
-// roughness/metalness per vertex (a few draw calls in all); physically based shading with sky reflections from one
+// Light on phones: static meshes are baked into a handful of merged buckets with vertex colours, a surface kind and
+// roughness/metalness per vertex, cut into ground cells so the cells out of view are culled (the shadow pass draws
+// each bucket whole from a welded position-only copy); physically based shading with sky reflections from one
 // small pre-filtered environment, surface relief without textures (cracks, grit, grain, tiles) from one noise
 // evaluation per pixel, light through leaves and cloth, height-field contact AO and haze live in those few
 // material shaders; one 1024 shadow map that follows the player on phones (2048 soft on desktops), sun shafts,
 // bloom and the post colour grade only on high-tier devices (glow sprites instead on phones), pixel ratio capped,
-// and the loop sleeps while the village is off screen.
+// the shadow map redrawn only every few frames while the player stands, half rate while a board is read, features
+// dropped step by step if frames stay slow at the lowest resolution, and the loop sleeps while off screen.
 import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { FullScreenQuad, Pass } from 'three/addons/postprocessing/Pass.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -27,6 +28,7 @@ import { createGrass } from './grass.js';
 import { createMinimap } from './minimap.js';
 import { createPlayer } from './player.js';
 import { createSkillFx } from './skillfx.js';
+import { createVfx } from './vfx.js';
 import * as seasons from './seasons.js';
 import trees from './trees.json';
 
@@ -1051,6 +1053,48 @@ void main(){ vec4 c = texture2D(tDiffuse, vUv); gl_FragColor = vec4(c.rgb + text
   }
 }
 
+/**
+ * The scene pass of the high tier: renders the scene into its own HDR target (multisampled where allowed),
+ * then copies it into the composer's write buffer with every pixel made finite and capped. Some laptop GPUs
+ * make a few NaN or infinite pixels from very bright specular highlights in the half-float buffer; the shaft
+ * and bloom blurs would spread each one into a black block.
+ */
+class ScenePass extends Pass {
+  constructor(scene, camera, samples) {
+    super();
+    this.scene = scene;
+    this.camera = camera;
+    this.rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples });
+    this.rt.texture.name = 'scene';
+    this.copy = new FullScreenQuad(
+      new THREE.ShaderMaterial({
+        uniforms: { tDiffuse: { value: this.rt.texture } },
+        vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+        fragmentShader: `uniform sampler2D tDiffuse;varying vec2 vUv;
+void main(){vec4 c=texture2D(tDiffuse,vUv);
+if(any(isnan(c))||any(isinf(c))) c=vec4(0.0,0.0,0.0,1.0);
+gl_FragColor=vec4(clamp(c.rgb,0.0,48.0),clamp(c.a,0.0,1.0));}`,
+        depthTest: false,
+        depthWrite: false,
+      }),
+    );
+  }
+  setSize(w, h) {
+    this.rt.setSize(w, h);
+  }
+  render(renderer, writeBuffer) {
+    renderer.setRenderTarget(this.rt);
+    renderer.render(this.scene, this.camera);
+    renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
+    this.copy.render(renderer);
+  }
+  dispose() {
+    this.rt.dispose();
+    this.copy.material.dispose();
+    this.copy.dispose();
+  }
+}
+
 /** Distance from (px, pz) to the segment a-b, and how far along it (0..1). */
 function segDist(px, pz, a, b) {
   const dx = b.x - a.x;
@@ -1121,6 +1165,101 @@ export function villageItems() {
   return items;
 }
 
+/** Ground cell size (m) the baked buckets are cut into, and the smallest bucket worth cutting (triangles). */
+const CHUNK_CELL = 12;
+const CHUNK_MIN_TRIS = 12000;
+/**
+ * Cut a non-indexed geometry into square cells of `cell` metres on the ground (x, z) by each triangle's centre.
+ * Every triangle keeps its exact vertices, so the cells meet without seams. Returns the new geometries.
+ */
+function splitCells(geo, cell) {
+  const pos = geo.attributes.position.array;
+  const tris = pos.length / 9;
+  const cellOf = new Int32Array(tris);
+  const ids = new Map();
+  const counts = [];
+  for (let t = 0; t < tris; t++) {
+    const o = t * 9;
+    const cx = (pos[o] + pos[o + 3] + pos[o + 6]) / 3;
+    const cz = (pos[o + 2] + pos[o + 5] + pos[o + 8]) / 3;
+    const k = (Math.floor(cx / cell) + 512) * 1024 + (Math.floor(cz / cell) + 512);
+    let c = ids.get(k);
+    if (c === undefined) {
+      c = counts.length;
+      ids.set(k, c);
+      counts.push(0);
+    }
+    cellOf[t] = c;
+    counts[c]++;
+  }
+  const out = counts.map(() => new THREE.BufferGeometry());
+  const cur = new Int32Array(counts.length);
+  for (const name of Object.keys(geo.attributes)) {
+    const a = geo.attributes[name];
+    const src = a.array;
+    const w = 3 * a.itemSize;
+    const dst = counts.map((n, c) => {
+      const arr = new src.constructor(n * w);
+      out[c].setAttribute(name, new THREE.BufferAttribute(arr, a.itemSize, a.normalized));
+      return arr;
+    });
+    cur.fill(0);
+    for (let t = 0; t < tris; t++) {
+      const c = cellOf[t];
+      const d = dst[c];
+      const o = cur[c] * w;
+      const s0 = t * w;
+      for (let k = 0; k < w; k++) d[o + k] = src[s0 + k];
+      cur[c]++;
+    }
+  }
+  return out;
+}
+
+/**
+ * Weld equal positions (to `q` metres) of a non-indexed position array: the unique positions and an index.
+ * A typed-array hash table, so a few hundred thousand vertices take tens of milliseconds even on phones.
+ */
+function weldPositions(pos, q = 1e-4) {
+  const n = pos.length / 3;
+  let cap = 1;
+  while (cap < n * 2) cap <<= 1;
+  const table = new Int32Array(cap).fill(-1);
+  const qx = new Int32Array(n);
+  const qy = new Int32Array(n);
+  const qz = new Int32Array(n);
+  const index = new Uint32Array(n);
+  const out = new Float32Array(n * 3);
+  const inv = 1 / q;
+  let m = 0;
+  for (let i = 0; i < n; i++) {
+    const x = Math.round(pos[i * 3] * inv);
+    const y = Math.round(pos[i * 3 + 1] * inv);
+    const z = Math.round(pos[i * 3 + 2] * inv);
+    let h = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) & (cap - 1);
+    for (;;) {
+      const e = table[h];
+      if (e < 0) {
+        table[h] = m;
+        qx[m] = x;
+        qy[m] = y;
+        qz[m] = z;
+        out[m * 3] = pos[i * 3];
+        out[m * 3 + 1] = pos[i * 3 + 1];
+        out[m * 3 + 2] = pos[i * 3 + 2];
+        index[i] = m++;
+        break;
+      }
+      if (qx[e] === x && qy[e] === y && qz[e] === z) {
+        index[i] = e;
+        break;
+      }
+      h = (h + 1) & (cap - 1);
+    }
+  }
+  return { position: out.slice(0, m * 3), index: m <= 65535 ? Uint16Array.from(index) : index };
+}
+
 /**
  * @param {object} o
  * @param {HTMLCanvasElement} o.canvas
@@ -1136,6 +1275,8 @@ export function villageItems() {
  * @param {() => void} [o.onPlay] the player touched the joystick before play mode was on
  */
 export function initVillage({ canvas, root, overlay, quality, reducedMotion, labels, onNear, onOpen, onProgress, onReady, onPlay }) {
+  /** load timeline (ms since page start), for ?debug */
+  const marks = { start: performance.now() };
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: quality.antialias, powerPreference: 'high-performance' });
   // art level from the device tier: 'high' (2048 soft shadows, bloom, sun shafts, post-pass grade and vignette,
   // 2 detail octaves), 'mid' (phones: one 1024 shadow map round the player, no full-screen passes, one detail
@@ -1149,6 +1290,8 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
   renderer.toneMappingExposure = 1;
   renderer.shadowMap.enabled = quality.shadows;
   renderer.shadowMap.type = art === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+  // the loop decides when the sun's shadow map is redrawn (every frame while things move; see shadowFrame)
+  renderer.shadowMap.autoUpdate = false;
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 400);
@@ -1211,6 +1354,8 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
       fragmentShader: skyFS(false),
     }),
   );
+  // drawn after every other opaque thing: only the pixels nothing covers run the sky shader
+  sky.renderOrder = 10;
   scene.add(sky);
   // three's fog, for the other modules' materials (the haze of this module's materials is in their shaders)
   scene.fog = new THREE.Fog(MOOD.dayHor.clone(), 40, 160);
@@ -1306,7 +1451,7 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
     shU.crossVectors(shR, shF).normalize();
   }
   const shadowC = new THREE.Vector4(0, 0, 0, quality.shadows ? shadowHalf : 1e5);
-  const shadowTexel = (shadowHalf * 2) / shadowRes;
+  let shadowTexel = (shadowHalf * 2) / shadowRes;
   const shTmp = new THREE.Vector3();
   /** Centre the shadow box on (x, y, z), snapped to whole shadow-map texels so the edges don't shimmer. */
   function fitShadow(x, y, z) {
@@ -1409,21 +1554,33 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
     disposables.push(wingGeo);
     const bflies = [];
     const colors = ['#ffd166', '#ff8fab', '#9bf6ff', '#ffffff', '#cdb4db', '#ffb703'];
-    for (let i = 0; i < (quality.lowRes ? 4 : 7); i++) {
-      const mat = new THREE.MeshBasicMaterial({ color: colors[i % colors.length], side: THREE.DoubleSide });
-      disposables.push(mat);
-      const g = new THREE.Group();
-      const l = new THREE.Mesh(wingGeo, mat);
-      const r = new THREE.Mesh(wingGeo, mat);
-      r.scale.x = -1;
-      g.add(l, r);
+    const nb = quality.lowRes ? 4 : 7;
+    // all wings in one instanced draw (two instances per butterfly) instead of two meshes each
+    const wingMat = new THREE.MeshBasicMaterial({ color: '#ffffff', side: THREE.DoubleSide });
+    disposables.push(wingMat);
+    const wings = new THREE.InstancedMesh(wingGeo, wingMat, nb * 2);
+    wings.frustumCulled = false; // they roam; 14 tiny quads cost less than a bounds update
+    wings.name = 'butterflies';
+    const wc = new THREE.Color();
+    for (let i = 0; i < nb; i++) {
+      wc.set(colors[i % colors.length]);
+      wings.setColorAt(i * 2, wc);
+      wings.setColorAt(i * 2 + 1, wc);
       const a = rnd(0, Math.PI * 2);
       const rad = rnd(3.5, 12);
-      g.position.set(Math.cos(a) * rad, 0, Math.sin(a) * rad);
-      g.position.y = groundOr0(g.position.x, g.position.z) + rnd(0.6, 1.4);
-      scene.add(g);
-      bflies.push({ g, l, r, home: g.position.clone(), ph: rnd(0, 6.3), sp: rnd(0.5, 0.9) });
+      const home = new THREE.Vector3(Math.cos(a) * rad, 0, Math.sin(a) * rad);
+      home.y = groundOr0(home.x, home.z) + rnd(0.6, 1.4);
+      bflies.push({ p: home.clone(), ry: 0, home, ph: rnd(0, 6.3), sp: rnd(0.5, 0.9) });
     }
+    scene.add(wings);
+    const wq = new THREE.Quaternion();
+    const wq2 = new THREE.Quaternion();
+    const wm = new THREE.Matrix4();
+    const wm2 = new THREE.Matrix4();
+    const wUp = new THREE.Vector3(0, 1, 0);
+    const wScaleL = new THREE.Vector3(1, 1, 1);
+    const wScaleR = new THREE.Vector3(-1, 1, 1);
+    const wZero = new THREE.Vector3();
     return {
       update(dt, t, center, night) {
         // petals: fall, sway, wrap around inside the box around the player
@@ -1459,18 +1616,28 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
           fg.attributes.position.needsUpdate = true;
         }
         // butterflies: wander on a loop near home, wings flap
-        for (const b of bflies) {
-          b.g.visible = night < 0.5;
-          if (!b.g.visible) continue;
-          const k = t * b.sp + b.ph;
-          const nx = b.home.x + Math.sin(k * 0.7) * 1.4;
-          const nz = b.home.z + Math.sin(k * 0.45) * Math.cos(k * 0.3) * 1.6;
-          const ny = b.home.y + Math.sin(k * 2.1) * 0.18;
-          b.g.rotation.y = Math.atan2(nx - b.g.position.x, nz - b.g.position.z) - Math.PI / 2;
-          b.g.position.set(nx, ny, nz);
-          const flap = Math.sin(t * 18 + b.ph) * 1.1;
-          b.l.rotation.y = flap;
-          b.r.rotation.y = -flap;
+        wings.visible = night < 0.5;
+        if (wings.visible) {
+          for (let i = 0; i < bflies.length; i++) {
+            const b = bflies[i];
+            const k = t * b.sp + b.ph;
+            const nx = b.home.x + Math.sin(k * 0.7) * 1.4;
+            const nz = b.home.z + Math.sin(k * 0.45) * Math.cos(k * 0.3) * 1.6;
+            const ny = b.home.y + Math.sin(k * 2.1) * 0.18;
+            b.ry = Math.atan2(nx - b.p.x, nz - b.p.z) - Math.PI / 2;
+            b.p.set(nx, ny, nz);
+            const flap = Math.sin(t * 18 + b.ph) * 1.1;
+            wq.setFromAxisAngle(wUp, b.ry);
+            wm.compose(b.p, wq, wScaleL);
+            // each wing: the body's transform, then the wing's own flap (and the right one mirrored)
+            wq2.setFromAxisAngle(wUp, flap);
+            wm2.compose(wZero, wq2, wScaleL);
+            wings.setMatrixAt(i * 2, wm2.premultiply(wm));
+            wq2.setFromAxisAngle(wUp, -flap);
+            wm2.compose(wZero, wq2, wScaleR);
+            wings.setMatrixAt(i * 2 + 1, wm2.premultiply(wm));
+          }
+          wings.instanceMatrix.needsUpdate = true;
         }
       },
       dispose() {
@@ -1793,7 +1960,51 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
   };
 
   let merged = [];
+  // cell sizes (m) for the baked buckets and the grass; ?cell= / ?gcell= override them for tests (0: no cells)
+  const numParam = (k) => {
+    const m = new RegExp(`[?&]${k}=([0-9.]+)`).exec(typeof location !== 'undefined' ? location.search : '');
+    return m ? Number.parseFloat(m[1]) : Number.NaN;
+  };
+  // phones take fewer, larger cells (draw calls cost them more); measured: ~20 more draw calls than one mesh
+  // per bucket for ~20% fewer triangles in view
+  const chunkCell = Number.isFinite(numParam('cell')) ? numParam('cell') : art === 'high' ? CHUNK_CELL : 16;
+  const grassCell = Number.isFinite(numParam('gcell')) ? numParam('gcell') : art === 'high' ? undefined : 10;
+  /** whole-bucket shadow casters, drawn only in the shadow pass */
+  const shadowProxies = [];
+  const shadowOnlyMat = new THREE.MeshBasicMaterial();
+  disposables.push(shadowOnlyMat);
+  // three draws the shadow pass after it has listed what the main view draws, walking the scene from its
+  // first child: a gate (one empty triangle) at the head of the scene shows the copies for the shadow pass
+  // only, and the scene hides them again once the frame is drawn.
+  if (quality.shadows) {
+    const gg = new THREE.BufferGeometry();
+    gg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
+    const gate = new THREE.Mesh(gg, shadowOnlyMat);
+    gate.name = 'shadow-gate';
+    gate.castShadow = true;
+    gate.frustumCulled = false;
+    gate.matrixAutoUpdate = false;
+    gate.onBeforeShadow = () => {
+      for (const p of shadowProxies) p.visible = true;
+    };
+    scene.add(gate);
+    scene.children.splice(scene.children.indexOf(gate), 1);
+    scene.children.unshift(gate);
+    const after = scene.onAfterRender;
+    scene.onAfterRender = (...a) => {
+      for (const p of shadowProxies) p.visible = false;
+      after.apply(scene, a);
+    };
+    disposables.push(gg);
+  }
+  /** Have the next render of the scene redraw the sun's shadow map. */
+  function renderShadows() {
+    if (quality.shadows) renderer.shadowMap.needsUpdate = true;
+  }
   const ready = (async () => {
+    // the player loads and compiles its shaders while the village models download (it needs none of them)
+    const playerJob = createPlayer({ scene, renderer, lowRes: quality.lowRes, vrmUrl: PLAYER_VRM });
+    playerJob.catch(() => {}); // awaited below; this only keeps an early failure from being reported twice
     await Promise.all(
       files.map(
         (f) =>
@@ -1818,6 +2029,7 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
       ),
     );
     if (disposed) return;
+    marks.loaded = performance.now();
     const used = new Map();
     const houseSlugs = new Set(HOUSES.map((h) => h.slug));
     for (const p of placements) {
@@ -1834,19 +2046,50 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
       absorb(holder, { cast: houseSlugs.has(p.name) });
       scene.remove(holder);
     }
-    // bake: one mesh per bucket
+    // bake: each bucket merged, then cut into square cells of the ground so that the renderer's frustum
+    // culling skips the cells behind the camera and outside the sun's shadow box (the shadow pass culls
+    // against it too), and draws the cells of one material front to back (fewer hidden pixels shaded).
+    // Small buckets stay whole: a cell of them would cost a draw call and save nothing.
     for (const [kind, list] of Object.entries(buckets)) {
       if (!list.length) continue;
       const geo = mergeGeometries(list, false);
       for (const g of list) g.dispose();
-      const mesh = new THREE.Mesh(geo, bucketMat(kind));
-      mesh.castShadow = quality.shadows && (kind === 'solid' || kind === 'sway');
-      mesh.receiveShadow = quality.shadows;
-      if (kind === 'sway') mesh.customDepthMaterial = swayDepth;
-      mesh.matrixAutoUpdate = false;
-      scene.add(mesh);
-      merged.push(mesh);
-      disposables.push(geo);
+      const cast = quality.shadows && (kind === 'solid' || kind === 'sway');
+      if (cast) {
+        // The sun's shadow box takes in most of the island along the light, so the shadow pass draws the
+        // casters of a bucket whole: one position-only, indexed copy (duplicate corners welded), drawn only
+        // in the shadow pass (see renderShadows), instead of the visible cells.
+        const wp = weldPositions(geo.attributes.position.array);
+        const proxy = new THREE.BufferGeometry();
+        proxy.setAttribute('position', new THREE.BufferAttribute(wp.position, 3));
+        proxy.setIndex(new THREE.BufferAttribute(wp.index, 1));
+        proxy.computeBoundingSphere();
+        const pm = new THREE.Mesh(proxy, shadowOnlyMat);
+        pm.name = `shadow-${kind}`;
+        pm.castShadow = true;
+        pm.receiveShadow = false;
+        pm.visible = false;
+        pm.matrixAutoUpdate = false;
+        if (kind === 'sway') pm.customDepthMaterial = swayDepth;
+        scene.add(pm);
+        shadowProxies.push(pm);
+        disposables.push(proxy);
+      }
+      const parts = geo.attributes.position.count / 3 > CHUNK_MIN_TRIS && chunkCell > 0 ? splitCells(geo, chunkCell) : [geo];
+      if (parts[0] !== geo) geo.dispose();
+      for (const part of parts) {
+        part.computeBoundingSphere();
+        part.computeBoundingBox();
+        const mesh = new THREE.Mesh(part, bucketMat(kind));
+        mesh.name = `baked-${kind}`;
+        mesh.castShadow = false; // its shadow comes from the bucket's shadow copy
+        mesh.receiveShadow = quality.shadows;
+        if (kind === 'sway') mesh.customDepthMaterial = swayDepth;
+        mesh.matrixAutoUpdate = false;
+        scene.add(mesh);
+        merged.push(mesh);
+        disposables.push(part);
+      }
     }
     for (const { mesh, mat } of transparents) {
       const [tr, tm] = pbrOf(mat.name);
@@ -1881,6 +2124,7 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
       scene.add(m);
     }
     if (art === 'mid') glowSprites = makeGlowSprites(glowSpots);
+    marks.baked = performance.now();
 
     if (season && typeof seasons.createSeasonFx === 'function') {
       try {
@@ -1902,13 +2146,16 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
           quality,
           reducedMotion,
           wind: windU,
+          cell: grassCell,
         }) || null;
     } catch (err) {
       console.warn('[village] grass:', err);
       grass = null;
     }
 
-    player = await createPlayer({ scene, renderer, lowRes: quality.lowRes, vrmUrl: PLAYER_VRM });
+    marks.grass = performance.now();
+    player = await playerJob;
+    marks.player = performance.now();
     if (disposed) return;
     player.object3d.traverse((o) => {
       if (o.isMesh && player.kind !== 'sprite' && player.kind !== 'vrm' && o.material?.isMeshStandardMaterial) {
@@ -1930,11 +2177,65 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
       console.warn('[village] skill objects:', err);
       skillFx = null;
     }
+    marks.skills = performance.now();
+    // ---- VFX HOOK: the effects module (src/village/vfx.js, optional; ?vfx=off skips it). Its post passes
+    // (high tier) go into the composer at vfxPassAt (after the grade, as vfx.js asks; see the post set-up);
+    // update() runs every frame from the loop (see "VFX HOOK" there), setFocus() follows the board read.
+    if (typeof createVfx === 'function' && !/[?&]vfx=off\b/.test(search)) {
+      try {
+        vfx =
+          createVfx({
+            THREE,
+            scene,
+            camera,
+            renderer,
+            quality,
+            reducedMotion,
+            layout,
+            ground: GROUND ? { x0: GROUND.x0, z0: GROUND.z0, cell: GROUND.cell, nx: GROUND.nx, nz: GROUND.nz, heights: GROUND.h } : null,
+          }) || null;
+        if (vfx && composer && Array.isArray(vfx.passes)) {
+          vfx.passes.forEach((p, i) => composer.insertPass(p, vfxPassAt + i));
+        }
+      } catch (err) {
+        console.warn('[village] vfx:', err);
+        vfx = null;
+      }
+    }
+    marks.vfx = performance.now();
     tick();
     applyMood();
+    if (disposed) return;
+    marks.ready = performance.now();
     if (!disposed) onReady?.();
     // shader compiles and uploads make the first frames slow: start judging the frame time from here
     dynRes?.reset(performance.now());
+    // Once the first frames are up, compile the shaders of everything not drawn yet (what is off screen or
+    // hidden by day) where the browser compiles in parallel, off the page's thread (KHR_parallel_shader_compile),
+    // so walking somewhere new never stalls on a compile. Without it the compile would freeze the page for the
+    // whole set at once, so those browsers keep compiling each material when it first comes into view. The high
+    // tier draws into its post target, whose programs differ (no tone mapping there): compile for that target.
+    if (!/[?&]warm=off\b/.test(search) && renderer.extensions.has('KHR_parallel_shader_compile')) {
+      // two drawn frames, then an idle moment
+      for (let i = 0; i < 2; i++) await new Promise((r) => requestAnimationFrame(() => r()));
+      await new Promise((r) => {
+        const go = () => r();
+        if (typeof requestIdleCallback === 'function') requestIdleCallback(go, { timeout: 2500 });
+        else setTimeout(go, 600);
+      });
+      if (disposed) return;
+      try {
+        const prevRT = renderer.getRenderTarget();
+        if (scenePass) renderer.setRenderTarget(scenePass.rt);
+        const job = renderer.compileAsync(scene, camera);
+        renderer.setRenderTarget(prevRT);
+        await job;
+      } catch (err) {
+        console.warn('[village] shader warm-up:', err);
+      }
+      marks.warm = performance.now();
+      dynRes?.reset(performance.now());
+    }
   })();
 
   // ------------------------------------------------------------ walking, collisions, interaction
@@ -2305,6 +2606,8 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
   // ------------------------------------------------------------ skill objects (another module, optional)
   /** @type {null|{near:Function, activate:Function, deactivate:Function, update:Function, dispose:Function}} */
   let skillFx = null;
+  /** the effects module (vfx.js) or null */
+  let vfx = null;
   let fxActive = null;
   const fxCall = (fn) => {
     if (!skillFx) return;
@@ -2407,8 +2710,13 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
       proj.copy(l.pos).project(camera);
       const far = pp ? Math.hypot(l.pos.x - pp.x, l.pos.z - pp.z) > 15 : false;
       const show = !focus && proj.z < 1 && Math.abs(proj.x) < 1.1 && Math.abs(proj.y) < 1.1 && !far;
-      l.el.style.opacity = show ? '1' : '0';
-      if (show) l.el.style.transform = `translate(${((proj.x + 1) / 2) * w}px, ${((1 - proj.y) / 2) * h}px) translate(-50%, -100%)`;
+      // write the styles only when they change (a style write every frame makes the browser restyle)
+      const op = show ? '1' : '0';
+      if (l.op !== op) l.el.style.opacity = l.op = op;
+      if (show) {
+        const tr = `translate(${Math.round(((proj.x + 1) / 2) * w)}px, ${Math.round(((1 - proj.y) / 2) * h)}px) translate(-50%, -100%)`;
+        if (l.tr !== tr) l.el.style.transform = l.tr = tr;
+      }
     }
   }
 
@@ -2416,6 +2724,8 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
   let composer = null;
   let bloom = null;
   let shafts = null;
+  let scenePass = null;
+  let vfxPassAt = -1;
   if (quality.bloom) {
     // Intel integrated graphics (also what hybrid laptops like the Acer Nitro run browsers on by default) is
     // prone to broken tiles with multisampled half-float targets, so it renders without MSAA there
@@ -2428,22 +2738,13 @@ export function initVillage({ canvas, root, overlay, quality, reducedMotion, lab
       gpu = '';
     }
     const intel = /intel|iris|uhd graphics/i.test(gpu);
-    const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: quality.antialias && !intel ? 4 : 0 });
+    // The scene renders into its own (multisampled) HDR target and is copied, made finite, into the
+    // composer's buffers, which need neither multisampling nor depth: one MSAA target instead of two, no
+    // MSAA resolve after every full-screen pass, and the sanitize copy doubles as the scene pass.
+    const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
     composer = new EffectComposer(renderer, rt);
-    composer.addPass(new RenderPass(scene, camera));
-    // Some laptop GPUs (often integrated ones) make a few NaN or infinite pixels from very bright specular
-    // highlights in the half-float buffer. The shaft and bloom blurs would spread each one into a black
-    // block, so every pixel is made finite and capped before them.
-    composer.addPass(
-      new ShaderPass({
-        uniforms: { tDiffuse: { value: null } },
-        vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-        fragmentShader: `uniform sampler2D tDiffuse;varying vec2 vUv;
-void main(){vec4 c=texture2D(tDiffuse,vUv);
-if(any(isnan(c))||any(isinf(c))) c=vec4(0.0,0.0,0.0,1.0);
-gl_FragColor=vec4(clamp(c.rgb,0.0,48.0),clamp(c.a,0.0,1.0));}`,
-      }),
-    );
+    scenePass = new ScenePass(scene, camera, quality.antialias && !intel ? 4 : 0);
+    composer.addPass(scenePass);
     shafts = new SunShaftPass();
     composer.addPass(shafts);
     // only what is brighter than sunlit white blooms: the sun, lanterns and lamps at night, glints on water
@@ -2460,6 +2761,11 @@ void main(){vec4 c=texture2D(tDiffuse,vUv);vec3 g=aGrade(c.rgb);vec2 q=vUv-0.5;
 g*=1.0-uVig*smoothstep(0.12,0.62,dot(q,q)*2.0);gl_FragColor=vec4(g,c.a);}`,
       }),
     );
+    // ---- VFX HOOK (src/village/vfx.js): its post passes are added at vfxPassAt. vfx.js documents its pass as
+    // the last one, after the grade (display-space depth of field, flares, grain), so that is where they go;
+    // for passes that must see the HDR frame, set vfxPassAt = 1 (after the scene / sanitize pass, before the
+    // shafts and bloom). createVfx runs once the scene is built; see "VFX HOOK" in the load code.
+    vfxPassAt = composer.passes.length;
   }
   const sunScreen = new THREE.Vector3();
   const camFwd = new THREE.Vector3();
@@ -2646,6 +2952,10 @@ gl_FragColor=vec4(uCol*(0.9+0.2*q.y),a);\n${pointsTail}`,
   let surface = 'grass';
   let hSpeed = 0;
   let landedFlag = false;
+  // the effects module's per-frame state (one object, reused)
+  let vfxLanded = false;
+  let vfxFocus = null;
+  const vfxState = { player: { x: 0, y: 0, z: 0 }, speed: 0, air: false, landed: false, night: 0, focus: null, flight: false };
   let stepT = 0;
 
   // ------------------------------------------------------------ sky clock: day, golden hour, dusk, night
@@ -3017,14 +3327,46 @@ gl_FragColor=vec4(uCol*(0.9+0.2*q.y),a);\n${pointsTail}`,
   // ------------------------------------------------------------ dynamic resolution
   const search = typeof location !== 'undefined' ? location.search : '';
   const prCap = Math.min(window.devicePixelRatio || 1, quality.maxPixelRatio);
+  const dynMinFrac = art === 'high' ? 0.6 : 0.75;
+  const dynSlowMs = art === 'high' ? 19 : 22;
   const dynRes = /[?&]dynres=off\b/.test(search)
     ? null
     : createDynRes({
         cap: prCap,
-        minFrac: art === 'high' ? 0.6 : 0.75,
-        slowMs: art === 'high' ? 19 : 22,
+        minFrac: dynMinFrac,
+        slowMs: dynSlowMs,
         dpr: window.devicePixelRatio || 1,
       });
+  // ------------------------------------------------------------ adaptive quality
+  // Frames still slow at the lowest resolution for 4 s in a row: drop one more costly feature, a step at a
+  // time, without new shaders (no compile hitch): high: the sun shafts and some grass, then the 1024 shadow
+  // map; phones: half the grass, then a 512 shadow map.
+  let degrade = 0;
+  let slowAtFloor = 0;
+  const degradeSteps =
+    art === 'high'
+      ? [
+          () => {
+            if (shafts) shafts.enabled = false;
+            grass?.setDensity?.(0.6);
+          },
+          () => setShadowRes(1024),
+        ]
+      : [() => grass?.setDensity?.(0.5), () => setShadowRes(512)];
+  function setShadowRes(r) {
+    if (!quality.shadows || sun.shadow.mapSize.x <= r) return;
+    sun.shadow.mapSize.set(r, r);
+    sun.shadow.map?.dispose();
+    sun.shadow.map = null;
+    shadowTexel = (shadowHalf * 2) / r;
+    shadowFrame = 99; // redraw it now
+  }
+  // reading a board: the view stands still behind the panel, so the loop draws every other frame
+  let throttled = false;
+  let skipNext = false;
+  // frames since the shadow map was last drawn; whether this frame redraws it
+  let shadowFrame = 99;
+  let shadowDue = false;
   // testing: ?frametime=30 pretends every frame took 30 ms (headless GPUs are far too slow to judge)
   let fakeFrameMs = (() => {
     const m = /[?&]frametime=([0-9.]+)/.exec(search);
@@ -3039,15 +3381,42 @@ gl_FragColor=vec4(uCol*(0.9+0.2*q.y),a);\n${pointsTail}`,
   function frame() {
     raf = 0;
     if (disposed || !visible || document.hidden) return;
+    if (focus && focusT > 1.5 && !flight) {
+      // reading a board (the camera has settled): half rate
+      throttled = true;
+      skipNext = !skipNext;
+      if (skipNext) {
+        raf = requestAnimationFrame(frame);
+        return;
+      }
+    } else if (throttled) {
+      throttled = false;
+      lastFrameAt = 0;
+      dynRes?.reset(performance.now());
+    }
     const dt = Math.min(clock.getDelta(), 0.1);
     {
       // dynamic resolution: a steady ~1 s average of slow frames lowers the pixel ratio a step at a time
       const now = performance.now();
       const fdt = lastFrameAt ? now - lastFrameAt : 0;
       lastFrameAt = now;
-      if (dynRes && fdt > 0) {
-        const r = dynRes.sample(fakeFrameMs > 0 ? fakeFrameMs : fdt, now);
+      if (dynRes && fdt > 0 && !throttled) {
+        const ft = fakeFrameMs > 0 ? fakeFrameMs : fdt;
+        const r = dynRes.sample(ft, now);
         if (r) setRatio(r);
+        // adaptive quality: still slow at the lowest resolution
+        if (dynRes.scale <= prCap * dynMinFrac + 1e-3 && dynRes.avg > dynSlowMs) slowAtFloor ||= now;
+        else slowAtFloor = 0;
+        if (slowAtFloor && now - slowAtFloor > 4000 && degrade < degradeSteps.length) {
+          try {
+            degradeSteps[degrade]();
+          } catch (err) {
+            console.warn('[village] quality step:', err);
+          }
+          degrade++;
+          slowAtFloor = 0;
+          dynRes.reset(now);
+        }
       }
     }
     const t = clock.elapsedTime;
@@ -3141,6 +3510,7 @@ gl_FragColor=vec4(uCol*(0.9+0.2*q.y),a);\n${pointsTail}`,
       surface = surfaceAt(pos.x, pos.z, feet.footY);
       if (wasAir && !feet.air) {
         landedFlag = true;
+        vfxLanded = true;
         // landing: a ring of dust (more after a long fall)
         const hard = THREE.MathUtils.clamp(-fallV / 9, 0.3, 1);
         if (surface !== 'water') puffs?.spawn(pos.x, feet.footY, pos.z, Math.round(4 + 6 * hard), 1.4 * hard, 0.3, surface);
@@ -3248,10 +3618,19 @@ gl_FragColor=vec4(uCol*(0.9+0.2*q.y),a);\n${pointsTail}`,
     // the shadow box follows the player, pushed ahead along the view so what is seen gets the texels
     camFwd.set(camLook.x - camPos.x, 0, camLook.z - camPos.z);
     if (camFwd.lengthSq() > 1e-6) camFwd.normalize();
-    {
-      const c = player ? player.object3d.position : camLook;
-      const ahead = shadowHalf * 0.4;
-      fitShadow(c.x + camFwd.x * ahead, player ? feet.footY : c.y, c.z + camFwd.z * ahead);
+    if (quality.shadows) {
+      // The shadow map is redrawn every frame while the player moves, jumps or the camera flies (their
+      // shadow must not lag); while the player stands, every 2nd frame (3rd on phones): swaying leaves and the
+      // idle pose move slowly. The box moves only when the map is redrawn, so the two always match.
+      const still = !flight && hSpeed < 0.05 && !feet.air;
+      shadowFrame++;
+      if (shadowFrame >= (still ? (art === 'high' ? 2 : 3) : 1)) {
+        shadowFrame = 0;
+        const c = player ? player.object3d.position : camLook;
+        const ahead = shadowHalf * 0.4;
+        fitShadow(c.x + camFwd.x * ahead, player ? feet.footY : c.y, c.z + camFwd.z * ahead);
+        shadowDue = true;
+      }
     }
     if (dust) {
       dustU.uTime.value = t;
@@ -3268,7 +3647,39 @@ gl_FragColor=vec4(uCol*(0.9+0.2*q.y),a);\n${pointsTail}`,
       shafts.strength = 0.9 * facing * onScreen * (1 - mix);
     }
 
+    // ---- VFX HOOK: per-frame update of the effects module
+    if (vfx) {
+      try {
+        const pp = player?.object3d.position;
+        const fk = focus?.id ?? null;
+        if (fk !== vfxFocus) {
+          vfxFocus = fk;
+          vfx.setFocus?.(focus ? { x: focus.x, y: (focus.y ?? 0) + (focus.focusY ?? 1), z: focus.z } : null);
+        }
+        vfxState.player.x = pp ? pp.x : 0;
+        vfxState.player.y = pp ? feet.footY : 0;
+        vfxState.player.z = pp ? pp.z : 0;
+        vfxState.speed = hSpeed;
+        vfxState.air = feet.air;
+        vfxState.landed = vfxLanded;
+        vfxState.night = mix;
+        vfxState.focus = fk;
+        vfxState.flight = !!flight;
+        vfx.update(dt, t, vfxState);
+      } catch (err) {
+        console.warn('[village] vfx stopped:', err);
+        try {
+          vfx.dispose();
+        } catch {}
+        vfx = null;
+      }
+    }
+    vfxLanded = false;
     placeLabels();
+    if (shadowDue) {
+      shadowDue = false;
+      renderShadows();
+    }
     if (composer) composer.render();
     else renderer.render(scene, camera);
     raf = requestAnimationFrame(frame);
@@ -3438,6 +3849,158 @@ gl_FragColor=vec4(uCol*(0.9+0.2*q.y),a);\n${pointsTail}`,
         focus: focus?.id ?? null,
       };
     },
+    /**
+     * Debug: what one frame costs the GPU from the current camera. Renders the scene three times (main view
+     * only, with the shadow pass, the whole frame with post) and reads renderer.info; memory is an estimate
+     * from the sizes of the buffers, textures and render targets in use.
+     */
+    perfStats() {
+      const info = renderer.info;
+      const sm = renderer.shadowMap;
+      const au = sm.autoUpdate;
+      const ar = info.autoReset;
+      info.autoReset = false;
+      const read = () => ({ calls: info.render.calls, triangles: info.render.triangles, points: info.render.points, lines: info.render.lines });
+      const programsBefore = info.programs?.length ?? null;
+      // the shadow box where the loop would put it for this view
+      if (quality.shadows) {
+        const c = player ? player.object3d.position : camLook;
+        fitShadow(c.x + camFwd.x * shadowHalf * 0.4, player ? feet.footY : c.y, c.z + camFwd.z * shadowHalf * 0.4);
+      }
+      // the high tier draws the scene into its post target (other shader variants than the screen's)
+      const prevRT = renderer.getRenderTarget();
+      if (scenePass) renderer.setRenderTarget(scenePass.rt);
+      sm.autoUpdate = false;
+      sm.needsUpdate = false;
+      info.reset();
+      renderer.render(scene, camera);
+      const main = read();
+      info.reset();
+      renderShadows();
+      renderer.render(scene, camera);
+      const withShadow = read();
+      renderer.setRenderTarget(prevRT);
+      sm.autoUpdate = au;
+      info.reset();
+      renderShadows();
+      if (composer) composer.render();
+      else renderer.render(scene, camera);
+      const frameCost = read();
+      info.autoReset = ar;
+      const shadow = { calls: withShadow.calls - main.calls, triangles: withShadow.triangles - main.triangles };
+      // memory estimate
+      const bpp = (t) => (t === THREE.HalfFloatType ? 8 : t === THREE.FloatType ? 16 : 4);
+      const geos = new Set();
+      const texs = new Set();
+      let shown = 0;
+      scene.traverse((o) => {
+        if (o.geometry) geos.add(o.geometry);
+        if (o.isMesh || o.isPoints || o.isSprite || o.isLine) if (o.visible) shown++;
+        for (const m of Array.isArray(o.material) ? o.material : o.material ? [o.material] : []) {
+          for (const v of Object.values(m)) if (v?.isTexture) texs.add(v);
+          for (const u of Object.values(m.uniforms || {})) if (u?.value?.isTexture) texs.add(u.value);
+        }
+      });
+      for (const u of Object.values(artU)) if (u?.value?.isTexture) texs.add(u.value);
+      if (scene.environment) texs.add(scene.environment);
+      let geoBytes = 0;
+      for (const g of geos) {
+        for (const a of Object.values(g.attributes)) geoBytes += a.array?.byteLength || 0;
+        if (g.index) geoBytes += g.index.array.byteLength;
+        if (g.isInstancedBufferGeometry) continue;
+      }
+      scene.traverse((o) => {
+        if (o.isInstancedMesh) geoBytes += o.instanceMatrix.array.byteLength + (o.instanceColor?.array.byteLength || 0);
+      });
+      let texBytes = 0;
+      const texList = [];
+      for (const t of texs) {
+        const img = t.image;
+        const w = img?.width || 0;
+        const h = img?.height || 0;
+        const mip = t.generateMipmaps && t.minFilter !== THREE.LinearFilter && t.minFilter !== THREE.NearestFilter ? 4 / 3 : 1;
+        const b = w * h * bpp(t.type) * mip * (t.isDataArrayTexture || t.isData3DTexture ? img.depth || 1 : 1);
+        texBytes += b;
+        texList.push(`${t.name || t.constructor.name} ${w}x${h}`);
+      }
+      const rts = new Set();
+      if (sun.shadow.map) rts.add(sun.shadow.map);
+      if (composer) {
+        rts.add(composer.renderTarget1);
+        rts.add(composer.renderTarget2);
+        for (const pass of composer.passes) {
+          for (const v of Object.values(pass)) {
+            if (v?.isWebGLRenderTarget) rts.add(v);
+            if (Array.isArray(v)) for (const x of v) if (x?.isWebGLRenderTarget) rts.add(x);
+          }
+        }
+      }
+      let rtBytes = 0;
+      for (const rt of rts) {
+        const s = rt.samples > 0 ? rt.samples + 1 : 1;
+        rtBytes += rt.width * rt.height * (bpp(rt.texture.type) + (rt.depthBuffer ? 4 : 0)) * s;
+      }
+      const db = renderer.getDrawingBufferSize(new THREE.Vector2());
+      const fbBytes = db.x * db.y * 8 * (quality.antialias && !composer ? 5 : 1);
+      const mb = (b) => +(b / 1048576).toFixed(2);
+      return {
+        main,
+        shadow,
+        frame: frameCost,
+        post: { calls: frameCost.calls - withShadow.calls },
+        programs: programsBefore,
+        programList: (info.programs || []).map((pr) => `${pr.name || pr.cacheKey.slice(0, 18).replace(/[^\w-]/g, '')} x${pr.usedTimes}`),
+        geometries: info.memory.geometries,
+        textures: info.memory.textures,
+        visibleObjects: shown,
+        drawingBuffer: [db.x, db.y],
+        memMB: { geometry: mb(geoBytes), textures: mb(texBytes), renderTargets: mb(rtBytes), framebuffer: mb(fbBytes), total: mb(geoBytes + texBytes + rtBytes + fbBytes) },
+        marks,
+        texList,
+        rtList: [...rts].map((rt) => `${rt.texture.name || 'rt'} ${rt.width}x${rt.height} s${rt.samples} ${rt.texture.type === THREE.HalfFloatType ? 'half' : 'u8'}${rt.depthBuffer ? ' d' : ''}`),
+        top: (() => {
+          // what draws the most triangles from this camera (frustum-tested like the renderer does)
+          const fr = new THREE.Frustum().setFromProjectionMatrix(
+            new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+          );
+          const rows = [];
+          scene.traverseVisible((o) => {
+            if (!o.isMesh || !o.geometry) return;
+            const g = o.geometry;
+            let n = (g.index ? g.index.count : g.attributes.position?.count || 0) / 3;
+            n = Math.min(n, g.drawRange.count / 3);
+            const inst = o.isInstancedMesh ? o.count : g.isInstancedBufferGeometry ? g.instanceCount : 1;
+            let inView = true;
+            if (o.frustumCulled) {
+              if (!g.boundingSphere) g.computeBoundingSphere();
+              const sp = g.boundingSphere.clone().applyMatrix4(o.matrixWorld);
+              inView = fr.intersectsSphere(sp);
+            }
+            rows.push({ name: o.name || o.parent?.name || o.material?.type, tris: Math.round(n * inst), inView, cast: o.castShadow, culls: o.frustumCulled, prog: o.material?.customProgramCacheKey?.() || o.material?.type });
+          });
+          rows.sort((a, b) => b.tris - a.tris);
+          return rows.slice(0, 25);
+        })(),
+      };
+    },
+    /** Debug: stand the player at (x, z) and put the camera at yaw / pitch / distance at once (no easing). */
+    debugView(x, z, y, yw, pt, dist) {
+      if (flight) finishFlight();
+      focus = null;
+      target = null;
+      placePlayer(x, z, y);
+      if (Number.isFinite(yw)) yaw = yawGoal = yw;
+      if (Number.isFinite(pt)) pitch = pitchGoal = pt;
+      if (Number.isFinite(dist)) camDist = THREE.MathUtils.clamp(dist, CAM_DIST_MIN, CAM_DIST_MAX);
+      cameraGoal();
+      camPos.copy(wantPos);
+      camLook.copy(wantLook);
+      start();
+    },
+    /** Debug: programs compiled so far and the last render's draw calls. */
+    debugRenderer() {
+      return { programs: renderer.info.programs?.length ?? null, calls: renderer.info.render.calls, marks };
+    },
     debugState() {
       const p = player?.object3d.position;
       const g = p ? groundAt(p.x, p.z) : Number.NaN;
@@ -3475,6 +4038,11 @@ gl_FragColor=vec4(uCol*(0.9+0.2*q.y),a);\n${pointsTail}`,
         visited: [...visitedIds],
         goal: goalId,
         skillFx: !!skillFx,
+        vfx: !!vfx,
+        degrade,
+        throttled,
+        grassDensity: grass?.density ?? null,
+        shadowRes: sun.shadow.mapSize.x,
       };
     },
     close() {
@@ -3530,6 +4098,10 @@ gl_FragColor=vec4(uCol*(0.9+0.2*q.y),a);\n${pointsTail}`,
         skillFx?.dispose();
       } catch {}
       skillFx = null;
+      try {
+        vfx?.dispose();
+      } catch {}
+      vfx = null;
       composer?.dispose();
       renderer.dispose();
     },

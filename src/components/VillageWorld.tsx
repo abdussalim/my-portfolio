@@ -302,6 +302,17 @@ export function VillageWorld({ openCase }: { openCase: (slug: string) => void })
         return;
       }
       setMode('loading');
+      // the island model (the largest, ~0.6 MB) starts downloading now, alongside the world's code, not after it
+      // (same-origin fetch, as the model loader asks for them, so the browser hands over the preloaded bytes)
+      for (const href of ['/models/village.glb']) {
+        if (document.head.querySelector(`link[rel="preload"][href="${href}"]`)) continue;
+        const l = document.createElement('link');
+        l.rel = 'preload';
+        l.as = 'fetch';
+        l.href = href;
+        l.crossOrigin = 'anonymous';
+        document.head.appendChild(l);
+      }
       // the sound module loads alongside the world; it is small and optional
       const audioModule = import('@/village/audio.js').catch(() => null);
       const makeAudio = () =>

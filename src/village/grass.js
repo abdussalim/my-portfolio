@@ -24,6 +24,8 @@
 /** Blade counts per tier: desktop (quality.bloom), phones / mid tier; the lowest tier gets no grass. */
 const COUNT_HIGH = 52000;
 const COUNT_PHONE = 15000;
+/** Ground cell (m) the instances are sorted into: one draw call per cell near the camera. */
+const CHUNK_CELL = 8;
 /** Camera distance where the first blades / the last blades are gone (metres). */
 const FADE_HIGH = [16, 24];
 const FADE_PHONE = [11, 17];
@@ -77,7 +79,7 @@ export function createGrass(o) {
 
   const field = placeGrass({ ground, layout: layout || {}, obstacles: o.obstacles || [], exclude: o.exclude || [], target, seed: 1337 });
   if (!field || field.count === 0) return null;
-  const { iA, iB, count, bounds } = field;
+  const { iA, iB, count } = field;
 
   // ------------------------------------------------------------ geometry: one tuft, instanced
   // per blade: x across (-0.5..0.5), y up the blade (0..1): base pair, mid pair, tip
@@ -96,15 +98,13 @@ export function createGrass(o) {
   geo.setAttribute('position', new THREE.BufferAttribute(blade, 3));
   geo.setAttribute('aBlade', new THREE.BufferAttribute(bladeId, 1));
   geo.setIndex(index);
-  geo.setAttribute('iA', new THREE.InstancedBufferAttribute(iA, 4));
-  geo.setAttribute('iB', new THREE.InstancedBufferAttribute(iB, 4, true));
-  geo.instanceCount = count;
-  geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(bounds.cx, bounds.cy, bounds.cz), bounds.r + 1.2);
-  geo.boundingBox = new THREE.Box3(
-    new THREE.Vector3(bounds.minX - 1, bounds.minY - 0.1, bounds.minZ - 1),
-    new THREE.Vector3(bounds.maxX + 1, bounds.maxY + 1.2, bounds.maxZ + 1),
-  );
-
+  // Instances sorted into square ground cells, one mesh per cell sharing the tuft geometry and the material:
+  // the renderer culls cells outside the view, update() hides cells past the fade distance (their blades are
+  // clipped in the vertex shader anyway), so only the grass near the camera costs vertex work.
+  const chunks = cellChunks(iA, iB, count, o.cell > 0 ? o.cell : o.cell === 0 ? 1e4 : CHUNK_CELL);
+  const posAttr = geo.getAttribute('position');
+  const bladeAttr = geo.getAttribute('aBlade');
+  const indexAttr = geo.getIndex();
   const c = (hex) => new THREE.Color(hex);
   const ownWind = { value: 0 };
   const wind = o.wind && typeof o.wind.value === 'number' ? o.wind : ownWind;
@@ -142,11 +142,41 @@ export function createGrass(o) {
     fragmentShader: GRASS_FRAG,
   });
 
-  const mesh = new THREE.Mesh(geo, mat);
+  const mesh = new THREE.Group();
   mesh.name = 'grass';
-  mesh.castShadow = false;
-  mesh.receiveShadow = true; // the shadow map is only read where the renderer draws one
+  const parts = chunks.map((ch) => {
+    const g = new THREE.InstancedBufferGeometry();
+    g.setAttribute('position', posAttr);
+    g.setAttribute('aBlade', bladeAttr);
+    g.setIndex(indexAttr);
+    g.setAttribute('iA', new THREE.InstancedBufferAttribute(ch.iA, 4));
+    g.setAttribute('iB', new THREE.InstancedBufferAttribute(ch.iB, 4, true));
+    g.instanceCount = ch.n;
+    // blades lean, bend and stand up to ~1.2 m
+    g.boundingBox = new THREE.Box3(new THREE.Vector3(ch.minX - 0.6, ch.minY - 0.1, ch.minZ - 0.6), new THREE.Vector3(ch.maxX + 0.6, ch.maxY + 1.2, ch.maxZ + 0.6));
+    g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
+    const m = new THREE.Mesh(g, mat);
+    m.name = 'grass';
+    m.castShadow = false;
+    m.receiveShadow = true; // the shadow map is only read where the renderer draws one
+    m.matrixAutoUpdate = false;
+    mesh.add(m);
+    return { m, g, n: ch.n, box: g.boundingBox };
+  });
   scene.add(mesh);
+  let density = 1;
+  /** Hide the cells whose nearest point is past the fade distance from the camera (on the ground). */
+  function cullFar(camera) {
+    if (!camera) return;
+    const cx = camera.position.x;
+    const cz = camera.position.z;
+    const far = fade[1] + 0.25;
+    for (const p of parts) {
+      const dx = Math.max(p.box.min.x - cx, 0, cx - p.box.max.x);
+      const dz = Math.max(p.box.min.z - cz, 0, cz - p.box.max.z);
+      p.m.visible = dx * dx + dz * dz < far * far;
+    }
+  }
 
   // Fill light: where the world lights with an environment map instead of a hemisphere light, the blades (which
   // can't read the environment map) take a sky fill from the fog colour (the haze of the sky round the
@@ -173,9 +203,17 @@ export function createGrass(o) {
     mesh,
     count,
     stats: field.stats,
+    /** Share of the blades drawn (0..1): the world thins the grass on devices that stay too slow. */
+    setDensity(f) {
+      density = Math.min(1, Math.max(0, f));
+      for (const p of parts) p.g.instanceCount = Math.round(p.n * density);
+    },
+    get density() {
+      return density;
+    },
     update(dt, t, camera, player, night = 0) {
-      void camera; // the shaders read cameraPosition
       void night; // the scene's lights carry the mood
+      cullFar(camera);
       if (wind === ownWind) ownWind.value = reducedMotion ? 0 : t;
       checkIn -= dt || 0;
       if (checkIn <= 0) {
@@ -187,10 +225,62 @@ export function createGrass(o) {
     },
     dispose() {
       scene.remove(mesh);
-      geo.dispose();
+      for (const p of parts) p.g.dispose();
       mat.dispose();
     },
   };
+}
+
+/**
+ * Sort the instances into square cells of `cell` metres (by root x, z), each cell's instances shuffled
+ * (seeded), so that drawing the first part of a cell thins it evenly. Returns the cells with their own
+ * instance arrays and bounds.
+ */
+export function cellChunks(iA, iB, count, cell) {
+  const cells = new Map();
+  for (let n = 0; n < count; n++) {
+    const k = `${Math.floor(iA[n * 4] / cell)},${Math.floor(iA[n * 4 + 2] / cell)}`;
+    let c = cells.get(k);
+    if (!c) cells.set(k, (c = []));
+    c.push(n);
+  }
+  let s = 0x2f6b1d3 >>> 0;
+  const rand = () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const out = [];
+  for (const list of cells.values()) {
+    for (let i = list.length - 1; i > 0; i--) {
+      const j = Math.floor(rand() * (i + 1));
+      const tmp = list[i];
+      list[i] = list[j];
+      list[j] = tmp;
+    }
+    const n = list.length;
+    const a = new Float32Array(n * 4);
+    const b = new Uint8Array(n * 4);
+    const ch = { iA: a, iB: b, n, minX: Infinity, minY: Infinity, minZ: Infinity, maxX: -Infinity, maxY: -Infinity, maxZ: -Infinity };
+    for (let i = 0; i < n; i++) {
+      const src = list[i];
+      a.set(iA.subarray(src * 4, src * 4 + 4), i * 4);
+      b.set(iB.subarray(src * 4, src * 4 + 4), i * 4);
+      const x = iA[src * 4];
+      const y = iA[src * 4 + 1];
+      const z = iA[src * 4 + 2];
+      if (x < ch.minX) ch.minX = x;
+      if (x > ch.maxX) ch.maxX = x;
+      if (y < ch.minY) ch.minY = y;
+      if (y > ch.maxY) ch.maxY = y;
+      if (z < ch.minZ) ch.minZ = z;
+      if (z > ch.maxZ) ch.maxZ = z;
+    }
+    out.push(ch);
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------- shaders
